@@ -13,9 +13,9 @@ import { usePriorityOptions } from "@/lib/priority-context";
 //   Pendentes   → clientes que precisam de feedback agora
 //   Enviados    → já receberam o feedback desta vez
 //   Programados → têm um feedback com envio agendado
-// Regra da semana (segunda 00h a domingo 23h59, Brasília): cliente normal = 1 feedback; sensível, Crítica ou Inauguração = 3
-// feedbacks (segunda, quarta e sexta — depois de enviar, ele volta pra Pendentes na quarta e na sexta). A meta da semana
-// muda sozinha conforme a prioridade/sensível de agora: se o cliente sai de crítico/sensível, volta a contar 1.
+// Regra da semana (segunda 00h a domingo 23h59, Brasília) = a mesma agenda da Rotina da manhã: cliente normal = 1 feedback
+// (segunda); sensível = 5 (segunda a sexta — depois de enviar, volta pra Pendentes no dia seguinte). A meta da semana
+// muda sozinha conforme a marcação de sensível de agora.
 
 interface Cli {
   id: string;
@@ -114,18 +114,18 @@ const fmtQuando = (iso: string) => {
 };
 
 // quantos feedbacks o cliente precisa na semana
-export const metaSemana = (c: Pick<Cli, "priority" | "sensivel">) => (c.sensivel || c.priority === "critica" || c.priority === "inauguracao" ? 3 : 1);
-// quantos já deviam ter saído até hoje (3x: seg = 1, qua = 2, sex = 3)
+export const metaSemana = (c: Pick<Cli, "priority" | "sensivel">) => (c.sensivel ? 5 : 1);
+// quantos já deviam ter saído até hoje (sensível: seg = 1, ter = 2 … sex = 5)
 function liberados(meta: number, diaDaSemana: number) {
-  if (meta < 3) return meta;
-  return diaDaSemana >= 4 ? 3 : diaDaSemana >= 2 ? 2 : 1;
+  if (meta < 5) return meta;
+  return Math.min(5, diaDaSemana + 1);
 }
 const cat = (c: Cli) => {
   if (c.priority === "inauguracao") return 0;
   if (c.sensivel) return 1;
   return ({ critica: 2, alta: 3, media: 4, baixa: 5 } as Record<string, number>)[c.priority ?? ""] ?? 6;
 };
-const voltaEm = (feitos: number) => (feitos === 1 ? "volta na quarta" : feitos === 2 ? "volta na sexta" : "");
+const voltaEm = (feitos: number) => (feitos >= 1 && feitos < 5 ? "volta amanhã" : "");
 
 export default function FeedbackPage() {
   const { ui } = useEstr();
@@ -252,7 +252,7 @@ export default function FeedbackPage() {
               <div>
                 <b className="text-amber-600 dark:text-amber-400">{pendentesHoje}</b> pendente{pendentesHoje === 1 ? "" : "s"} agora
               </div>
-              <div>Sensível, crítico ou inauguração = 3 por semana (seg, qua e sex) · os outros = 1 · zera toda segunda à meia-noite</div>
+              <div>Sensível = 5 por semana (seg a sex) · os outros = 1 (segunda) · zera toda segunda à meia-noite</div>
             </div>
           </div>
           <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
