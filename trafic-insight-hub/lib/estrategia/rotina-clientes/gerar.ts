@@ -1,8 +1,8 @@
 // Etapa 355: Rotina da manhã — escolhe o cenário de cada cliente, a IA cria uma variação do texto aprovado e o Hub
 // deixa a mensagem PRÉ-APROVADA em Feedback → Programado pras 7h50 (fila: sensíveis → reclamando → inauguração →
 // críticas → altas → médias → baixas). Se ninguém mexer, sai no horário; dá pra editar ou cancelar até lá.
-//   Seg e Qui: todas as contas, pela prioridade nova × a anterior.
-//   Ter a Sex: só CPA ruim ontem + críticas, sensíveis e cliente reclamando (+ recuperação e recorde).
+//   Seg: todas as contas, pela prioridade nova × a anterior.
+//   Ter a Sex: só as contas sensíveis.
 //   Sem envio no sábado, domingo e feriado. No máximo 1 mensagem automática por cliente por dia.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { llmJson } from "@/lib/ai/llm";
@@ -86,7 +86,7 @@ export function escolherCenario(input: {
   const ruim = RUIM.has(ontem);
   const bom = ontem === "bom";
 
-  if (diaSemana === 1 || diaSemana === 4) {
+  if (diaSemana === 1) {
     if (prio === "inauguracao") return { n: 17, motivo: "inauguração" };
     if (mudanca && mudanca.de && mudanca.para && PESO[mudanca.de] && PESO[mudanca.para] && mudanca.de !== mudanca.para) {
       const subiu = PESO[mudanca.para] > PESO[mudanca.de];
@@ -99,26 +99,12 @@ export function escolherCenario(input: {
     return { n: 18, motivo: "sem prioridade" };
   }
 
-  // Ter a Sex
-  const crit = prio === "critica";
-  if (crit || sens || recl) {
-    if (crit && sens) return { n: 34, motivo: "crítica + sensível" };
-    if (crit && recl) return { n: 35, motivo: "crítica + reclamando" };
-    if (recl) return ruim ? { n: 33, motivo: "reclamando, ontem ruim" } : bom ? { n: 30, motivo: "reclamando, ontem bom" } : { n: 35, motivo: "reclamando" };
-    if (sens) return ruim ? { n: 32, motivo: "sensível, ontem ruim" } : bom ? { n: 29, motivo: "sensível, ontem bom" } : { n: 34, motivo: "sensível" };
-    return ruim ? { n: 31, motivo: "crítica, ontem ruim" } : bom ? { n: 28, motivo: "crítica, ontem bom" } : { n: 34, motivo: "crítica" };
-  }
-  if (ruim) {
-    if (sequenciaRuim >= 3) return { n: 25, motivo: "3+ dias ruins" };
-    if (sequenciaRuim === 2) return { n: 24, motivo: "2 dias ruins" };
-    if (ontem === "semConversa") return { n: 23, motivo: "gastou sem conversas" };
-    if (ontem === "muito") return { n: 22, motivo: "CPA ontem muito acima" };
-    if (prio === "baixa") return { n: 26, motivo: "conta boa, dia ruim" };
-    return { n: 21, motivo: "CPA ontem acima" };
-  }
-  if (input.recuperacao) return { n: 38, motivo: "recuperação" };
-  if (input.recorde) return { n: 39, motivo: "recorde do mês" };
-  return null;
+  // Ter a Sex: só sensíveis (a crítica/reclamação só muda o texto)
+  if (!sens) return null;
+  if (prio === "critica") return { n: 34, motivo: "crítica + sensível" };
+  if (recl) return ruim ? { n: 33, motivo: "sensível reclamando, ontem ruim" } : bom ? { n: 30, motivo: "sensível reclamando, ontem bom" } : { n: 35, motivo: "sensível reclamando" };
+  if (ruim && sequenciaRuim >= 3) return { n: 25, motivo: "sensível, 3+ dias ruins" };
+  return ruim ? { n: 32, motivo: "sensível, ontem ruim" } : bom ? { n: 29, motivo: "sensível, ontem bom" } : { n: 34, motivo: "sensível" };
 }
 
 // A IA só varia a abertura (+ complemento). As frases do gestor e de "mais detalhes" entram fixas depois.
