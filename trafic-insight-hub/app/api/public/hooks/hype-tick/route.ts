@@ -4,6 +4,7 @@ import { getMasterId } from "@/lib/master";
 import { tick } from "@/lib/hype/whatsapp";
 import { tickClientes } from "@/lib/hype/clientes";
 import { tickFinanceiro } from "@/lib/hype/financeiro";
+import { tickAlertasTrafego } from "@/lib/hype/alertas-trafego";
 
 // Etapa 371: batida da HYPE — o n8n chama a cada 2 min. Manda no máximo uma mensagem por batida
 // (follow-up vencido ou a próxima da fila), dentro do horário, do limite do dia e do intervalo aleatório.
@@ -17,7 +18,8 @@ export async function POST(request: Request) {
     // Etapa 372: primeiro os clientes (follow-up de 15 min e avaliações), depois a prospecção.
     const clientes = await tickClientes(db, userId).catch((e: Error) => ({ erro: e.message }));
     const financeiro = await tickFinanceiro(db, userId).catch((e: Error) => ({ erro: e.message }));
-    return NextResponse.json({ ...(await tick(db, userId)), clientes, financeiro });
+    const trafego = await tickAlertasTrafego(db, userId).catch((e: Error) => ({ erro: e.message }));
+    return NextResponse.json({ ...(await tick(db, userId)), clientes, financeiro, trafego });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
