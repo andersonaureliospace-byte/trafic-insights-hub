@@ -54,6 +54,7 @@ export function HypeShell({ email, children }: { email: string | null; children:
             <Item href="/hype/prospeccao">Prospecção</Item>
             <Item href="/hype/clientes">Clientes</Item>
             <Item href="/hype/crm">CRM</Item>
+            <Item href="/hype/financeiro">Financeiro</Item>
             <Item href="/hype/modelos">Modelos</Item>
             <Item href="/hype/configuracoes">Configurações</Item>
           </nav>

@@ -30,6 +30,8 @@ interface Cli {
   nicho: string;
   crm_token: string | null;
   leads_mes: number;
+  publicado_em: string | null;
+  publicacao_erro: string | null;
 }
 
 const PLANO: Record<Cli["plano"], string> = { essencial: "Essencial", profissional: "Profissional", completo: "Completo" };
@@ -71,6 +73,24 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
       onSaved();
     }
   }
+  async function publicar() {
+    setMsg({ ok: true, t: "Publicando… (salvando a ficha antes)" });
+    const s1 = await fetch("/api/hype/clientes", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) }).then((r) => r.json());
+    if (s1.error) return setMsg({ ok: false, t: s1.error });
+    const d = await fetch("/api/hype/clientes/publicar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: f.id }) }).then((r) => r.json());
+    if (d.error) return setMsg({ ok: false, t: d.error });
+    setMsg({ ok: !d.avisos?.length, t: d.avisos?.length ? d.avisos.join(" ") : `Site no ar em https://${d.dominio}` });
+    onSaved();
+  }
+
+  async function cobrarAtivacao(enviar: boolean) {
+    setMsg(null);
+    const d = await fetch("/api/hype/cobrancas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cliente_id: f.id, tipo: "ativacao", enviar }) }).then((r) => r.json());
+    if (d.error) return setMsg({ ok: false, t: d.error });
+    if (!enviar && d.cobranca?.link_url) await navigator.clipboard.writeText(d.cobranca.link_url).catch(() => {});
+    setMsg({ ok: true, t: enviar ? "Link da ativação enviado no WhatsApp do cliente." : "Link da ativação copiado." });
+  }
+
   async function whatsapp(acao: "testar" | "webhook") {
     setMsg(null);
     const d = await fetch("/api/hype/clientes/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: f.id, acao }) }).then((r) => r.json());
@@ -109,7 +129,7 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
                 <option value="completo">Completo — Profissional + follow-up 15 min + Google Ads</option>
               </select>
             </Campo>
-            <Campo label="Domínio" dica="Ex.: marmorariasaojose.com.br (publicação no domínio vem na etapa da Cloudflare).">
+            <Campo label="Domínio" dica="Ex.: marmorariasaojose.com.br (sem www e sem https).">
               <input value={f.dominio} onChange={(e) => set({ dominio: e.target.value })} className={input} />
             </Campo>
             <Campo label="Mensalidade (R$)">
@@ -134,6 +154,22 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
                 </button>
               ) : null}
             </div>
+          </Card>
+
+          <Card className="flex flex-col gap-3 p-4">
+            <h3 className="text-sm font-semibold">Site no domínio e cobrança</h3>
+            <div className="flex flex-wrap gap-2">
+              <Btn small primary onClick={() => void publicar()}>{f.publicado_em ? "🔄 Atualizar site no domínio" : "🚀 Publicar site no domínio"}</Btn>
+              <Btn small onClick={() => void cobrarAtivacao(false)}>Copiar link da ativação</Btn>
+              <Btn small onClick={() => void cobrarAtivacao(true)}>Enviar link da ativação no WhatsApp</Btn>
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              {f.publicado_em
+                ? `Publicado em ${new Date(f.publicado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${f.dominio ? ` · https://${f.dominio}` : ""}`
+                : "Antes de publicar: domínio registrado, adicionado na Cloudflare e com os nameservers trocados no Registro.br."}
+            </p>
+            {f.publicacao_erro ? <p className="text-xs text-amber-600 dark:text-amber-400">{f.publicacao_erro}</p> : null}
+            <p className="text-[11px] text-zinc-500">As mensalidades são geradas e enviadas sozinhas (veja Financeiro). Para valer, deixe o status como Ativo.</p>
           </Card>
 
           <Card className="flex flex-col gap-3 p-4">

@@ -27,10 +27,12 @@ export interface Cliente {
   vencimento_dia: number;
   ativado_em: string | null;
   created_at: string;
+  publicado_em: string | null;
+  publicacao_erro: string | null;
 }
 
 export const CLIENTE_CAMPOS =
-  "id, user_id, empresa_id, nome, plano, status, dominio, whatsapp, place_id, crm_instance_id, uazapi_url, uazapi_token, palavra_chave, msg_boas_vindas, msg_followup, msg_avaliacao, mensalidade, vencimento_dia, ativado_em, created_at";
+  "id, user_id, empresa_id, nome, plano, status, dominio, whatsapp, place_id, crm_instance_id, uazapi_url, uazapi_token, palavra_chave, msg_boas_vindas, msg_followup, msg_avaliacao, mensalidade, vencimento_dia, ativado_em, created_at, publicado_em, publicacao_erro";
 
 export const BOAS_VINDAS_PADRAO = "Olá, {lead}! Aqui é da {empresa}. Recebemos seu pedido pelo site e já vamos te atender. Como podemos ajudar?";
 export const FOLLOWUP_CLIENTE_PADRAO = "Oi, {lead}! Conseguiu ver nossa mensagem? Estamos à disposição pra te atender. 😊";

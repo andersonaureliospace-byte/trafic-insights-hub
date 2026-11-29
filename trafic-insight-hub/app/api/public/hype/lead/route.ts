@@ -6,7 +6,11 @@ import { CLIENTE_CAMPOS, receberLeadSite, siteNoAr, type Cliente } from "@/lib/h
 export async function POST(request: Request) {
   const form = await request.formData();
   const slug = String(form.get("slug") ?? "").trim();
-  const voltar = (q: string) => NextResponse.redirect(new URL(`/p/${encodeURIComponent(slug)}${q}#contato`, request.url), 303);
+  // Etapa 373: site publicado na Cloudflare manda "voltar" (https://dominio-do-cliente/) — só aceita https sem caminho estranho.
+  const voltarCampo = String(form.get("voltar") ?? "");
+  const voltarExterno = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/$/i.test(voltarCampo) ? voltarCampo : "";
+  const voltar = (q: string) =>
+    NextResponse.redirect(voltarExterno ? `${voltarExterno}${q}#contato` : new URL(`/p/${encodeURIComponent(slug)}${q}#contato`, request.url), 303);
   if (!slug) return NextResponse.json({ error: "Página inválida." }, { status: 400 });
   if (String(form.get("site") ?? "")) return voltar("?enviado=1"); // robô (campo escondido preenchido)
 

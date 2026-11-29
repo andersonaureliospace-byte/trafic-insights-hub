@@ -24,6 +24,7 @@ export interface RenderOpts {
   formAction: string; // pra onde o formulário envia
   enviado?: boolean; // depois de enviar o formulário
   semFormulario?: boolean; // plano Essencial: só o botão do WhatsApp
+  voltarUrl?: string; // site publicado fora do Hub (Cloudflare): pra onde volta depois de enviar o formulário
 }
 
 export const MARCADORES: Array<{ k: string; desc: string; obrigatorio?: boolean }> = [
@@ -91,7 +92,7 @@ function blocoFormulario(e: EmpresaRender, o: RenderOpts) {
   }
   const campo = "width:100%;padding:12px 14px;border-radius:10px;border:1px solid rgba(127,127,127,.35);font:inherit;box-sizing:border-box;background:#fff;color:#111";
   return `<form class="hype-form" id="contato" method="post" action="${esc(o.formAction)}" style="display:grid;gap:10px;max-width:440px">
-<input type="hidden" name="slug" value="${esc(e.slug)}">
+<input type="hidden" name="slug" value="${esc(e.slug)}">${o.voltarUrl ? `\n<input type="hidden" name="voltar" value="${esc(o.voltarUrl)}">` : ""}
 <input type="text" name="site" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
 <input name="nome" required placeholder="Seu nome" autocomplete="name" style="${campo}">
 <input name="telefone" required placeholder="Seu WhatsApp com DDD" inputmode="tel" autocomplete="tel" style="${campo}">

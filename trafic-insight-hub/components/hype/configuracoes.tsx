@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
+import { WORKER_CODE } from "@/lib/hype/worker-code";
 
 // Etapa 371: Configurações da HYPE — WhatsApp da prospecção (Uazapi), limite e pausa dos envios,
 // mensagens (abordagem e follow-ups), IA de dúvidas e link da página de oferta.
@@ -19,6 +20,14 @@ interface Cfg {
   followup_2: string;
   ia_ativa: boolean;
   ia_base: string;
+  infinitepay_handle: string;
+  ativacao_valor: number;
+  cobranca_dias_antes: number;
+  cobranca_msg: string;
+  cf_account_id: string;
+  cf_api_token: string;
+  cf_kv_id: string;
+  cf_worker: string;
 }
 
 const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
@@ -126,6 +135,47 @@ export function Configuracoes() {
             </Campo>
           </div>
           <p className="text-[11px] text-zinc-500">2 dias depois do follow-up do dia 5, sem resposta, a empresa vai pra Perdido.</p>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-sm font-semibold">Financeiro (InfinitePay)</h2>
+          <Campo label="Sua InfiniteTag" dica="O seu @ da InfinitePay, sem o $ (aparece no app, no seu perfil).">
+            <input value={c.infinitepay_handle} onChange={(e) => set({ infinitepay_handle: e.target.value })} placeholder="hype-sites" className={input} />
+          </Campo>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo label="Valor da ativação (R$)">
+              <input type="number" min={1} value={c.ativacao_valor} onChange={(e) => set({ ativacao_valor: Number(e.target.value) })} className={input} />
+            </Campo>
+            <Campo label="Mandar o link quantos dias antes">
+              <input type="number" min={0} max={15} value={c.cobranca_dias_antes} onChange={(e) => set({ cobranca_dias_antes: Number(e.target.value) })} className={input} />
+            </Campo>
+          </div>
+          <Campo label="Mensagem da cobrança" dica="Variáveis: {empresa} {valor} {vencimento} {link}. Vai pelo WhatsApp da HYPE. No dia do vencimento sai um lembrete e, 3 dias depois, o aviso de atraso (e você recebe um alerta).">
+            <textarea value={c.cobranca_msg} onChange={(e) => set({ cobranca_msg: e.target.value })} rows={4} className={area} />
+          </Campo>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-4">
+          <h2 className="text-sm font-semibold">Sites dos clientes (Cloudflare)</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo label="ID da conta (Account ID)">
+              <input value={c.cf_account_id} onChange={(e) => set({ cf_account_id: e.target.value })} className={input} />
+            </Campo>
+            <Campo label="ID do KV (namespace SITES)">
+              <input value={c.cf_kv_id} onChange={(e) => set({ cf_kv_id: e.target.value })} className={input} />
+            </Campo>
+          </div>
+          <Campo label="Token da API" dica="Permissões: Workers KV Storage (Edit) e Workers Scripts (Edit).">
+            <input value={c.cf_api_token} onChange={(e) => set({ cf_api_token: e.target.value })} type="password" autoComplete="off" className={input} />
+          </Campo>
+          <Campo label="Nome do Worker">
+            <input value={c.cf_worker} onChange={(e) => set({ cf_worker: e.target.value })} className={input} />
+          </Campo>
+          <div>
+            <Btn small onClick={() => void navigator.clipboard.writeText(WORKER_CODE).then(() => setMsg({ ok: true, t: "Código do Worker copiado. Cole na Cloudflare e clique em Deploy." }))}>
+              📋 Copiar código do Worker
+            </Btn>
+          </div>
         </Card>
 
         <Card className="flex flex-col gap-3 p-4 lg:col-span-2">

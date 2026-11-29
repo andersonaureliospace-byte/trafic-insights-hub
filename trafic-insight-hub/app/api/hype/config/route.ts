@@ -13,7 +13,7 @@ export async function GET() {
   }
 }
 
-const TEXTOS = ["mensagem_abordagem", "followup_1", "followup_2", "ia_base", "meu_whatsapp", "uazapi_token"] as const;
+const TEXTOS = ["mensagem_abordagem", "followup_1", "followup_2", "ia_base", "meu_whatsapp", "uazapi_token", "cobranca_msg", "cf_account_id", "cf_api_token", "cf_kv_id", "cf_worker"] as const;
 
 export async function PUT(request: Request) {
   try {
@@ -33,6 +33,9 @@ export async function PUT(request: Request) {
     for (const k of TEXTOS) if (b[k] !== undefined) row[k] = String(b[k] ?? "").trim();
     if (b.limite_diario !== undefined) row.limite_diario = Math.min(200, Math.max(1, Math.round(Number(b.limite_diario) || 30)));
     if (b.pausado !== undefined) row.pausado = !!b.pausado;
+    if (b.infinitepay_handle !== undefined) row.infinitepay_handle = String(b.infinitepay_handle ?? "").trim().replace(/^\$/, "");
+    if (b.ativacao_valor !== undefined) row.ativacao_valor = Math.max(1, Number(b.ativacao_valor) || 200);
+    if (b.cobranca_dias_antes !== undefined) row.cobranca_dias_antes = Math.min(15, Math.max(0, Math.round(Number(b.cobranca_dias_antes) || 3)));
     if (b.ia_ativa !== undefined) row.ia_ativa = !!b.ia_ativa;
     const { error } = await db.from("hype_config").upsert(row, { onConflict: "user_id" });
     if (error) throw error;

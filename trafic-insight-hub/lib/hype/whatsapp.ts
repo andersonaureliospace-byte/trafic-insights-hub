@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendText, type WhatsappCreds } from "@/lib/whatsapp/client";
 import { llmJson } from "@/lib/ai/llm";
 import { waDigits } from "@/lib/hype/slug";
-import { FOLLOWUP_1_PADRAO, FOLLOWUP_2_PADRAO, IA_BASE_PADRAO, MENSAGEM_PADRAO, montarMensagem } from "@/lib/hype/mensagem";
+import { COBRANCA_PADRAO, FOLLOWUP_1_PADRAO, FOLLOWUP_2_PADRAO, IA_BASE_PADRAO, MENSAGEM_PADRAO, montarMensagem } from "@/lib/hype/mensagem";
 
 export interface HypeConfig {
   oferta_url: string;
@@ -20,10 +20,18 @@ export interface HypeConfig {
   ia_ativa: boolean;
   ia_base: string;
   proximo_envio_em: string | null;
+  infinitepay_handle: string;
+  ativacao_valor: number;
+  cobranca_dias_antes: number;
+  cobranca_msg: string;
+  cf_account_id: string;
+  cf_api_token: string;
+  cf_kv_id: string;
+  cf_worker: string;
 }
 
 export const CONFIG_CAMPOS =
-  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em";
+  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em, infinitepay_handle, ativacao_valor, cobranca_dias_antes, cobranca_msg, cf_account_id, cf_api_token, cf_kv_id, cf_worker";
 
 export async function lerConfig(db: SupabaseClient, userId: string): Promise<HypeConfig> {
   const { data } = await db.from("hype_config").select(CONFIG_CAMPOS).eq("user_id", userId).maybeSingle();
@@ -41,6 +49,14 @@ export async function lerConfig(db: SupabaseClient, userId: string): Promise<Hyp
     ia_ativa: c.ia_ativa ?? true,
     ia_base: c.ia_base || IA_BASE_PADRAO,
     proximo_envio_em: c.proximo_envio_em ?? null,
+    infinitepay_handle: (c.infinitepay_handle ?? "").replace(/^\$/, ""),
+    ativacao_valor: Number(c.ativacao_valor ?? 200),
+    cobranca_dias_antes: c.cobranca_dias_antes ?? 3,
+    cobranca_msg: c.cobranca_msg || COBRANCA_PADRAO,
+    cf_account_id: c.cf_account_id ?? "",
+    cf_api_token: c.cf_api_token ?? "",
+    cf_kv_id: c.cf_kv_id ?? "",
+    cf_worker: c.cf_worker || "hype-sites",
   };
 }
 

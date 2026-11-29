@@ -27,3 +27,9 @@ export function montarMensagem(
     .replaceAll("{cidade}", e.cidade)
     .replaceAll("{link}", link);
 }
+
+// Etapa 373: cobrança da mensalidade (InfinitePay) — {empresa}, {valor}, {vencimento}, {link}.
+export const COBRANCA_PADRAO =
+  "Olá! Aqui é da HYPE 😊 Segue o link da mensalidade do site da {empresa} ({valor}, vence dia {vencimento}): {link}\n\nPode pagar no Pix ou no cartão.";
+export const LEMBRETE_PADRAO = "Oi! Lembrando que a mensalidade do site da {empresa} ({valor}) vence hoje: {link}";
+export const ATRASO_PADRAO = "Oi! A mensalidade do site da {empresa} venceu dia {vencimento} e ainda está em aberto. Segue o link pra pagar: {link}";
