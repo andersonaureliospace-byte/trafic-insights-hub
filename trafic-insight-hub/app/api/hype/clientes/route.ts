@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { requireMaster, hypeError } from "@/lib/hype/master";
 import { CLIENTE_CAMPOS, type Cliente } from "@/lib/hype/clientes";
 
-const PRECO: Record<string, number> = { essencial: 347, profissional: 799, completo: 997 };
+import { PLANOS as TABELA } from "@/lib/hype/planos";
+
+const PRECO: Record<string, number> = { essencial: TABELA.essencial.preco, profissional: TABELA.profissional.preco, completo: TABELA.completo.preco };
 const PLANOS = new Set(["essencial", "profissional", "completo"]);
 const STATUS = new Set(["ativacao", "ativo", "pausado", "cancelado"]);
 
@@ -66,6 +68,8 @@ export async function POST(request: Request) {
         whatsapp: e.wa || e.telefone_intl || e.telefone || "",
         crm_instance_id: crm.id,
         mensalidade: PRECO[plano],
+        // Etapa 374: sem taxa de implantação — a 1ª mensalidade é paga no fechamento e vira o dia do vencimento
+        vencimento_dia: Math.min(28, Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", day: "numeric" }).format(new Date()))),
       })
       .select("id")
       .single();

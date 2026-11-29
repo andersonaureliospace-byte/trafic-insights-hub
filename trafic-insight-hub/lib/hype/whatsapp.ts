@@ -28,10 +28,11 @@ export interface HypeConfig {
   cf_api_token: string;
   cf_kv_id: string;
   cf_worker: string;
+  whatsapp_hype: string;
 }
 
 export const CONFIG_CAMPOS =
-  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em, infinitepay_handle, ativacao_valor, cobranca_dias_antes, cobranca_msg, cf_account_id, cf_api_token, cf_kv_id, cf_worker";
+  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em, infinitepay_handle, ativacao_valor, cobranca_dias_antes, cobranca_msg, cf_account_id, cf_api_token, cf_kv_id, cf_worker, whatsapp_hype";
 
 export async function lerConfig(db: SupabaseClient, userId: string): Promise<HypeConfig> {
   const { data } = await db.from("hype_config").select(CONFIG_CAMPOS).eq("user_id", userId).maybeSingle();
@@ -57,6 +58,7 @@ export async function lerConfig(db: SupabaseClient, userId: string): Promise<Hyp
     cf_api_token: c.cf_api_token ?? "",
     cf_kv_id: c.cf_kv_id ?? "",
     cf_worker: c.cf_worker || "hype-sites",
+    whatsapp_hype: c.whatsapp_hype ?? "",
   };
 }
 
@@ -66,6 +68,9 @@ export function credsDe(c: HypeConfig): WhatsappCreds | null {
 
 export const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL || "https://trafic-insight-hub.vercel.app").replace(/\/+$/, "");
 export const linkPrevia = (slug: string) => `${appUrl()}/p/${slug}`;
+// Etapa 374: página de oferta — a sua (se configurada) ou a do Hub (/oferta/:slug).
+export const linkOferta = (cfg: Pick<HypeConfig, "oferta_url">, slug: string) =>
+  cfg.oferta_url ? `${cfg.oferta_url}${cfg.oferta_url.includes("?") ? "&" : "?"}empresa=${encodeURIComponent(slug)}` : `${appUrl()}/oferta/${slug}`;
 
 // Hora de Brasília: só manda abordagem/follow-up de seg a sáb, das 08h às 18h.
 export function horarioComercial(now = new Date()): boolean {
@@ -120,7 +125,7 @@ export async function tick(db: SupabaseClient, userId: string): Promise<Record<s
   const cfg = await lerConfig(db, userId);
   const now = new Date();
 
-  // Quem recebeu os 2 follow-ups e ficou 2 dias sem responder vai pra Perdido (sem mandar nada).
+  // Etapa 374: 24h depois do follow-up do dia 5 (downsell "vamos apagar em 24h"), sem resposta → Perdido e a prévia sai do ar.
   const { data: velhos } = await db
     .from("hype_empresas")
     .select("id")
@@ -128,8 +133,8 @@ export async function tick(db: SupabaseClient, userId: string): Promise<Record<s
     .eq("status", "abordado")
     .eq("followups", 2)
     .is("respondeu_em", null)
-    .lte("ultimo_envio_em", new Date(now.getTime() - 2 * DIA).toISOString());
-  if (velhos?.length) await db.from("hype_empresas").update({ status: "perdido", na_fila: false }).in("id", velhos.map((v) => v.id));
+    .lte("ultimo_envio_em", new Date(now.getTime() - DIA).toISOString());
+  if (velhos?.length) await db.from("hype_empresas").update({ status: "perdido", na_fila: false, previa_expirada: true }).in("id", velhos.map((v) => v.id));
 
   if (cfg.pausado) return { ok: true, motivo: "pausado" };
   const creds = credsDe(cfg);
@@ -196,7 +201,7 @@ export async function tick(db: SupabaseClient, userId: string): Promise<Record<s
   }
   if (!alvo) return { ok: true, motivo: "nada pra enviar" };
 
-  const texto = montarMensagem(modelo, { ...alvo, nota: alvo.nota == null ? null : Number(alvo.nota) }, linkPrevia(alvo.slug));
+  const texto = montarMensagem(modelo, { ...alvo, nota: alvo.nota == null ? null : Number(alvo.nota) }, linkPrevia(alvo.slug), linkOferta(cfg, alvo.slug));
   const proximo = new Date(now.getTime() + (4 + Math.random() * 5) * 60_000).toISOString();
   try {
     const wa = await enviarPara(db, creds, alvo, texto);
@@ -264,7 +269,8 @@ export async function processarRecebida(db: SupabaseClient, userId: string, r: R
     .from("hype_empresas")
     .select(`${CAMPOS_EMP}, ia_ativa, precisa_humano, nao_perturbe`)
     .eq("user_id", userId)
-    .in("status", ["abordado", "respondeu", "negociando"])
+    .in("status", ["abordado", "respondeu", "negociando", "perdido"]) // Etapa 374: resposta tardia (prévia já apagada) volta pro funil
+    .eq("nao_perturbe", false)
     .not("wa", "is", null);
   const e = (cand ?? []).find((x) => chave(String(x.wa)) === alvo) as (Emp & { ia_ativa: boolean; precisa_humano: boolean; nao_perturbe: boolean }) | undefined;
   if (!e) return { ignorado: "não é empresa prospectada" };
@@ -278,8 +284,8 @@ export async function processarRecebida(db: SupabaseClient, userId: string, r: R
   }
 
   await registrar(db, e.id, "lead", "recebida", r.texto);
-  const patch: Record<string, unknown> = { respondeu_em: e.respondeu_em ?? new Date().toISOString(), na_fila: false };
-  if (e.status === "abordado") patch.status = "respondeu";
+  const patch: Record<string, unknown> = { respondeu_em: e.respondeu_em ?? new Date().toISOString(), na_fila: false, previa_expirada: false };
+  if (e.status === "abordado" || e.status === "perdido") patch.status = "respondeu";
 
   if (SAIR.test(r.texto)) {
     Object.assign(patch, { nao_perturbe: true, status: "perdido" });
@@ -307,7 +313,7 @@ Seu papel é SÓ tirar dúvidas simples, com base nas informações abaixo. A ve
 INFORMAÇÕES:
 ${cfg.ia_base}
 Link da prévia desta empresa: ${linkPrevia(e.slug)}
-${cfg.oferta_url ? `Página de oferta (planos e valores): ${cfg.oferta_url}` : ""}
+Página de oferta desta empresa (planos e valores): ${linkOferta(cfg, e.slug)}
 
 REGRAS:
 - Respostas curtas (até 3 frases), simpáticas, português do Brasil, sem jargão.

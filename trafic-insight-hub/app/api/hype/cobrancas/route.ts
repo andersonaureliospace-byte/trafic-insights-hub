@@ -21,7 +21,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const { db, userId } = await requireMaster();
-    const b = (await request.json()) as { cliente_id?: string; tipo?: "ativacao" | "mensalidade"; enviar?: boolean };
+    // Etapa 374: "primeira" = 1ª mensalidade (vence hoje, paga no fechamento); "ativacao" = entrega expressa (2h).
+    const b = (await request.json()) as { cliente_id?: string; tipo?: "ativacao" | "mensalidade" | "primeira"; enviar?: boolean };
     const { data: cli } = await db
       .from("hype_clientes")
       .select("id, nome, whatsapp, mensalidade, vencimento_dia, status, ativado_em")
@@ -32,7 +33,9 @@ export async function POST(request: Request) {
     const cfg = await lerConfig(db, userId);
     const hoje = hojeBrasilia();
     const cob =
-      b.tipo === "mensalidade"
+      b.tipo === "primeira"
+        ? await garantirCobranca(db, cfg, userId, cli, "mensalidade", hoje.slice(0, 7), Number(cli.mensalidade), hoje)
+        : b.tipo === "mensalidade"
         ? await garantirCobranca(db, cfg, userId, cli, "mensalidade", hoje.slice(0, 7), Number(cli.mensalidade), `${hoje.slice(0, 7)}-${String(cli.vencimento_dia).padStart(2, "0")}`)
         : await garantirCobranca(db, cfg, userId, cli, "ativacao", "ativacao", cfg.ativacao_valor, hoje);
     if (b.enviar) await enviarCobranca(db, cfg, cli, cob);

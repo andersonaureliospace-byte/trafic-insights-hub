@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const db = createServiceClient();
   const { data: e } = await db
     .from("hype_empresas")
-    .select("id, user_id, slug, nicho, cidade, nome, endereco, telefone, telefone_intl, nota, total_avaliacoes, horario, fotos, avaliacoes, html_proprio, visualizacoes")
+    .select("id, user_id, slug, nicho, cidade, nome, endereco, telefone, telefone_intl, nota, total_avaliacoes, horario, fotos, avaliacoes, html_proprio, visualizacoes, previa_expirada")
     .eq("slug", slug)
     .maybeSingle();
   if (!e) {
@@ -35,6 +35,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     });
   }
   const oficial = !!cliente;
+  // Etapa 374: prévia apagada (24h depois do downsell do dia 5, sem resposta). Volta se a empresa responder.
+  if (!oficial && e.previa_expirada) {
+    return new Response("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Prévia expirada</title><div style='font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:24px;text-align:center'><h1 style='font-size:22px'>Esta prévia expirou</h1><p style='opacity:.75'>A prévia do site foi apagada. Se ainda tiver interesse, é só responder a nossa mensagem no WhatsApp.</p></div>", {
+      status: 410,
+      headers: { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex" },
+    });
+  }
 
   const url = new URL(request.url);
   const fotos = Array.isArray(e.fotos) ? (e.fotos as string[]) : [];

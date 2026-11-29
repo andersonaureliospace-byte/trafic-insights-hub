@@ -28,6 +28,7 @@ interface Cfg {
   cf_api_token: string;
   cf_kv_id: string;
   cf_worker: string;
+  whatsapp_hype: string;
 }
 
 const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
@@ -115,14 +116,17 @@ export function Configuracoes() {
           <Campo label="Limite por dia" dica="Abordagens + follow-ups. Chip novo: comece com 20 e suba aos poucos. Envio só de seg a sáb, 08h–18h, com 4 a 9 min entre uma mensagem e outra.">
             <input type="number" min={1} max={200} value={c.limite_diario} onChange={(e) => set({ limite_diario: Number(e.target.value) })} className={`${input} w-28`} />
           </Campo>
-          <Campo label="Link da página de oferta" dica='Botão "Quero esse site no ar" das prévias.'>
+          <Campo label="Número de WhatsApp da HYPE" dica="O número de prospecção — os botões da página de oferta abrem conversa com ele.">
+            <input value={c.whatsapp_hype} onChange={(e) => set({ whatsapp_hype: e.target.value })} placeholder="63 99999-0000" className={input} />
+          </Campo>
+          <Campo label="Link da sua página de oferta (opcional)" dica="Em branco = usa a página de oferta do próprio Hub (/oferta/nome-da-empresa), já personalizada.">
             <input value={c.oferta_url} onChange={(e) => set({ oferta_url: e.target.value })} placeholder="https://…" className={input} />
           </Campo>
         </Card>
 
         <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
           <h2 className="text-sm font-semibold">Mensagens</h2>
-          <p className="text-[11px] text-zinc-500">Variáveis: {"{nome}"} {"{nota}"} {"{avaliacoes}"} {"{cidade}"} {"{link}"} (link da prévia). Quem responder ou pedir pra sair não recebe mais nada.</p>
+          <p className="text-[11px] text-zinc-500">Variáveis: {"{nome}"} {"{nota}"} {"{avaliacoes}"} {"{cidade}"} {"{link}"} (prévia), {"{oferta}"} (página de oferta) e {"{oferta_essencial}"} (oferta só do site, R$397). Quem responder ou pedir pra sair não recebe mais nada.</p>
           <div className="grid gap-3 lg:grid-cols-3">
             <Campo label="Abordagem">
               <textarea value={c.mensagem_abordagem} onChange={(e) => set({ mensagem_abordagem: e.target.value })} rows={7} className={area} />
@@ -130,11 +134,11 @@ export function Configuracoes() {
             <Campo label="Follow-up do dia 2 (sem resposta)">
               <textarea value={c.followup_1} onChange={(e) => set({ followup_1: e.target.value })} rows={7} className={area} />
             </Campo>
-            <Campo label="Follow-up do dia 5 (sem resposta)">
+            <Campo label="Dia 5 — downsell Essencial (sem resposta)">
               <textarea value={c.followup_2} onChange={(e) => set({ followup_2: e.target.value })} rows={7} className={area} />
             </Campo>
           </div>
-          <p className="text-[11px] text-zinc-500">2 dias depois do follow-up do dia 5, sem resposta, a empresa vai pra Perdido.</p>
+          <p className="text-[11px] text-zinc-500">24h depois da mensagem do dia 5, sem resposta, a empresa vai pra Perdido e a prévia é apagada (volta se ela responder depois).</p>
         </Card>
 
         <Card className="flex flex-col gap-3 p-4">
@@ -143,7 +147,7 @@ export function Configuracoes() {
             <input value={c.infinitepay_handle} onChange={(e) => set({ infinitepay_handle: e.target.value })} placeholder="hype-sites" className={input} />
           </Campo>
           <div className="grid grid-cols-2 gap-3">
-            <Campo label="Valor da ativação (R$)">
+            <Campo label="Entrega expressa em 2h (R$)">
               <input type="number" min={1} value={c.ativacao_valor} onChange={(e) => set({ ativacao_valor: Number(e.target.value) })} className={input} />
             </Campo>
             <Campo label="Mandar o link quantos dias antes">

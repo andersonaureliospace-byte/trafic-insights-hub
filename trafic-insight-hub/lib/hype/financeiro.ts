@@ -59,7 +59,7 @@ export async function criarLink(cfg: HypeConfig, cob: Pick<Cobranca, "id" | "val
   if (!cfg.infinitepay_handle) throw new Error("Cadastre sua InfiniteTag em HYPE → Configurações → Financeiro.");
   const secret = process.env.WHATSAPP_DISPATCH_SECRET;
   const wa = waDigits(cli.whatsapp);
-  const descricao = cob.tipo === "ativacao" ? `Ativação do site — ${cli.nome}` : `Mensalidade ${cob.referencia.slice(5, 7)}/${cob.referencia.slice(0, 4)} — site ${cli.nome}`;
+  const descricao = cob.tipo === "ativacao" ? `Entrega expressa (2h) — site ${cli.nome}` : `Mensalidade ${cob.referencia.slice(5, 7)}/${cob.referencia.slice(0, 4)} — site ${cli.nome}`;
   const res = await fetch(`${API}/links`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -197,7 +197,7 @@ export async function confirmarPagamento(db: SupabaseClient, userId: string, p: 
   const meu = waDigits(cfg.meu_whatsapp);
   const creds = credsDe(cfg);
   if (meu && creds) {
-    await sendText(creds, meu, `💰 Pagamento recebido: ${cli?.nome ?? "cliente"} — ${cob.tipo === "ativacao" ? "ativação" : `mensalidade ${dataBR(cob.vencimento)}`} (${brl(Number(cob.valor))}).`).catch(() => {});
+    await sendText(creds, meu, `💰 Pagamento recebido: ${cli?.nome ?? "cliente"} — ${cob.tipo === "ativacao" ? "entrega expressa" : `mensalidade ${dataBR(cob.vencimento)}`} (${brl(Number(cob.valor))}).`).catch(() => {});
   }
   return { ok: true, pago: true };
 }

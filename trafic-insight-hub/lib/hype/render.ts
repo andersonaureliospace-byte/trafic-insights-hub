@@ -103,7 +103,7 @@ function blocoFormulario(e: EmpresaRender, o: RenderOpts) {
 
 function blocoCta(e: EmpresaRender, o: RenderOpts) {
   if (o.modo !== "previa") return "";
-  const href = o.ofertaUrl ? `${o.ofertaUrl}${o.ofertaUrl.includes("?") ? "&" : "?"}empresa=${encodeURIComponent(e.slug)}` : "#";
+  const href = o.ofertaUrl ? `${o.ofertaUrl}${o.ofertaUrl.includes("?") ? "&" : "?"}empresa=${encodeURIComponent(e.slug)}` : `/oferta/${encodeURIComponent(e.slug)}`;
   return `<a class="hype-cta" href="${esc(href)}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">Quero esse site no ar</a>`;
 }
 

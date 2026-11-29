@@ -83,12 +83,14 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
     onSaved();
   }
 
-  async function cobrarAtivacao(enviar: boolean) {
+  // Etapa 374: sem taxa de implantação — no fechamento vai o link da 1ª mensalidade (e, se ele quiser, da entrega expressa)
+  async function cobrar(tipo: "primeira" | "ativacao", enviar: boolean) {
     setMsg(null);
-    const d = await fetch("/api/hype/cobrancas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cliente_id: f.id, tipo: "ativacao", enviar }) }).then((r) => r.json());
+    const d = await fetch("/api/hype/cobrancas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cliente_id: f.id, tipo, enviar }) }).then((r) => r.json());
     if (d.error) return setMsg({ ok: false, t: d.error });
     if (!enviar && d.cobranca?.link_url) await navigator.clipboard.writeText(d.cobranca.link_url).catch(() => {});
-    setMsg({ ok: true, t: enviar ? "Link da ativação enviado no WhatsApp do cliente." : "Link da ativação copiado." });
+    const qual = tipo === "primeira" ? "da 1ª mensalidade" : "da entrega expressa";
+    setMsg({ ok: true, t: enviar ? `Link ${qual} enviado no WhatsApp do cliente.` : `Link ${qual} copiado.` });
   }
 
   async function whatsapp(acao: "testar" | "webhook") {
@@ -124,7 +126,7 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
             </Campo>
             <Campo label="Plano">
               <select value={f.plano} onChange={(e) => set({ plano: e.target.value as Cli["plano"] })} className={input}>
-                <option value="essencial">Essencial — LP + botão do WhatsApp</option>
+                <option value="essencial">Essencial (downsell) — só o site + botão do WhatsApp</option>
                 <option value="profissional">Profissional — formulário, lead na hora, CRM, avaliação</option>
                 <option value="completo">Completo — Profissional + follow-up 15 min + Google Ads</option>
               </select>
@@ -160,8 +162,9 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
             <h3 className="text-sm font-semibold">Site no domínio e cobrança</h3>
             <div className="flex flex-wrap gap-2">
               <Btn small primary onClick={() => void publicar()}>{f.publicado_em ? "🔄 Atualizar site no domínio" : "🚀 Publicar site no domínio"}</Btn>
-              <Btn small onClick={() => void cobrarAtivacao(false)}>Copiar link da ativação</Btn>
-              <Btn small onClick={() => void cobrarAtivacao(true)}>Enviar link da ativação no WhatsApp</Btn>
+              <Btn small onClick={() => void cobrar("primeira", true)}>Enviar link da 1ª mensalidade</Btn>
+              <Btn small onClick={() => void cobrar("primeira", false)}>Copiar</Btn>
+              <Btn small onClick={() => void cobrar("ativacao", true)}>Enviar link da entrega expressa (2h)</Btn>
             </div>
             <p className="text-[11px] text-zinc-500">
               {f.publicado_em

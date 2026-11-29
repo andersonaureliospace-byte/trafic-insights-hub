@@ -92,7 +92,7 @@ export function Financeiro() {
             <option value="abertas">Em aberto</option>
             <option value="todas">Todas</option>
           </select>
-          <span className="text-xs text-zinc-500">Cobrança de ativação: ficha do cliente → &quot;Enviar link da ativação&quot;.</span>
+          <span className="text-xs text-zinc-500">1ª mensalidade e entrega expressa: pela ficha do cliente.</span>
         </div>
 
         <Card className="overflow-x-auto">
@@ -118,7 +118,7 @@ export function Financeiro() {
                   return (
                     <tr key={c.id} className="border-b border-zinc-100 last:border-0 dark:border-white/5">
                       <td className="px-3 py-2 font-medium">{nome.get(c.cliente_id) ?? "—"}</td>
-                      <td className="px-3 py-2">{c.tipo === "ativacao" ? "Ativação" : `Mensalidade ${c.referencia.slice(5, 7)}/${c.referencia.slice(0, 4)}`}</td>
+                      <td className="px-3 py-2">{c.tipo === "ativacao" ? "Entrega expressa (2h)" : `Mensalidade ${c.referencia.slice(5, 7)}/${c.referencia.slice(0, 4)}`}</td>
                       <td className="px-3 py-2 tabular-nums">{dataBR(c.vencimento)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{fmtBRL(Number(c.valor))}</td>
                       <td className="px-3 py-2">
