@@ -10,6 +10,7 @@ import { GravadorProvider } from "@/components/estrategia/gravador";
 import { DisparoMonitor } from "@/components/estrategia/disparo-monitor";
 import { RecarregarApp } from "@/components/estrategia/recarregar-app";
 import { NamingPopup } from "@/components/estrategia/naming-popup";
+import { AgencySwitch } from "@/components/hype/agency-switch";
 
 // Etapa 238: casca do Hub estratégico — menu de cima (Acompanhamento, Demandas, Disparos e Configurações), botão de Modo escuro/claro e o filtro de Responsável compartilhado entre as telas.
 // Filtro e lista de responsáveis ficam no Supabase (valem em qualquer navegador); o tema fica no navegador.
@@ -162,7 +163,12 @@ export function EstrategiaShell({
         {/* Etapa 243: um menu só, fino, no topo (o menu antigo do hub operacional e a barra lateral saíram). */}
         <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#0b0e14]/85">
           <div className="flex h-12 items-center gap-2 overflow-x-auto px-3 lg:px-6">
-            <span className="mr-2 text-sm font-bold tracking-tight whitespace-nowrap text-blue-700 dark:text-blue-400">Trafic Insight Hub</span>
+            {/* Etapa 370: só o master troca entre SPEED (este Hub) e HYPE (prospecção de sites) */}
+            {role === "master" ? (
+              <AgencySwitch active="speed" />
+            ) : (
+              <span className="mr-2 text-sm font-bold tracking-tight whitespace-nowrap text-blue-700 dark:text-blue-400">Trafic Insight Hub</span>
+            )}
             <nav className="flex items-center gap-0.5">
               <Item href="/estrategia/trafego">Acompanhamento</Item>
               {isGestor ? (

@@ -10,6 +10,7 @@ const STANDBY_PREFIXES = ["/painel", "/mensagens", "/auditoria", "/foco", "/crm"
 const PUBLIC_PATHS = ["/login", "/esqueci-senha", "/redefinir-senha", "/sw.js", "/manifest.webmanifest"];
 const isPublicApi = (pathname: string) =>
   pathname.startsWith("/c/") ||
+  pathname.startsWith("/p/") || // Etapa 370: prévias públicas da HYPE
   pathname.startsWith("/api/public") ||
   pathname.startsWith("/auth/callback");
 
@@ -82,6 +83,15 @@ export async function proxy(request: NextRequest) {
       url.search = "";
       return NextResponse.redirect(url);
     }
+  }
+
+  // Etapa 370: HYPE (prospecção de sites) — só o master. Gestor já cai no bloqueio acima; aqui fecha pro estrategista.
+  if (user && user.app_metadata?.hub_role === "estrategista" && (pathname === "/hype" || pathname.startsWith("/hype/") || pathname.startsWith("/api/hype/"))) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Só o master acessa a HYPE." }, { status: 403 });
+    const url = request.nextUrl.clone();
+    url.pathname = "/estrategia/trafego";
+    url.search = "";
+    return NextResponse.redirect(url);
   }
 
   // Etapa 353: ESTRATEGISTA (criado pelo master) — tudo do Hub, menos as Automações (só o master configura).
