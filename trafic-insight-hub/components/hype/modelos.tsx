@@ -5,10 +5,9 @@ import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
 import { EXEMPLO, FOTOS_EXEMPLO, MARCADORES, MODELO_PADRAO, marcadoresFaltando, renderPagina } from "@/lib/hype/render";
 import { promptChatGPT } from "@/lib/hype/prompt";
-import { MENSAGEM_PADRAO } from "@/lib/hype/mensagem";
 
 // Etapa 370: Modelos da HYPE — um HTML por nicho (feito no ChatGPT com o prompt pronto), pré-visualizado na hora
-// com uma empresa de exemplo. Embaixo: link da página de oferta e mensagem de abordagem.
+// com uma empresa de exemplo.
 
 interface Modelo {
   id: string;
@@ -29,7 +28,6 @@ export function Modelos() {
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [oferta, setOferta] = useState("");
-  const [mensagem, setMensagem] = useState(MENSAGEM_PADRAO);
 
   const carregar = useCallback(async () => {
     try {
@@ -42,7 +40,6 @@ export function Modelos() {
       setModelos(m.modelos as Modelo[]);
       if (!c.error) {
         setOferta(c.oferta_url ?? "");
-        setMensagem(c.mensagem_abordagem || MENSAGEM_PADRAO);
       }
       if (!e.error) setNichosEmpresas([...new Set((e.empresas as Array<{ nicho: string }>).map((x) => x.nicho))]);
       return m.modelos as Modelo[];
@@ -113,14 +110,6 @@ export function Modelos() {
     }
   }
 
-  async function salvarConfig() {
-    const d = await fetch("/api/hype/config", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ oferta_url: oferta, mensagem_abordagem: mensagem }),
-    }).then((r) => r.json());
-    setMsg(d.error ? { ok: false, t: d.error } : { ok: true, t: "Configurações salvas." });
-  }
 
   async function copiar(t: string, ok: string) {
     try {
@@ -217,25 +206,9 @@ export function Modelos() {
             <iframe title="Pré-visualização do modelo" srcDoc={preview} sandbox="" className="h-[70vh] w-full bg-white" />
           </Card>
 
-          <Card className="p-4">
-            <h2 className="text-sm font-semibold">Configurações da prospecção</h2>
-            <label className="mt-3 flex flex-col gap-1 text-xs text-zinc-500">
-              Link da página de oferta (botão &quot;Quero esse site no ar&quot; das prévias)
-              <input value={oferta} onChange={(e) => setOferta(e.target.value)} placeholder="https://…" className={input} />
-            </label>
-            <label className="mt-3 flex flex-col gap-1 text-xs text-zinc-500">
-              Mensagem de abordagem — use {"{nome}"}, {"{nota}"}, {"{avaliacoes}"}, {"{cidade}"} e {"{link}"}
-              <textarea
-                value={mensagem}
-                onChange={(e) => setMensagem(e.target.value)}
-                rows={5}
-                className="rounded-lg border border-zinc-300 bg-white p-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
-              />
-            </label>
-            <div className="mt-2">
-              <Btn primary onClick={() => void salvarConfig()}>Salvar configurações</Btn>
-            </div>
-          </Card>
+          <p className="text-xs text-zinc-500">
+            Link da oferta e mensagens ficam em <a href="/hype/configuracoes" className="text-blue-700 hover:underline dark:text-blue-300">Configurações</a>.
+          </p>
         </div>
       </div>
     </div>

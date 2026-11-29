@@ -53,6 +53,7 @@ export function HypeShell({ email, children }: { email: string | null; children:
           <nav className="flex items-center gap-0.5">
             <Item href="/hype/prospeccao">Prospecção</Item>
             <Item href="/hype/modelos">Modelos</Item>
+            <Item href="/hype/configuracoes">Configurações</Item>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             <button

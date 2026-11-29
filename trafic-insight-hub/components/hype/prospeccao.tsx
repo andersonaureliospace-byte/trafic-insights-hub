@@ -5,9 +5,11 @@ import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
 import { montarMensagem } from "@/lib/hype/mensagem";
 import { waDigits } from "@/lib/hype/slug";
+import { Conversa } from "@/components/hype/conversa";
 
 // Etapa 370: Prospecção da HYPE — busca no Google Maps (nicho + cidade) e funil em colunas.
-// Abordar = abre o WhatsApp (o segundo número, no celular/computador) com a mensagem pronta e marca "Abordado".
+// Etapa 371: "Pôr na fila" = o Hub manda a abordagem sozinho pelo WhatsApp da prospecção (Uazapi), com limite por dia,
+// e depois os follow-ups do dia 2 e do dia 5. Respostas chegam na Conversa; a IA tira as dúvidas simples.
 
 interface Empresa {
   id: string;
@@ -30,6 +32,21 @@ interface Empresa {
   notas: string;
   created_at: string;
   tem_html_proprio: boolean;
+  na_fila: boolean;
+  followups: number;
+  precisa_humano: boolean;
+  motivo_humano: string | null;
+  ia_ativa: boolean;
+  ultimo_erro: string | null;
+  falhas: number;
+  respondeu_em: string | null;
+}
+interface Cfg {
+  oferta_url: string;
+  mensagem_abordagem: string;
+  uazapi_url: string;
+  limite_diario: number;
+  pausado: boolean;
 }
 type Status = "encontrado" | "abordado" | "respondeu" | "negociando" | "fechado" | "perdido";
 
@@ -48,7 +65,9 @@ const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dar
 
 export function Prospeccao() {
   const [empresas, setEmpresas] = useState<Empresa[] | null>(null);
-  const [cfg, setCfg] = useState<{ oferta_url: string; mensagem_abordagem: string } | null>(null);
+  const [cfg, setCfg] = useState<Cfg | null>(null);
+  const [enviadasHoje, setEnviadasHoje] = useState(0);
+  const [conversa, setConversa] = useState<Empresa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -74,6 +93,7 @@ export function Prospeccao() {
       ]);
       if (d.error) throw new Error(d.error);
       setEmpresas(d.empresas as Empresa[]);
+      setEnviadasHoje(d.enviadas_hoje ?? 0);
       if (!c.error) setCfg(c);
       setErro(null);
     } catch (e) {
@@ -132,14 +152,27 @@ export function Prospeccao() {
     }
   }
 
-  function abordar(e: Empresa) {
+  // Abordagem manual (fora da fila): abre o WhatsApp com a mensagem pronta.
+  function abrirWhatsapp(e: Empresa) {
     const wa = waDigits(e.telefone_intl, e.telefone);
     if (!wa) {
       setErro(`${e.nome} está sem telefone.`);
       return;
     }
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(mensagem(e))}`, "_blank", "noopener");
-    if (e.status === "encontrado") void mudarStatus(e.id, "abordado");
+  }
+
+  async function fila(ids: string[], acao: "entrar" | "sair") {
+    if (!ids.length) return;
+    setEmpresas((cur) => cur?.map((x) => (ids.includes(x.id) ? { ...x, na_fila: acao === "entrar" } : x)) ?? cur);
+    const d = await fetch("/api/hype/fila", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, acao }),
+    }).then((r) => r.json());
+    if (d.error) setErro(d.error);
+    else if (acao === "entrar") setAviso(`${ids.length} empresa${ids.length === 1 ? "" : "s"} na fila. O Hub manda sozinho, no máximo ${cfg?.limite_diario ?? 30} por dia, seg a sáb das 08h às 18h.`);
+    void carregar();
   }
 
   const nichos = useMemo(() => [...new Set((empresas ?? []).map((e) => e.nicho))].sort(), [empresas]);
@@ -166,12 +199,36 @@ export function Prospeccao() {
   const responderam = visiveis.filter((e) => ["respondeu", "negociando", "fechado"].includes(e.status)).length;
   const fechadas = visiveis.filter((e) => e.status === "fechado").length;
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+  const naFila = (empresas ?? []).filter((e) => e.na_fila && e.status === "encontrado").length;
+  const prontasPraFila = visiveis.filter((e) => e.status === "encontrado" && e.qualificada && !e.na_fila && (e.telefone || e.telefone_intl)).map((e) => e.id);
+  const precisam = (empresas ?? []).filter((e) => e.precisa_humano);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <HypeHeader title="Prospecção" sub="Empresas bem avaliadas e sem site no Google Maps · prévia pronta pra cada uma">
         <Btn onClick={() => void carregar()}>↻ Atualizar</Btn>
       </HypeHeader>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-200 px-4 py-2 text-xs lg:px-6 dark:border-white/10">
+        <span>
+          Enviadas hoje <b className="tabular-nums">{enviadasHoje}/{cfg?.limite_diario ?? 30}</b>
+        </span>
+        <span>
+          Na fila <b className="tabular-nums">{naFila}</b>
+        </span>
+        {cfg && !cfg.uazapi_url ? (
+          <a href="/hype/configuracoes" className="font-semibold text-amber-600 hover:underline dark:text-amber-400">⚠ Conecte o WhatsApp da prospecção em Configurações</a>
+        ) : cfg?.pausado ? (
+          <a href="/hype/configuracoes" className="font-semibold text-amber-600 hover:underline dark:text-amber-400">⏸ Envios pausados</a>
+        ) : cfg ? (
+          <span className="text-emerald-700 dark:text-emerald-400">● Envio automático ligado (seg a sáb, 08h–18h)</span>
+        ) : null}
+        {precisam.length ? (
+          <button onClick={() => setConversa(precisam[0])} className="ml-auto rounded-md bg-fuchsia-600 px-2 py-1 font-semibold text-white hover:bg-fuchsia-700">
+            🙋 {precisam.length} conversa{precisam.length === 1 ? "" : "s"} precisa{precisam.length === 1 ? "" : "m"} de você
+          </button>
+        ) : null}
+      </div>
 
       <div className="flex flex-col gap-4 p-4 lg:p-6">
         <Card className="p-4">
@@ -240,6 +297,11 @@ export function Prospeccao() {
             Só qualificadas
           </label>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar empresa…" aria-label="Pesquisar empresa" className={`${input} w-56`} />
+          {prontasPraFila.length ? (
+            <Btn small primary onClick={() => void fila(prontasPraFila, "entrar")}>
+              ➕ Pôr {prontasPraFila.length} qualificada{prontasPraFila.length === 1 ? "" : "s"} na fila
+            </Btn>
+          ) : null}
           <span className="ml-auto text-xs text-zinc-500">
             {total} empresas · abordadas {abordadas} · resposta {pct(responderam, abordadas)} · fechamento {pct(fechadas, abordadas)}
           </span>
@@ -280,6 +342,10 @@ export function Prospeccao() {
                           <span className="rounded bg-emerald-500/15 px-1 text-emerald-700 dark:text-emerald-300">sem site</span>
                         )}
                         {e.tem_html_proprio ? <span className="rounded bg-violet-500/15 px-1 text-violet-700 dark:text-violet-300">HTML próprio</span> : null}
+                        {e.na_fila && e.status === "encontrado" ? <span className="rounded bg-blue-500/15 px-1 text-blue-700 dark:text-blue-300">na fila</span> : null}
+                        {e.status === "abordado" && e.followups > 0 ? <span className="rounded bg-zinc-500/15 px-1">follow-up {e.followups}/2</span> : null}
+                        {e.precisa_humano ? <span className="rounded bg-fuchsia-500/20 px-1 font-semibold text-fuchsia-700 dark:text-fuchsia-300" title={e.motivo_humano ?? ""}>🙋 precisa de você</span> : null}
+                        {e.falhas > 0 ? <span className="rounded bg-red-500/15 px-1 text-red-700 dark:text-red-300" title={e.ultimo_erro ?? ""}>erro no envio</span> : null}
                       </div>
                       {e.telefone ? <div className="mt-1 text-[11px] text-zinc-500">📞 {e.telefone}</div> : null}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -289,11 +355,24 @@ export function Prospeccao() {
                         <button onClick={() => void copiar(mensagem(e), "Mensagem copiada.")} className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] font-medium hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
                           Copiar msg
                         </button>
-                        {e.status === "encontrado" || e.status === "abordado" ? (
-                          <button onClick={() => abordar(e)} className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
-                            {e.status === "encontrado" ? "Abordar" : "Abrir conversa"}
+                        {e.status === "encontrado" ? (
+                          e.na_fila ? (
+                            <button onClick={() => void fila([e.id], "sair")} className="rounded-md border border-blue-500/50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-300">
+                              Tirar da fila
+                            </button>
+                          ) : (
+                            <button onClick={() => void fila([e.id], "entrar")} className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+                              Pôr na fila
+                            </button>
+                          )
+                        ) : (
+                          <button onClick={() => setConversa(e)} className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700">
+                            Conversa
                           </button>
-                        ) : null}
+                        )}
+                        <button onClick={() => abrirWhatsapp(e)} title="Abrir no WhatsApp com a mensagem pronta (envio manual)" className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
+                          ↗
+                        </button>
                         <select
                           value={e.status}
                           onChange={(ev) => void mudarStatus(e.id, ev.target.value as Status)}
@@ -313,6 +392,16 @@ export function Prospeccao() {
           })}
         </div>
       </div>
+
+      {conversa ? (
+        <Conversa
+          empresa={conversa}
+          onClose={() => {
+            setConversa(null);
+            void carregar();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
