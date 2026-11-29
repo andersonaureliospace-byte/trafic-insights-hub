@@ -903,7 +903,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "30 4,7,12,17,20,23 * * *"
+              "expression": "0 6,9,12,15,17 * * *"
             }
           ]
         }
@@ -915,7 +915,7 @@
         3820
       ],
       "id": "8405af4d-bba1-4532-b169-d56a033e6cf2",
-      "name": "Agenda - Padrão de nomes (6x ao dia)"
+      "name": "Agenda - Padrão de nomes + auditoria dos novos (06h, 09h, 12h, 15h, 17h)"
     },
     {
       "parameters": {
@@ -1792,7 +1792,7 @@
         ]
       ]
     },
-    "Agenda - Padrão de nomes (6x ao dia)": {
+    "Agenda - Padrão de nomes + auditoria dos novos (06h, 09h, 12h, 15h, 17h)": {
       "main": [
         [
           {

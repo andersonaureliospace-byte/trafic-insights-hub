@@ -507,6 +507,14 @@ const VAR_RE = /^V\s*0*(\d{1,3})$/;
 export interface AdContext {
   adsetName?: string | null;
   createdTime?: string | null;
+  // Etapa 353: nome do arquivo da mídia do anúncio (imagem ou vídeo, sem extensão). Só vem na auditoria dos NOVOS;
+  // quando vem, o criativo comum precisa ter exatamente esse nome.
+  fileName?: string | null;
+}
+
+// "criativo-dezembro.MP4" → "criativo-dezembro"
+export function stripFileExt(name: string): string {
+  return name.replace(/\.(jpe?g|png|gif|webp|heic|bmp|mp4|mov|m4v|avi|wmv|webm|mkv)$/i, "").replace(/\s+/g, " ").trim();
 }
 
 export function checkAdName(name: string, ctx: AdContext = {}): NameCheck {
@@ -536,6 +544,14 @@ export function checkAdName(name: string, ctx: AdContext = {}): NameCheck {
   }
 
   // Criativo comum: só o nome do arquivo.
+  // Etapa 353: com o nome do arquivo em mãos (auditoria dos novos), a sugestão é ele, sem precisar de ninguém digitar.
+  const file = ctx.fileName ? stripFileExt(ctx.fileName) : "";
+  if (file) {
+    if (normName(base) !== normName(file)) problems.push("Criativo leva só o nome do arquivo");
+    if (problems.length === 0) return OK;
+    const autoName = copy && problems.length === 1 ? base : null;
+    return { ok: false, problems, suggestion: file, needsInput: false, autoFix: !!autoName, autoName };
+  }
   const firstWord = normName(parts[0] ?? "").split(" ")[0]?.replace(/[^A-Z]/g, "") ?? "";
   const typeParts = parts.filter((p) => AD_TYPE_WORDS.has(normName(p).replace(/[^A-Z]/g, "")));
   const startsWithType = AD_TYPE_WORDS.has(firstWord);
