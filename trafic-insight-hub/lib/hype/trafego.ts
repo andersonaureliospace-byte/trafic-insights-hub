@@ -5,6 +5,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdAccounts, getAccountInsight, type AdAccount } from "@/lib/meta/insights";
 import { availableFunds } from "@/lib/meta/funds";
 import { paymentReason } from "@/lib/alerts/payment";
+import { getUserMetaToken } from "@/lib/current-user";
+import { lerConfig } from "@/lib/hype/whatsapp";
+
+// Etapa 378: token da Meta da HYPE (app próprio) — se não tiver, usa o do Hub (SPEED).
+export async function tokenMetaHype(db: SupabaseClient, userId: string): Promise<string> {
+  const cfg = await lerConfig(db, userId);
+  return cfg.meta_token || getUserMetaToken(db as never, userId);
+}
 
 export interface ContaAds {
   id: string;

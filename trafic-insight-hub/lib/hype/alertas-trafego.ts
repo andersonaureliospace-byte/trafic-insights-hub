@@ -3,10 +3,9 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendText } from "@/lib/whatsapp/client";
-import { getUserMetaToken } from "@/lib/current-user";
 import { waDigits } from "@/lib/hype/slug";
 import { credsDe, lerConfig } from "@/lib/hype/whatsapp";
-import { CONTA_CAMPOS, painelGoogle, painelMeta, type ContaAds, type Linha } from "@/lib/hype/trafego";
+import { CONTA_CAMPOS, painelGoogle, painelMeta, tokenMetaHype, type ContaAds, type Linha } from "@/lib/hype/trafego";
 
 const IMPORTA = /saldo|pagamento|desabilitada|suspensa|cancelada|car[eê]ncia|liquida|sem gasto|parou|impress|script|sem acesso|encerra|risco/i;
 
@@ -30,7 +29,7 @@ export async function tickAlertasTrafego(db: SupabaseClient, userId: string): Pr
   linhas.push(...painelGoogle(google).map((l) => ({ ...l, plataforma: "google" as const })));
   if (meta.length) {
     try {
-      const token = await getUserMetaToken(db as never, userId);
+      const token = await tokenMetaHype(db, userId);
       linhas.push(...(await painelMeta(token, meta)).map((l) => ({ ...l, plataforma: "meta" as const })));
     } catch {
       /* sem token: segue só com o Google */

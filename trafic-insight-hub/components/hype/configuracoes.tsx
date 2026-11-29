@@ -29,6 +29,7 @@ interface Cfg {
   cf_kv_id: string;
   cf_worker: string;
   whatsapp_hype: string;
+  meta_token: string;
 }
 
 const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
@@ -180,6 +181,13 @@ export function Configuracoes() {
               📋 Copiar código do Worker
             </Btn>
           </div>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
+          <h2 className="text-sm font-semibold">Meta Ads da HYPE (app próprio)</h2>
+          <Campo label="Token do usuário do sistema" dica="Token do app da HYPE (separado da SPEED), com ads_read e business_management. Em branco = a aba Tráfego usa o token da SPEED.">
+            <input value={c.meta_token} onChange={(e) => set({ meta_token: e.target.value })} type="password" autoComplete="off" className={input} />
+          </Campo>
         </Card>
 
         <Card className="flex flex-col gap-3 p-4 lg:col-span-2">

@@ -13,7 +13,7 @@ export async function GET() {
   }
 }
 
-const TEXTOS = ["mensagem_abordagem", "followup_1", "followup_2", "ia_base", "meu_whatsapp", "uazapi_token", "cobranca_msg", "cf_account_id", "cf_api_token", "cf_kv_id", "cf_worker", "whatsapp_hype"] as const;
+const TEXTOS = ["mensagem_abordagem", "followup_1", "followup_2", "ia_base", "meu_whatsapp", "uazapi_token", "cobranca_msg", "cf_account_id", "cf_api_token", "cf_kv_id", "cf_worker", "whatsapp_hype", "meta_token"] as const;
 
 export async function PUT(request: Request) {
   try {

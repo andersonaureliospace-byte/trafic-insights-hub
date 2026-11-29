@@ -29,10 +29,11 @@ export interface HypeConfig {
   cf_kv_id: string;
   cf_worker: string;
   whatsapp_hype: string;
+  meta_token: string;
 }
 
 export const CONFIG_CAMPOS =
-  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em, infinitepay_handle, ativacao_valor, cobranca_dias_antes, cobranca_msg, cf_account_id, cf_api_token, cf_kv_id, cf_worker, whatsapp_hype";
+  "oferta_url, mensagem_abordagem, uazapi_url, uazapi_token, meu_whatsapp, limite_diario, pausado, followup_1, followup_2, ia_ativa, ia_base, proximo_envio_em, infinitepay_handle, ativacao_valor, cobranca_dias_antes, cobranca_msg, cf_account_id, cf_api_token, cf_kv_id, cf_worker, whatsapp_hype, meta_token";
 
 export async function lerConfig(db: SupabaseClient, userId: string): Promise<HypeConfig> {
   const { data } = await db.from("hype_config").select(CONFIG_CAMPOS).eq("user_id", userId).maybeSingle();
@@ -59,6 +60,7 @@ export async function lerConfig(db: SupabaseClient, userId: string): Promise<Hyp
     cf_kv_id: c.cf_kv_id ?? "",
     cf_worker: c.cf_worker || "hype-sites",
     whatsapp_hype: c.whatsapp_hype ?? "",
+    meta_token: c.meta_token ?? "",
   };
 }
 
