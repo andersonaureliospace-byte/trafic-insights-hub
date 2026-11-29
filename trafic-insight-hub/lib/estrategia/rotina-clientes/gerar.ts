@@ -132,10 +132,13 @@ Responda SOMENTE em JSON: {"itens":[{"id":"...","texto":"..."}]} — um item pra
 Regras: o texto SEMPRE começa com "Bom dia, pessoal!" (não troque a saudação). Depois dela, mantenha o MESMO sentido
 e mais ou menos o mesmo tamanho (no máximo 20% maior); só troque algumas palavras pra não ficar igual entre clientes;
 frases simples e claras, sem expressões vagas ou sem sentido; português do Brasil, tom humano e próximo;
+mantenha as palavras "conversas", "movimento" e "anúncios" (não troque por interações, publicações, fluxo ou desempenho)
+e o mesmo tempo verbal (se diz "estamos testando", não vire "já testamos");
+IMPORTANTE: vários itens têm o mesmo texto base — cada um precisa sair com uma redação DIFERENTE dos outros;
 NADA técnico (proibido CPA, CPL, lead, criativo, conjunto, campanha, público, algoritmo, métricas); não acrescente
 frases novas, números, fatos nem promessas que não estejam no texto.`,
       JSON.stringify(itens),
-      { temperature: 0.5, maxTokens: 4000 },
+      { temperature: 0.7, maxTokens: 6000 },
     );
     for (const it of r.itens ?? []) {
       const t = String(it.texto ?? "").trim();
@@ -144,6 +147,7 @@ frases novas, números, fatos nem promessas que não estejam no texto.`,
       if (t.length > base.texto.length * 1.5 + 20) continue; // passou do tamanho: fica o texto aprovado
       if (/\b(cpa|cpl|lead|criativo|conjunto|campanha|algoritmo|m[ée]trica)/i.test(t)) continue;
       if (!t.startsWith("Bom dia, pessoal!")) continue; // saudação travada
+      if (/intera[cç][õo]es|publica[cç][õo]es|\bfluxo\b|desempenho/i.test(t)) continue; // palavras que ele não quer
       out.set(base.id, t);
     }
   } catch (e) {

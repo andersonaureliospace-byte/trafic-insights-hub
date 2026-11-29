@@ -29,7 +29,74 @@ interface Board {
   segunda: string;
   clientes: Cli[];
   enviados: Array<{ id: string; ad_account_id: string; sent_at: string }>;
-  programados: Array<{ id: string; ad_account_id: string; quando: string }>;
+  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean }>;
+}
+type Prog = Board["programados"][number];
+
+// Etapa 361: mensagem programada — ler, editar e salvar no próprio card (a Rotina da manhã cai aqui pré-aprovada).
+function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(p.resumo ?? "");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  async function salvar() {
+    setSalvando(true);
+    setErro(null);
+    try {
+      const d = await fetch("/api/feedbacks/agendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: p.id, quando: p.quando, resumo: texto }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      setEditando(false);
+      onSaved();
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  if (!p.resumo && !editando) return null;
+  return (
+    <div className="mt-2 rounded-md bg-blue-500/5 p-2 text-[12px]" onClick={(e) => e.stopPropagation()}>
+      {p.rotina ? <div className="mb-1 text-[10px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">☀️ Rotina da manhã{p.titulo?.includes("·") ? ` · ${p.titulo.split("·").slice(1).join("·").trim()}` : ""}</div> : null}
+      {editando ? (
+        <>
+          <textarea
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            rows={6}
+            aria-label="Texto da mensagem"
+            className="w-full rounded-md border border-zinc-300 bg-white p-2 text-[12px] dark:border-white/10 dark:bg-[#141924]"
+          />
+          <div className="mt-1 flex gap-2">
+            <button onClick={() => void salvar()} disabled={salvando || !texto.trim()} className="rounded bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              {salvando ? "Salvando…" : "Salvar"}
+            </button>
+            <button onClick={() => { setEditando(false); setTexto(p.resumo ?? ""); }} className="text-[11px] text-zinc-500 hover:underline">
+              Cancelar
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={`whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 ${aberto ? "" : "line-clamp-3"}`}>{p.resumo}</p>
+          <div className="mt-1 flex gap-3">
+            <button onClick={() => setAberto((v) => !v)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">
+              {aberto ? "ver menos" : "ver tudo"}
+            </button>
+            <button onClick={() => setEditando(true)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">
+              editar
+            </button>
+          </div>
+        </>
+      )}
+      {p.grupo ? <div className="mt-1 text-[10px] text-zinc-500">vai pro grupo: {p.grupo}</div> : null}
+      {erro ? <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">{erro}</div> : null}
+    </div>
+  );
 }
 type Coluna = "pendente" | "enviado" | "programado";
 
@@ -102,10 +169,10 @@ export default function FeedbackPage() {
     if (!board) return [];
     const enviadosPor = new Map<string, string[]>();
     for (const e of board.enviados) enviadosPor.set(e.ad_account_id, [...(enviadosPor.get(e.ad_account_id) ?? []), e.sent_at]);
-    const progPor = new Map<string, { id: string; quando: string }>();
+    const progPor = new Map<string, Prog>();
     for (const p of board.programados) {
       const cur = progPor.get(p.ad_account_id);
-      if (!cur || p.quando < cur.quando) progPor.set(p.ad_account_id, { id: p.id, quando: p.quando });
+      if (!cur || p.quando < cur.quando) progPor.set(p.ad_account_id, p);
     }
     return board.clientes
       .filter((c) => matchesResp(ui.resp, c.responsible))
@@ -279,6 +346,7 @@ export default function FeedbackPage() {
                             </button>
                           </div>
                         ) : null}
+                        {col.k === "programado" && x.prog ? <MensagemProgramada key={`${x.prog.id}${x.prog.resumo ?? ""}`} p={x.prog} onSaved={() => void carregar()} /> : null}
                       </article>
                     );
                   })}

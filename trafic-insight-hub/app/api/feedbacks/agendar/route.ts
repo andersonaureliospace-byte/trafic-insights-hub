@@ -27,8 +27,16 @@ export async function POST(request: Request) {
     if (typeof b.resumo === "string") {
       await supabase.from("client_feedbacks").update({ resumo: b.resumo, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", user.id);
     }
-    const list = (await lerAgendados(supabase as never, user.id)).filter((a) => a.id !== id);
-    list.push({ id, quando: quando.toISOString(), proximo: b.proximo ?? null, cliente: (fb.client_name as string | null) ?? null });
+    const todos = await lerAgendados(supabase as never, user.id);
+    const antes = todos.find((a) => a.id === id); // Etapa 361: editar o texto não tira da fila da Rotina da manhã
+    const list = todos.filter((a) => a.id !== id);
+    list.push({
+      id,
+      quando: quando.toISOString(),
+      proximo: b.proximo ?? antes?.proximo ?? null,
+      cliente: (fb.client_name as string | null) ?? null,
+      ...(antes?.rotina ? { rotina: true, ordem: antes.ordem } : {}),
+    });
     await gravarAgendados(supabase as never, user.id, list);
     return NextResponse.json({ ok: true, quando: quando.toISOString() });
   } catch (e) {

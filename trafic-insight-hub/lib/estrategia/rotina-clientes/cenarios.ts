@@ -79,8 +79,9 @@ export const CENARIOS: Record<number, Cenario> = Object.fromEntries(
     c(11, "Prioridade: Alta → Baixa", "Bom dia, pessoal! Excelente notícia: o movimento voltou a um ótimo nível."),
     c(12, "Prioridade: Média → Baixa", "Bom dia, pessoal! Os últimos dias foram muito bons, com bastante gente chamando."),
     c(13, "Manteve Baixa", "Bom dia, pessoal! Seguimos com ótimo movimento por aqui."),
-    c(14, "Manteve Média", "Bom dia, pessoal! O movimento segue estável e estamos testando anúncios novos."),
-    c(15, "Manteve Alta", "Bom dia, pessoal! Seguimos trabalhando pra melhorar o movimento, com testes novos entrando essa semana."),
+    // Etapa 360: 14 e 15 reescritos (repetiam "testes" com a frase do gestor e ficavam sem sentido)
+    c(14, "Manteve Média", "Bom dia, pessoal! O movimento segue estável por aqui, e o foco agora é trazer ainda mais conversas."),
+    c(15, "Manteve Alta", "Bom dia, pessoal! Seguimos com atenção na conta pra melhorar o volume de conversas o quanto antes."),
     c(16, "Manteve Crítica", "Bom dia, pessoal! Seguimos com atenção total na conta pra recuperar o movimento o quanto antes.", true),
     c(17, "Inauguração", "Bom dia, pessoal! Seguimos acompanhando de perto esse começo, os anúncios estão rodando."),
     c(18, "Sem prioridade definida", "Bom dia, pessoal! Passando pra dizer que estamos acompanhando a conta de perto."),
