@@ -234,7 +234,7 @@ export function lerWebhook(body: unknown): Recebida | null {
 }
 
 // Mesmo número com ou sem o 9 extra: compara DDD + últimos 8 dígitos.
-const chave = (d: string) => {
+export const chave = (d: string) => {
   const n = d.replace(/\D/g, "").replace(/^55/, "");
   return n.length >= 10 ? `${n.slice(0, 2)}${n.slice(-8)}` : n;
 };

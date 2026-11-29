@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { OPERATIONAL_STANDBY } from "@/lib/estrategia/auditorias/config";
 
 // Etapa 257: telas do Hub operacional em standby — abrem o Hub estratégico. Configurações (Meta/WhatsApp) continua aberta.
-const STANDBY_PREFIXES = ["/painel", "/mensagens", "/auditoria", "/foco", "/crm", "/corrida"];
+const STANDBY_PREFIXES = ["/painel", "/mensagens", "/auditoria", "/foco", "/corrida"]; // Etapa 372: /crm saiu (vai pra /hype/crm)
 
 // Rotas que não exigem login.
 // Etapa 221: /sw.js e /manifest.webmanifest são do app no celular e precisam abrir sem login.

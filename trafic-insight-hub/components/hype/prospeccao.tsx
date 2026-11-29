@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
 import { montarMensagem } from "@/lib/hype/mensagem";
@@ -40,6 +41,7 @@ interface Empresa {
   ultimo_erro: string | null;
   falhas: number;
   respondeu_em: string | null;
+  cliente_id: string | null;
 }
 interface Cfg {
   oferta_url: string;
@@ -64,6 +66,7 @@ const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
 
 export function Prospeccao() {
+  const router = useRouter();
   const [empresas, setEmpresas] = useState<Empresa[] | null>(null);
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [enviadasHoje, setEnviadasHoje] = useState(0);
@@ -160,6 +163,26 @@ export function Prospeccao() {
       return;
     }
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(mensagem(e))}`, "_blank", "noopener");
+  }
+
+  async function virarCliente(e: Empresa) {
+    if (e.cliente_id) {
+      router.push(`/hype/clientes?abrir=${e.cliente_id}`);
+      return;
+    }
+    const plano = window.prompt(`Plano de ${e.nome}: essencial, profissional ou completo?`, "profissional")?.trim().toLowerCase();
+    if (!plano) return;
+    if (!["essencial", "profissional", "completo"].includes(plano)) {
+      setErro("Plano inválido: use essencial, profissional ou completo.");
+      return;
+    }
+    const d = await fetch("/api/hype/clientes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ empresa_id: e.id, plano }),
+    }).then((r) => r.json());
+    if (d.error) setErro(d.error);
+    else router.push(`/hype/clientes?abrir=${d.id}`);
   }
 
   async function fila(ids: string[], acao: "entrar" | "sair") {
@@ -370,6 +393,11 @@ export function Prospeccao() {
                             Conversa
                           </button>
                         )}
+                        {e.status === "negociando" || e.status === "fechado" ? (
+                          <button onClick={() => void virarCliente(e)} className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700">
+                            {e.cliente_id ? "Ver cliente" : "Virar cliente"}
+                          </button>
+                        ) : null}
                         <button onClick={() => abrirWhatsapp(e)} title="Abrir no WhatsApp com a mensagem pronta (envio manual)" className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
                           ↗
                         </button>

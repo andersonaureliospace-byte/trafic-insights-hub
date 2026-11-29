@@ -23,6 +23,7 @@ export interface RenderOpts {
   fotoUrls: string[];
   formAction: string; // pra onde o formulário envia
   enviado?: boolean; // depois de enviar o formulário
+  semFormulario?: boolean; // plano Essencial: só o botão do WhatsApp
 }
 
 export const MARCADORES: Array<{ k: string; desc: string; obrigatorio?: boolean }> = [
@@ -118,7 +119,7 @@ export function renderPagina(modelo: string, e: EmpresaRender, o: RenderOpts): s
     mapa: blocoMapa(e),
     fotos: blocoFotos(o.fotoUrls, e.nome),
     avaliacoes: blocoAvaliacoes(e.avaliacoes),
-    formulario: blocoFormulario(e, o),
+    formulario: o.semFormulario ? "" : blocoFormulario(e, o),
     cta_oferta: blocoCta(e, o),
   };
   let html = modelo.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => valores[k] ?? "");

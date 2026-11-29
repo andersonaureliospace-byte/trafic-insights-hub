@@ -52,6 +52,8 @@ export function HypeShell({ email, children }: { email: string | null; children:
           <AgencySwitch active="hype" />
           <nav className="flex items-center gap-0.5">
             <Item href="/hype/prospeccao">Prospecção</Item>
+            <Item href="/hype/clientes">Clientes</Item>
+            <Item href="/hype/crm">CRM</Item>
             <Item href="/hype/modelos">Modelos</Item>
             <Item href="/hype/configuracoes">Configurações</Item>
           </nav>

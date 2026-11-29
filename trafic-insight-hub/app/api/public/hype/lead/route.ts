@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { CLIENTE_CAMPOS, receberLeadSite, siteNoAr, type Cliente } from "@/lib/hype/clientes";
 
 // Etapa 370: formulário enviado numa prévia da HYPE. Guarda o lead e volta pra prévia com "recebemos seu pedido".
-// (Quando o cliente fechar, o mesmo formulário passa a cair no CRM dele e chamar o lead no WhatsApp — fase 2.)
 export async function POST(request: Request) {
   const form = await request.formData();
   const slug = String(form.get("slug") ?? "").trim();
@@ -17,6 +17,18 @@ export async function POST(request: Request) {
 
   const db = createServiceClient();
   const { data: e } = await db.from("hype_empresas").select("id").eq("slug", slug).maybeSingle();
-  if (e) await db.from("hype_previa_leads").insert({ empresa_id: e.id, nome, telefone, mensagem });
+  if (!e) return voltar("");
+  // Etapa 372: site de cliente → lead no CRM dele + chamado na hora pelo WhatsApp dele. Prévia → fica com a HYPE.
+  const { data: c } = await db.from("hype_clientes").select(CLIENTE_CAMPOS).eq("empresa_id", e.id).maybeSingle();
+  if (c && siteNoAr(c as Cliente)) {
+    try {
+      await receberLeadSite(db, c as Cliente, { nome, telefone, mensagem });
+    } catch {
+      /* o lead não se perde: cai na lista da prévia */
+      await db.from("hype_previa_leads").insert({ empresa_id: e.id, nome, telefone, mensagem });
+    }
+  } else {
+    await db.from("hype_previa_leads").insert({ empresa_id: e.id, nome, telefone, mensagem });
+  }
   return voltar("?enviado=1");
 }

@@ -21,10 +21,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     });
   }
 
-  const [{ data: modelo }, { data: cfg }] = await Promise.all([
+  const [{ data: modelo }, { data: cfg }, { data: cliente }] = await Promise.all([
     db.from("hype_modelos").select("html").eq("user_id", e.user_id).eq("nicho", e.nicho).maybeSingle(),
     db.from("hype_config").select("oferta_url").eq("user_id", e.user_id).maybeSingle(),
+    db.from("hype_clientes").select("status, plano").eq("empresa_id", e.id).maybeSingle(),
   ]);
+
+  // Etapa 372: empresa que virou cliente → site oficial (sem o botão da oferta). Pausado/cancelado → fora do ar.
+  if (cliente && (cliente.status === "pausado" || cliente.status === "cancelado")) {
+    return new Response("<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Site indisponível</title><p style='font-family:sans-serif;padding:40px'>Este site está temporariamente indisponível.</p>", {
+      status: 503,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+  const oficial = !!cliente;
 
   const url = new URL(request.url);
   const fotos = Array.isArray(e.fotos) ? (e.fotos as string[]) : [];
@@ -41,7 +51,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     avaliacoes: Array.isArray(e.avaliacoes) ? (e.avaliacoes as Avaliacao[]) : [],
   };
   const html = renderPagina(e.html_proprio || modelo?.html || MODELO_PADRAO, empresa, {
-    modo: "previa",
+    modo: oficial ? "oficial" : "previa",
+    semFormulario: oficial && cliente?.plano === "essencial",
     ofertaUrl: cfg?.oferta_url ?? "",
     fotoUrls: fotos.map((_, i) => `/p/${e.slug}/foto/${i}`),
     formAction: "/api/public/hype/lead",
@@ -49,7 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   });
 
   // Conta a visita (quem abriu a prévia sobe na fila do follow-up). Visita do próprio painel (?painel=1) não conta.
-  if (url.searchParams.get("painel") !== "1") {
+  if (!oficial && url.searchParams.get("painel") !== "1") {
     await db
       .from("hype_empresas")
       .update({ visualizacoes: (e.visualizacoes ?? 0) + 1, ultima_visualizacao: new Date().toISOString() })
@@ -57,6 +68,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   }
 
   return new Response(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...(oficial ? {} : { "X-Robots-Tag": "noindex" }) },
   });
 }

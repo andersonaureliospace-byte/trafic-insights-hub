@@ -11,7 +11,9 @@ export async function GET() {
     const { db, userId } = await requireMaster();
     const { data, error } = await db.from("hype_empresas").select(CAMPOS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000);
     if (error) throw error;
-    const empresas = (data ?? []).map(({ html_proprio, ...r }) => ({ ...r, tem_html_proprio: !!html_proprio }));
+    const { data: clis } = await db.from("hype_clientes").select("id, empresa_id").eq("user_id", userId);
+    const clienteDe = new Map((clis ?? []).map((c) => [c.empresa_id as string, c.id as string]));
+    const empresas = (data ?? []).map(({ html_proprio, ...r }) => ({ ...r, tem_html_proprio: !!html_proprio, cliente_id: clienteDe.get(r.id as string) ?? null }));
     // Etapa 371: quantas abordagens/follow-ups saíram hoje (Brasília) — pro contador "enviadas hoje".
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const { count } = await db

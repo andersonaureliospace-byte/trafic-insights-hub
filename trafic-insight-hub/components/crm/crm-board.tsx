@@ -45,8 +45,12 @@ export function CrmBoard() {
     setError(null);
     const list = (d.instances ?? []) as Instance[];
     setInstances(list);
+    // Etapa 372: /hype/crm?instancia=<id> abre direto o CRM daquele cliente
+    const pedida = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("instancia");
     if (selectAfter) {
       setSelectedId(selectAfter);
+    } else if (selectedId === null && pedida && list.some((i) => i.id === pedida)) {
+      setSelectedId(pedida);
     } else if (selectedId === null && list.length > 0) {
       setSelectedId(list[0].id);
     }
