@@ -533,13 +533,21 @@ export function Acompanhamento({
                     {l.monthly && l.nums ? (
                       (() => {
                         const pctMes = Math.min(1, l.nums.monthSpend / l.monthly);
+                        // Etapa 355: quanto falta pra chegar na verba do mês (ou quanto já passou)
+                        const falta = l.monthly - l.nums.monthSpend;
                         return (
-                          <div className="mt-1" title={`Gasto no mês (com hoje): ${fmtBRL(l.nums.monthSpend)} de ${fmtBRL(l.monthly)}`}>
+                          <div
+                            className="mt-1"
+                            title={`Gasto no mês (com hoje): ${fmtBRL(l.nums.monthSpend)} de ${fmtBRL(l.monthly)} · ${falta > 0.005 ? `faltam ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)} da meta` : "meta atingida"}`}
+                          >
                             <div className="text-[11px] text-zinc-500">
                               mês: {fmtBRL(l.nums.monthSpend)} de {fmtBRL(l.monthly)}
                             </div>
                             <div className="mt-0.5 h-1 w-full max-w-[9rem] overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
                               <div className="h-full rounded-full bg-blue-500" style={{ width: `${Math.round(pctMes * 100)}%` }} />
+                            </div>
+                            <div className={`mt-0.5 text-[11px] font-medium ${falta > 0 ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}`}>
+                              {falta > 0.005 ? `falta ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)} da meta` : "meta atingida"}
                             </div>
                           </div>
                         );
