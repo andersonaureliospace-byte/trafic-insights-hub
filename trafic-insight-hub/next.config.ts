@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// Toque proposital nesse comentário (09/09) só pra forçar um build 100% novo
+// Update 2026-11-30: force a fresh Vercel build for the manager performance summary.
 // na Vercel, sem reaproveitar cache antigo — algumas rotas novas (Etapa 53/55)
 // não tinham entrado no build anterior por causa do cache reaproveitado.
 const nextConfig: NextConfig = {
