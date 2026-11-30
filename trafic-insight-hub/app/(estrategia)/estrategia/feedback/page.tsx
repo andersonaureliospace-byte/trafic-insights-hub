@@ -29,7 +29,7 @@ interface Board {
   segunda: string;
   clientes: Cli[];
   enviados: Array<{ id: string; ad_account_id: string; sent_at: string }>;
-  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean }>;
+  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean }>;
 }
 type Prog = Board["programados"][number];
 
@@ -170,6 +170,9 @@ export default function FeedbackPage() {
       /* só nesta sessão */
     }
   }
+  // Etapa 358: programados — tique de verificado (aprovado) e filtro Pré-aprovado / Aprovado
+  const [progF, setProgF] = useState<"" | "pre" | "aprovado">("");
+  const [ticando, setTicando] = useState<string | null>(null);
   const [abrir, setAbrir] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
 
@@ -236,9 +239,29 @@ export default function FeedbackPage() {
     return {
       pendente: of("pendente").sort((a, b) => cat(a.c) - cat(b.c) || a.c.name.localeCompare(b.c.name, "pt-BR")),
       enviado: of("enviado").sort((a, b) => (b.ultimo ?? "").localeCompare(a.ultimo ?? "")),
-      programado: of("programado").sort((a, b) => (a.prog?.quando ?? "").localeCompare(b.prog?.quando ?? "")),
+      programado: of("programado")
+        .filter((x) => !progF || (progF === "aprovado" ? !!x.prog?.verificado : !x.prog?.verificado))
+        .sort((a, b) => (a.prog?.quando ?? "").localeCompare(b.prog?.quando ?? "")),
     };
   })();
+
+  async function verificar(id: string, verificado: boolean) {
+    setTicando(id);
+    // muda na hora na tela; se o servidor recusar, volta
+    setBoard((b) => (b ? { ...b, programados: b.programados.map((p) => (p.id === id ? { ...p, verificado } : p)) } : b));
+    try {
+      const d = await fetch("/api/feedbacks/verificar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, verificado }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+    } catch (e) {
+      setBoard((b) => (b ? { ...b, programados: b.programados.map((p) => (p.id === id ? { ...p, verificado: !verificado } : p)) } : b));
+      setErro((e as Error).message);
+    }
+    setTicando(null);
+  }
 
   async function cancelar(id: string) {
     setCancelando(id);
@@ -356,6 +379,27 @@ export default function FeedbackPage() {
               <section key={col.k} className="flex min-h-40 flex-col rounded-xl border border-zinc-200 bg-white/60 dark:border-white/10 dark:bg-white/[0.02]">
                 <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-white/10">
                   <span className={`text-sm font-semibold ${col.cor}`}>{col.titulo}</span>
+                  {col.k === "programado" ? (
+                    <div className="flex overflow-hidden rounded-md border border-zinc-300 text-[11px] dark:border-white/10" role="group" aria-label="Filtrar programados">
+                      {(
+                        [
+                          ["", "Todos"],
+                          ["pre", "Pré-aprovado"],
+                          ["aprovado", "Aprovado"],
+                        ] as const
+                      ).map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setProgF(k)}
+                          aria-pressed={progF === k}
+                          className={`px-2 py-0.5 font-medium ${progF === k ? "bg-blue-600 text-white" : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   <span className="ml-auto rounded-md bg-zinc-100 px-1.5 text-xs font-semibold tabular-nums dark:bg-white/10">{list.length}</span>
                 </header>
                 <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2 lg:max-h-[calc(100vh-20rem)]">
@@ -413,6 +457,23 @@ export default function FeedbackPage() {
                         {col.k === "programado" && x.prog ? (
                           <div className="mt-1.5 flex items-center gap-2 text-[11px]">
                             <span className="font-semibold text-blue-700 dark:text-blue-300">🕒 {fmtQuando(x.prog.quando)}</span>
+                            {/* Etapa 358: tique de verificado — sem tique = pré-aprovado */}
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-semibold ${
+                                x.prog.verificado ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              }`}
+                              title={x.prog.verificado ? "Verificado — clique pra voltar a pré-aprovado" : "Marque depois de ler e conferir a mensagem"}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={!!x.prog.verificado}
+                                disabled={ticando === x.prog.id}
+                                onChange={(e) => void verificar(x.prog!.id, e.target.checked)}
+                                className="h-3.5 w-3.5 accent-emerald-600"
+                              />
+                              {x.prog.verificado ? "Aprovado" : "Pré-aprovado"}
+                            </label>
                             <button
                               onClick={() => void cancelar(x.prog!.id)}
                               disabled={cancelando === x.prog.id}

@@ -29,23 +29,22 @@ export async function GET() {
     const sens = (sensRow.data?.pref_value && typeof sensRow.data.pref_value === "object" ? sensRow.data.pref_value : {}) as Record<string, boolean>;
 
     // programados: só os que ainda não saíram
-    let programados: Array<{ id: string; ad_account_id: string; quando: string; resumo: string; titulo: string; grupo: string; rotina: boolean }> = [];
+    let programados: Array<{ id: string; ad_account_id: string; quando: string; resumo: string; titulo: string; grupo: string; rotina: boolean; verificado: boolean }> = [];
     if (agendados.length) {
-      const { data } = await supabase
-        .from("client_feedbacks")
-        .select("id, ad_account_id, status, resumo, titulo, wa_group_name")
-        .eq("user_id", user.id)
-        .in(
-          "id",
-          agendados.map((a) => a.id),
-        );
+      // Etapa 358: + verified_at (se a migration 0052 ainda não rodou, lê sem ele e tudo fica pré-aprovado)
+      type Row = { id: string; ad_account_id: string; status: string; resumo: string | null; titulo: string | null; wa_group_name: string | null; verified_at?: string | null };
+      const cols = "id, ad_account_id, status, resumo, titulo, wa_group_name";
+      const ids = agendados.map((a) => a.id);
+      const first = await supabase.from("client_feedbacks").select(`${cols}, verified_at`).eq("user_id", user.id).in("id", ids);
+      let data = first.data as Row[] | null;
+      if (first.error) data = (await supabase.from("client_feedbacks").select(cols).eq("user_id", user.id).in("id", ids)).data as Row[] | null;
       const byId = new Map((data ?? []).map((f) => [f.id as string, f]));
       programados = agendados
         .filter((a) => byId.get(a.id) && byId.get(a.id)?.status !== "enviado")
         .map((a) => {
           const f = byId.get(a.id);
           // Etapa 361: o texto vai junto, pra ler/editar a mensagem programada (ex.: Rotina da manhã) no próprio card
-          return { id: a.id, ad_account_id: norm(f?.ad_account_id as string), quando: a.quando, resumo: (f?.resumo as string | null) ?? "", titulo: (f?.titulo as string | null) ?? "", grupo: (f?.wa_group_name as string | null) ?? "", rotina: !!a.rotina };
+          return { id: a.id, ad_account_id: norm(f?.ad_account_id as string), quando: a.quando, resumo: (f?.resumo as string | null) ?? "", titulo: (f?.titulo as string | null) ?? "", grupo: (f?.wa_group_name as string | null) ?? "", rotina: !!a.rotina, verificado: !!f?.verified_at };
         });
     }
 
