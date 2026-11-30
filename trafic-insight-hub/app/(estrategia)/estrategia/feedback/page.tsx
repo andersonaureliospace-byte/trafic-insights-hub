@@ -8,6 +8,7 @@ import { matchesResp, readCache } from "@/components/estrategia/use-carteira";
 import { Otimizacao } from "@/components/estrategia/acompanhamento";
 import type { AlertasServer } from "@/components/estrategia/alertas";
 import { usePriorityOptions } from "@/lib/priority-context";
+import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Etapa 340: aba Feedback (antes "Demandas", que era um calendário). Três colunas:
 //   Pendentes   → clientes que precisam de feedback agora
@@ -582,7 +583,18 @@ export default function FeedbackPage() {
                         }`}
                       >
                         <div className="flex items-start gap-2">
-                          <div className="min-w-0 flex-1 truncate text-sm font-semibold" title={x.c.name}>{x.c.name}</div>
+                          {/* Etapa 359: o nome abre a conta no Gerenciador de Anúncios (não abre o card) */}
+                          <a
+                            href={adsManagerUrl(x.c.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Abrir no Gerenciador de Anúncios"
+                            className="group flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold hover:text-blue-600 hover:underline dark:hover:text-blue-400"
+                          >
+                            <span className="truncate">{x.c.name}</span>
+                            <span aria-hidden className="shrink-0 text-xs font-normal text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-blue-400">↗</span>
+                          </a>
                           {x.meta > 1 ? (
                             <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums dark:bg-white/10" title="Feedbacks feitos nesta semana">
                               {x.feitos}/{x.meta}
