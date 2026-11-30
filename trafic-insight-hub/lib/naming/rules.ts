@@ -244,10 +244,12 @@ export function checkCampaignName(name: string, unitName: string | null, objecti
 export interface TargetingLike {
   age_min?: number;
   age_max?: number;
+  age_range?: number[]; // Etapa 353: com Público Advantage+ ligado, a faixa que o gestor escolheu (age_max vira 65)
   genders?: number[];
   geo_locations?: {
     cities?: Array<{ name?: string; radius?: number; distance_unit?: string }>;
     custom_locations?: Array<{ name?: string; radius?: number; distance_unit?: string }>;
+    places?: Array<{ name?: string; radius?: number; distance_unit?: string }>; // Etapa 353: endereço/local com raio
     regions?: Array<{ name?: string }>;
   };
   publisher_platforms?: string[];
@@ -264,7 +266,7 @@ function kmOf(radius: number | undefined, unit: string | undefined): number | nu
 export function deriveLocation(t: TargetingLike | undefined | null): string | null {
   const geo = t?.geo_locations;
   if (!geo) return null;
-  const pins = geo.custom_locations ?? [];
+  const pins = [...(geo.custom_locations ?? []), ...(geo.places ?? [])];
   const cities = geo.cities ?? [];
   const regions = geo.regions ?? [];
   // Tem raio (em qualquer cidade ou ponto) → só o km, a cidade some do nome (ex.: "EFAPI 8 km" → 8KM).
@@ -278,8 +280,10 @@ export function deriveLocation(t: TargetingLike | undefined | null): string | nu
 }
 
 export function deriveAge(t: TargetingLike | undefined | null): string {
-  const min = t?.age_min ?? 18;
-  const max = t?.age_max ?? 65;
+  // Etapa 353: Público Advantage+ — a Meta devolve age_max 65 e a faixa escolhida pelo gestor em age_range (ex.: [20, 64]).
+  const range = Array.isArray(t?.age_range) && t.age_range.length === 2 ? t.age_range : null;
+  const min = range?.[0] ?? t?.age_min ?? 18;
+  const max = range?.[1] ?? t?.age_max ?? 65;
   return `${min}-${max}${max >= 65 ? "+" : ""}`;
 }
 

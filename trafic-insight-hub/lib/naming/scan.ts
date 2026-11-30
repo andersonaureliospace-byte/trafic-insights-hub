@@ -95,6 +95,7 @@ interface AdsetRow {
   id: string;
   name?: string;
   created_time?: string;
+  start_time?: string; // Etapa 353: a DATA do nome é o início da veiculação (o conjunto pode ser criado hoje pra rodar dia 01)
   targeting?: TargetingLike;
   campaign_id?: string;
   campaign?: { name?: string };
@@ -116,7 +117,7 @@ export async function scanAccountNames(token: string, acc: NamingAccount, opts: 
   const [campaigns, adsets, ads] = await Promise.all([
     metaGetAll<CampaignRow>(token, `/${act}/campaigns`, { fields: "id,name,objective,created_time", limit: "500", filtering: ACTIVE_FILTER("campaign.effective_status") }),
     metaGetAll<AdsetRow>(token, `/${act}/adsets`, {
-      fields: "id,name,created_time,targeting,campaign_id,campaign{name}",
+      fields: "id,name,created_time,start_time,targeting,campaign_id,campaign{name}",
       limit: "200",
       filtering: ACTIVE_FILTER("adset.effective_status"),
     }),
@@ -154,7 +155,7 @@ export async function scanAccountNames(token: string, acc: NamingAccount, opts: 
   for (const a of adsets) {
     const name = a.name ?? "";
     if (VAGA_RE.test(a.campaign?.name ?? "")) continue;
-    push("adset", a.id, name, checkAdsetName({ name, createdTime: a.created_time ?? null, targeting: a.targeting, manager: acc.manager ?? null }), a.created_time);
+    push("adset", a.id, name, checkAdsetName({ name, createdTime: a.start_time ?? a.created_time ?? null, targeting: a.targeting, manager: acc.manager ?? null }), a.created_time);
   }
   for (const ad of ads) {
     const name = ad.name ?? "";
@@ -221,8 +222,8 @@ export async function stillDivergent(token: string, entity: NamingEntity, id: st
     );
     return !checkAdName(name, { adsetName: a.adset?.name ?? null, createdTime: a.created_time ?? null }).ok;
   }
-  const r = await metaGet<{ created_time?: string; targeting?: TargetingLike }>(token, `/${id}`, { fields: "created_time,targeting" });
-  return !checkAdsetName({ name, createdTime: r.created_time ?? null, targeting: r.targeting }).ok;
+  const r = await metaGet<{ created_time?: string; start_time?: string; targeting?: TargetingLike }>(token, `/${id}`, { fields: "created_time,start_time,targeting" });
+  return !checkAdsetName({ name, createdTime: r.start_time ?? r.created_time ?? null, targeting: r.targeting }).ok;
 }
 
 export async function scanAllNames(

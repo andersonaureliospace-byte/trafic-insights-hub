@@ -52,6 +52,14 @@ function hasEnded(t?: string): boolean {
   return Number.isFinite(ms) && ms < Date.now();
 }
 
+// Etapa 354: conjunto/campanha PROGRAMADO (data de início no futuro) — a Meta devolve effective_status ACTIVE, mas ainda não
+// está veiculando, então não entra no orçamento diário (entra sozinho quando a data de início chegar).
+export function notStartedYet(t?: string): boolean {
+  if (!t) return false;
+  const ms = Date.parse(t);
+  return Number.isFinite(ms) && ms > Date.now();
+}
+
 export interface AdAccount {
   id: string;
   account_id: string;
@@ -194,16 +202,18 @@ export async function getAccountInsight(
   const campaignsWithActiveAd = new Set<string>();
   const adsetsWithActiveAd = new Set<string>();
   if (!skipBudget) try {
-    const activeAds = await metaGetAll<{ campaign_id?: string; adset_id?: string }>(
+    const activeAds = await metaGetAll<{ campaign_id?: string; adset_id?: string; adset?: { start_time?: string } }>(
       token,
       `/${id}/ads`,
       {
-        fields: "campaign_id,adset_id",
+        // Etapa 354: + início do conjunto (mesmo pedido) — anúncio de conjunto programado não conta como "rodando"
+        fields: "campaign_id,adset_id,adset{start_time}",
         limit: "500",
         filtering: JSON.stringify([{ field: "ad.effective_status", operator: "IN", value: ACTIVE_ISH_STATUSES }]),
       },
     );
     for (const a of activeAds) {
+      if (notStartedYet(a.adset?.start_time)) continue; // Etapa 354: conjunto programado fica fora do orçamento diário
       if (a.campaign_id) campaignsWithActiveAd.add(a.campaign_id);
       if (a.adset_id) adsetsWithActiveAd.add(a.adset_id);
     }
@@ -236,6 +246,7 @@ export async function getAccountInsight(
       // Etapa 88: campanha com data de término já passada = "Concluída" no
       // Gerenciador, mesmo com a chavinha ligada e o effective_status ainda ACTIVE.
       if (hasEnded(c.stop_time)) continue;
+      if (notStartedYet(c.start_time)) continue; // Etapa 354: campanha programada
       if (!c.id || !campaignsWithActiveAd.has(c.id)) continue;
       // Etapa 130: "0" (texto) conta como SEM orçamento — a Meta pode devolver daily_budget/lifetime_budget "0" numa campanha
       // sem CBO, e como texto "0" é verdadeiro no JS, a campanha era tratada como CBO de R$ 0 e os conjuntos dela sumiam da soma.
@@ -279,6 +290,7 @@ export async function getAccountInsight(
         // "Concluído" no Gerenciador (chavinha ligada, mas sem entregar) — o
         // Graph API continua devolvendo effective_status ACTIVE, então checa a data.
         if (hasEnded(a.end_time)) continue;
+        if (notStartedYet(a.start_time)) continue; // Etapa 354: conjunto programado
         if (Number(a.daily_budget) > 0) {
           dailyBudget += Number(a.daily_budget) / 100;
         } else if (Number(a.lifetime_budget) > 0) {

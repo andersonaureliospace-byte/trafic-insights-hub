@@ -3,7 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { metaGet, metaGetAll, spDate } from "@/lib/meta/client";
-import { getAccountInsight, getAdAccounts } from "@/lib/meta/insights";
+import { getAccountInsight, getAdAccounts, notStartedYet } from "@/lib/meta/insights";
 import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, leadResultOf, lifetimeToDailyEquivalent } from "@/lib/meta/shared";
 import { evaluateTargetingDetailed, disableLocationExpansion } from "@/lib/audit/location";
 import { setEntitiesStatusSequential } from "@/lib/meta/status";
@@ -552,6 +552,7 @@ export async function runVerbaDiaria(token: string, accounts: Acc[], deadline: n
         if ((s.ads?.data?.length ?? 0) === 0) continue;
         if (String(c.effective_status ?? "ACTIVE").toUpperCase() !== "ACTIVE") continue;
         if (ended(c.stop_time) || ended(s.end_time)) continue;
+        if (notStartedYet(s.start_time) || notStartedYet(c.start_time)) continue; // Etapa 354: programado fica fora do orçamento diário
         if (isJobCampaign(c.name)) continue;
         if (/aquecimento/i.test(c.name ?? "")) continue; // Etapa 341: aquecimento fora do orçamento diário
         if (Number(c.daily_budget) > 0 || Number(c.lifetime_budget) > 0) {
