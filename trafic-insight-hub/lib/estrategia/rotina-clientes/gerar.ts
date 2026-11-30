@@ -351,7 +351,7 @@ export async function gerarRotinaClientes(
         await sendText(
           { api_url: inst.api_url, token: inst.token },
           num,
-          `☀️ *Rotina da manhã* — ${itens.length} mensagens programadas pras 7h50.\nRevise em Feedback → Programado. Se não mexer, elas saem no horário.${semGrupo.length ? `\n\nSem grupo na ficha (não vão): ${semGrupo.join(", ")}` : ""}`,
+          `☀️ *Rotina da manhã* — ${itens.length} mensagens prontas.\nRevise em Feedback → Programados e clique em Enviar em cada uma (nada sai sozinho).${semGrupo.length ? `\n\nSem grupo na ficha (não vão): ${semGrupo.join(", ")}` : ""}${jaTinham ? `\nJá tinham mensagem/feedback hoje: ${jaTinham}` : ""}${semCenario ? `\nSem cenário: ${semCenario}` : ""}`,
         );
       }
     } catch (e) {

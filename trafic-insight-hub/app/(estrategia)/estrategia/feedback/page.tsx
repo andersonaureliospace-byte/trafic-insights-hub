@@ -203,6 +203,12 @@ const cat = (c: Cli) => {
 };
 const voltaEm = (feitos: number) => (feitos >= 1 && feitos < 5 ? "volta amanhã" : "");
 
+// Etapa 359: marcador de "parar" do Enviar todos (lido dentro do laço de envio; fora do React de propósito)
+const LOTE = { parar: false };
+const loteParar = (v: boolean) => {
+  LOTE.parar = v;
+};
+const loteParado = () => LOTE.parar;
 const FB_PRIO_KEY = "fb_prio_filtro";
 const FB_SENS_KEY = "fb_sens_filtro";
 
@@ -358,6 +364,40 @@ export default function FeedbackPage() {
     setEnviando(null);
   }
 
+  // Etapa 359: "Enviar todos" — manda, um por vez e com alguns segundos entre um grupo e outro, as mensagens da Rotina
+  // que estão na coluna Programados (respeita os filtros da tela). A aba precisa ficar aberta até terminar.
+  const [lote, setLote] = useState<{ feitos: number; total: number; erros: string[] } | null>(null);
+  function pararEnvio() {
+    loteParar(true);
+  }
+  async function enviarTodos(lista: Array<{ id: string; nome: string }>) {
+    if (lista.length === 0) return;
+    if (!window.confirm(`Enviar agora ${lista.length} mensage${lista.length === 1 ? "m" : "ns"} da Rotina, uma por vez?\nDeixe esta aba aberta até terminar.`)) return;
+    loteParar(false);
+    const erros: string[] = [];
+    setLote({ feitos: 0, total: lista.length, erros });
+    for (let i = 0; i < lista.length; i++) {
+      if (loteParado()) break;
+      const item = lista[i];
+      try {
+        const d = await fetch("/api/feedbacks/enviar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id }),
+        }).then((r) => r.json());
+        if (d.error) throw new Error(d.error);
+      } catch (e) {
+        erros.push(`${item.nome}: ${(e as Error).message}`);
+      }
+      setLote({ feitos: i + 1, total: lista.length, erros: [...erros] });
+      if (i < lista.length - 1 && !loteParado()) await new Promise((r) => setTimeout(r, 4000 + Math.floor(Math.random() * 3000)));
+    }
+    await carregar();
+    setLote((l) => (l ? { ...l, total: l.feitos } : l));
+    if (erros.length) setErro(`Não foram: ${erros.join(" · ")}`);
+    setTimeout(() => setLote(null), 6000);
+  }
+
   async function cancelar(id: string) {
     setCancelando(id);
     try {
@@ -495,7 +535,32 @@ export default function FeedbackPage() {
                       ))}
                     </div>
                   ) : null}
-                  <span className="ml-auto rounded-md bg-zinc-100 px-1.5 text-xs font-semibold tabular-nums dark:bg-white/10">{list.length}</span>
+                  {col.k === "programado"
+                    ? (() => {
+                        const rotinas = list.filter((x) => x.prog?.rotina).map((x) => ({ id: x.prog!.id, nome: x.c.name }));
+                        if (lote)
+                          return (
+                            <span className="ml-auto flex items-center gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              {lote.feitos < lote.total ? `Enviando ${lote.feitos + 1} de ${lote.total}…` : `✓ ${lote.feitos} enviada${lote.feitos === 1 ? "" : "s"}`}
+                              {lote.feitos < lote.total ? (
+                                <button onClick={pararEnvio} className="font-normal text-zinc-500 hover:text-red-600 hover:underline">
+                                  parar
+                                </button>
+                              ) : null}
+                            </span>
+                          );
+                        return rotinas.length > 0 ? (
+                          <button
+                            onClick={() => void enviarTodos(rotinas)}
+                            title="Manda todas as mensagens da Rotina desta coluna (com os filtros da tela), uma por vez"
+                            className="ml-auto rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                          >
+                            Enviar todos ({rotinas.length})
+                          </button>
+                        ) : null;
+                      })()
+                    : null}
+                  <span className={`${col.k === "programado" ? "" : "ml-auto "}rounded-md bg-zinc-100 px-1.5 text-xs font-semibold tabular-nums dark:bg-white/10`}>{list.length}</span>
                 </header>
                 <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2 lg:max-h-[calc(100vh-20rem)]">
                   {list.length === 0 && board ? <p className="py-6 text-center text-xs text-zinc-400">{col.vazio}</p> : null}
