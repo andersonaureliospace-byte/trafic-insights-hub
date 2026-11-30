@@ -175,6 +175,7 @@ export function EstrategiaShell({
                 <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>
               ) : (
                 <>
+                  {role === "master" ? <Item href="/estrategia/performance">Análise de performance</Item> : null}
                   <Item href="/estrategia/feedback">Feedback</Item>
                   <Item href="/estrategia/disparos">Disparos</Item>
                   <Item href="/estrategia/configuracoes">Configurações</Item>
