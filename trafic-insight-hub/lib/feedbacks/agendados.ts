@@ -32,7 +32,8 @@ export async function enviarAgendados(db: SupabaseClient, userId: string): Promi
   const agora = Date.now();
   // Etapa 355: as da Rotina da manhã saem pela fila própria (em ordem e espaçadas). Só se ficarem 30 min atrasadas
   // (a fila não rodou) é que este envio geral manda, pra nunca ficarem presas.
-  const vencidos = list.filter((a) => Date.parse(a.quando) <= agora && !(a.rotina && agora - Date.parse(a.quando) < 30 * 60_000));
+  // Etapa 359: as da Rotina da manhã NÃO saem mais sozinhas — ficam em Feedback → Programados até alguém clicar em Enviar.
+  const vencidos = list.filter((a) => Date.parse(a.quando) <= agora && !a.rotina);
   if (vencidos.length === 0) return { enviados: 0, erros: [] };
   // tira da fila antes de mandar (não manda duas vezes se dois ticks se cruzarem); erro fica gravado no feedback
   const saem = new Set(vencidos.map((a) => a.id));

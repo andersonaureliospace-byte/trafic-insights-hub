@@ -19,7 +19,9 @@ export async function POST(request: Request) {
     const id = String(b.id ?? "");
     const quando = b.quando ? new Date(b.quando) : null;
     if (!id || !quando || Number.isNaN(quando.getTime())) throw new Error("Informe o dia e a hora do envio.");
-    if (quando.getTime() < Date.now() - 60_000) throw new Error("Escolha um horário daqui pra frente.");
+    // Etapa 359: a Rotina da manhã espera o clique em Enviar — editar o texto depois do horário (07h50) tem que funcionar
+    const jaNaFila = (await lerAgendados(supabase as never, user.id)).find((a) => a.id === id);
+    if (quando.getTime() < Date.now() - 60_000 && !jaNaFila?.rotina) throw new Error("Escolha um horário daqui pra frente.");
     const { data: fb, error } = await supabase.from("client_feedbacks").select("id, client_name, status").eq("id", id).eq("user_id", user.id).maybeSingle();
     if (error) throw error;
     if (!fb) throw new Error("Feedback não encontrado.");

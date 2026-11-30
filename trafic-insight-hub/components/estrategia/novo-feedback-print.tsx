@@ -60,7 +60,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return d as T;
 }
 
-async function subir(file: Blob, kind: "print" | "audio", name: string, mime: string, onProgress: (p: number) => void) {
+export async function subir(file: Blob, kind: "print" | "audio", name: string, mime: string, onProgress: (p: number) => void) {
   const up = await post<{ upload_url: string; apikey: string | null; path: string }>("/api/feedbacks/print", {
     action: "upload",
     kind,

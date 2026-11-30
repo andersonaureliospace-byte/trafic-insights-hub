@@ -19,8 +19,8 @@ export const AUTOMATION_CATALOG: AutomationInfo[] = [
     id: "rotina-clientes",
     group: "Avisos",
     name: "Rotina da manhã (grupos dos clientes)",
-    when: "Seg a sex: monta às 06h30, envia a partir das 07h50 (sem feriado)",
-    what: "Mensagem curta no grupo de cada cliente, pelo cenário do dia (seg/qui todas pela prioridade; ter a sex CPA ruim ontem + críticas, sensíveis e reclamando). Fica pré-aprovada em Feedback → Programado até sair. Pausar aqui só para de montar as novas.",
+    when: "Seg a sex: monta às 06h30 (sem feriado). Envio só no botão Enviar do card",
+    what: "Mensagem curta no grupo de cada cliente, pelo cenário do dia (seg/qui todas pela prioridade; ter a sex CPA ruim ontem + críticas, sensíveis e reclamando). Fica em Feedback → Programados (pré-aprovada) e só sai quando alguém clica em Enviar no card. Pausar aqui só para de montar as novas.",
     whatsapp: true,
   },
   // ---------- Pausas e orçamento (uma cadeia: backup → criativos → fila → conjuntos) ----------

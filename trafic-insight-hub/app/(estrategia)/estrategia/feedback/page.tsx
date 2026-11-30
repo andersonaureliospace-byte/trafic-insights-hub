@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, useEstr } from "@/components/estrategia/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
-import { NovoFeedbackPrint } from "@/components/estrategia/novo-feedback-print";
+import { NovoFeedbackPrint, subir } from "@/components/estrategia/novo-feedback-print";
 import { matchesResp, readCache } from "@/components/estrategia/use-carteira";
 import { Otimizacao } from "@/components/estrategia/acompanhamento";
 import type { AlertasServer } from "@/components/estrategia/alertas";
@@ -29,7 +29,7 @@ interface Board {
   segunda: string;
   clientes: Cli[];
   enviados: Array<{ id: string; ad_account_id: string; sent_at: string }>;
-  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean }>;
+  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean; prints?: Array<{ path: string; url: string }> }>;
 }
 type Prog = Board["programados"][number];
 
@@ -40,6 +40,45 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
   const [texto, setTexto] = useState(p.resumo ?? "");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Etapa 359: prints anexados (vão no WhatsApp, com a mensagem de legenda no último)
+  const [prints, setPrints] = useState(p.prints ?? []);
+  const [subindo, setSubindo] = useState<number | null>(null);
+  async function anexar(files: File[]) {
+    const imgs = files.filter((f) => f.type.startsWith("image/"));
+    if (imgs.length === 0) return;
+    setErro(null);
+    try {
+      for (const f of imgs) {
+        setSubindo(0);
+        const path = await subir(f, "print", f.name || "print.png", f.type || "image/png", (pc) => setSubindo(pc));
+        const d = await fetch("/api/feedbacks/print", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "anexar", id: p.id, path, mime: f.type || "image/png" }),
+        }).then((r) => r.json());
+        if (d.error) throw new Error(d.error);
+        setPrints((cur) => [...cur, { path, url: URL.createObjectURL(f) }]);
+      }
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setSubindo(null);
+    }
+  }
+  async function removerPrint(path: string) {
+    setErro(null);
+    try {
+      const d = await fetch("/api/feedbacks/print", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remover", id: p.id, path }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      setPrints((cur) => cur.filter((x) => x.path !== path));
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  }
   async function salvar() {
     setSalvando(true);
     setErro(null);
@@ -67,6 +106,13 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
           <textarea
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
+            onPaste={(e) => {
+              const files = [...(e.clipboardData?.files ?? [])];
+              if (files.some((f) => f.type.startsWith("image/"))) {
+                e.preventDefault();
+                void anexar(files);
+              }
+            }}
             rows={6}
             aria-label="Texto da mensagem"
             className="w-full rounded-md border border-zinc-300 bg-white p-2 text-[12px] dark:border-white/10 dark:bg-[#141924]"
@@ -93,6 +139,36 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
           </div>
         </>
       )}
+      {/* Etapa 359: prints — escolher arquivo ou colar (Ctrl+V) no texto quando estiver editando */}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {prints.map((x) => (
+          <div key={x.path} className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={x.url} alt="Print anexado" className="h-14 w-14 rounded border border-zinc-300 object-cover dark:border-white/10" />
+            <button
+              onClick={() => void removerPrint(x.path)}
+              aria-label="Tirar print"
+              className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] text-white"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <label className="cursor-pointer rounded border border-dashed border-zinc-400 px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-white/20 dark:text-zinc-300 dark:hover:bg-white/5">
+          {subindo != null ? `Subindo… ${subindo}%` : "📎 Adicionar print"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            disabled={subindo != null}
+            onChange={(e) => {
+              void anexar([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
       {p.grupo ? <div className="mt-1 text-[10px] text-zinc-500">vai pro grupo: {p.grupo}</div> : null}
       {erro ? <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">{erro}</div> : null}
     </div>
@@ -261,6 +337,25 @@ export default function FeedbackPage() {
       setErro((e as Error).message);
     }
     setTicando(null);
+  }
+
+  // Etapa 359: a Rotina da manhã só sai no clique
+  const [enviando, setEnviando] = useState<string | null>(null);
+  async function enviarAgora(id: string, nome: string) {
+    if (!window.confirm(`Enviar agora a mensagem pro grupo de ${nome}?`)) return;
+    setEnviando(id);
+    try {
+      const d = await fetch("/api/feedbacks/enviar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      await carregar();
+    } catch (e) {
+      setErro(`${nome}: ${(e as Error).message}`);
+    }
+    setEnviando(null);
   }
 
   async function cancelar(id: string) {
@@ -455,8 +550,12 @@ export default function FeedbackPage() {
                           </div>
                         ) : null}
                         {col.k === "programado" && x.prog ? (
-                          <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-                            <span className="font-semibold text-blue-700 dark:text-blue-300">🕒 {fmtQuando(x.prog.quando)}</span>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                            {x.prog.rotina ? (
+                              <span className="font-semibold text-blue-700 dark:text-blue-300" title="A Rotina da manhã não sai sozinha: só no botão Enviar">✋ aguardando envio</span>
+                            ) : (
+                              <span className="font-semibold text-blue-700 dark:text-blue-300">🕒 {fmtQuando(x.prog.quando)}</span>
+                            )}
                             {/* Etapa 358: tique de verificado — sem tique = pré-aprovado */}
                             <label
                               onClick={(e) => e.stopPropagation()}
@@ -474,10 +573,19 @@ export default function FeedbackPage() {
                               />
                               {x.prog.verificado ? "Aprovado" : "Pré-aprovado"}
                             </label>
+                            {x.prog.rotina ? (
+                              <button
+                                onClick={() => void enviarAgora(x.prog!.id, x.c.name)}
+                                disabled={enviando === x.prog.id}
+                                className="ml-auto rounded bg-emerald-600 px-2 py-0.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                              >
+                                {enviando === x.prog.id ? "Enviando…" : "Enviar"}
+                              </button>
+                            ) : null}
                             <button
                               onClick={() => void cancelar(x.prog!.id)}
                               disabled={cancelando === x.prog.id}
-                              className="ml-auto text-zinc-500 hover:text-red-600 hover:underline disabled:opacity-50"
+                              className={`${x.prog.rotina ? "" : "ml-auto "}text-zinc-500 hover:text-red-600 hover:underline disabled:opacity-50`}
                             >
                               {cancelando === x.prog.id ? "cancelando…" : "cancelar"}
                             </button>

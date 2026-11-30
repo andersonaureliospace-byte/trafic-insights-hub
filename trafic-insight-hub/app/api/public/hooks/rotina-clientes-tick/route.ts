@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (request.headers.get("x-webhook-secret") !== secret) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const started = Date.now();
-  const body = (await request.json().catch(() => ({}))) as { acao?: string; userId?: string; diaSemana?: number; exemplos?: boolean };
+  const body = (await request.json().catch(() => ({}))) as { acao?: string; userId?: string; diaSemana?: number; exemplos?: boolean; forcar?: boolean };
   const db = createServiceClient();
   const owners = await listOwners(db);
   const alvo = typeof body.userId === "string" ? owners.filter((o) => o === body.userId) : owners;
@@ -58,6 +58,9 @@ export async function POST(request: Request) {
     }
 
     if (body.acao === "enviar") {
+      // Etapa 359: a Rotina da manhã não sai mais sozinha — cada mensagem espera o clique em "Enviar" no card
+      // (Feedback → Programados). O n8n pode continuar chamando: não manda nada.
+      if (!body.forcar) return NextResponse.json({ ok: true, manual: true, enviados: 0 });
       const resultados: Array<Record<string, unknown>> = [];
       const continuar: string[] = [];
       for (const id of alvo) {
@@ -74,7 +77,7 @@ export async function POST(request: Request) {
             await fetch(`${origin}/api/public/hooks/rotina-clientes-tick`, {
               method: "POST",
               headers: { "x-webhook-secret": secret, "Content-Type": "application/json" },
-              body: JSON.stringify({ acao: "enviar", userId: id }),
+              body: JSON.stringify({ acao: "enviar", userId: id, forcar: true }),
               signal: AbortSignal.timeout(4000),
             }).catch(() => {});
           }

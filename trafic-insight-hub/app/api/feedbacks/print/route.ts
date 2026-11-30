@@ -95,6 +95,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    // Etapa 359: print num feedback que já existe (ex.: mensagem da Rotina da manhã em Programados).
+    //   { action: "anexar", id, path, mime } · { action: "remover", id, path }
+    if (body.action === "anexar" || body.action === "remover") {
+      const id = String(body.id ?? "");
+      const path = String(body.path ?? "");
+      if (!id || !path) throw new Error("Print não informado.");
+      if (!path.startsWith(`${user.id}/prints/`)) throw new Error("Print inválido.");
+      const { data: fb, error: e1 } = await supabase.from("client_feedbacks").select("id, status, tipo, prints").eq("id", id).eq("user_id", user.id).maybeSingle();
+      if (e1) throw e1;
+      if (!fb) throw new Error("Feedback não encontrado.");
+      if (fb.status === "enviado") throw new Error("Esse feedback já foi enviado.");
+      if (fb.tipo !== "print") throw new Error("Só dá pra anexar print em feedback de texto/print.");
+      const atual = (Array.isArray(fb.prints) ? fb.prints : []) as Array<{ path: string; mime?: string }>;
+      const prints =
+        body.action === "anexar"
+          ? atual.some((p) => p.path === path)
+            ? atual
+            : [...atual, { path, mime: String(body.mime ?? "image/png") }].slice(0, 10)
+          : atual.filter((p) => p.path !== path);
+      const { error: e2 } = await supabase.from("client_feedbacks").update({ prints, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", user.id);
+      if (e2) throw e2;
+      return NextResponse.json({ ok: true, prints });
+    }
+
     throw new Error("Ação desconhecida.");
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
