@@ -28,10 +28,6 @@ function accountOnTarget(l: Linha) {
   if (cpa == null || spend == null || l.cpaTarget == null || l.monthly == null) return false;
   return cpa < l.cpaTarget + 1.5 && Math.abs(spend - l.monthly) < 100;
 }
-function seedScore(perf: number): number {
-  return perf > 80 ? 40 : perf >= 70 ? 30 : perf >= 50 ? 15 : 0;
-}
-
 export function PerformancePage() {
   const { linhas, loading, error, at, reload } = useCarteira();
   const month = calendarSP().monthStart.slice(0, 7);
@@ -59,13 +55,12 @@ export function PerformancePage() {
       grouped.set(name, [...(grouped.get(name) ?? []), l]);
     }
     return [...grouped].map(([name, accounts]) => {
-      const eligible = accounts.filter((l) => l.cpaTarget != null && l.monthly != null);
+      const eligible = accounts.filter((l) => l.cpaTarget != null && l.monthly != null && l.nums != null);
       const accountResults = store[month]?.[name]?.accountResults ?? {};
       const achieved = eligible.filter((l) => accountResults[l.id] ?? accountOnTarget(l)).length;
       const perf = eligible.length ? achieved / eligible.length * 100 : 0;
       const base = store[month]?.[name] ?? emptyEval();
       const scores = { ...base.scores };
-      if (scores.carteira == null) scores.carteira = seedScore(perf);
       const penalties = base.errors.leve + base.errors.medio * 3 + base.errors.grave * 8;
       const points = CRITERIA.reduce((sum, c) => sum + (scores[c.id] ?? 0), 0) - penalties;
       const complete = CRITERIA.every((c) => scores[c.id] != null);
@@ -79,7 +74,8 @@ export function PerformancePage() {
   function buildSummary() {
     const list = visibleManagers;
     const summary = list.map((m) => {
-      const lines = [m.name.toLocaleUpperCase("pt-BR"), `Acertou ${m.achieved} de ${m.eligible.length} contas`, `${percent(m.perf)} das metas batidas = ${m.value.scores.carteira ?? 0} pontos`];
+      const missed = m.eligible.length - m.achieved;
+      const lines = [m.name.toLocaleUpperCase("pt-BR"), `Bateram a meta: ${m.achieved} de ${m.eligible.length}`, `Não bateram: ${missed} de ${m.eligible.length}`, `${percent(m.perf)} das contas bateram as duas metas = ${m.value.scores.carteira ?? "nota não selecionada"} pontos`];
       for (const c of CRITERIA.slice(1)) lines.push(`${c.title} = ${m.value.scores[c.id] ?? 0} pontos`);
       const errorParts = [
         m.value.errors.leve ? `${m.value.errors.leve} erro(s) leve(s) (−${m.value.errors.leve})` : "",
@@ -132,7 +128,7 @@ export function PerformancePage() {
     <div className="space-y-5 p-4 lg:p-6">
       <Card className="p-4">
         <h2 className="font-semibold">Performance automática por conta</h2>
-        <p className="mt-1 text-xs text-zinc-500">A conta só bate a meta quando cumpre as duas condições: CPA até R$ 1,50 acima do alvo e investimento dentro de ±R$ 100 da meta mensal.</p>
+        <p className="mt-1 text-xs text-zinc-500">A conta só bate a meta quando cumpre as duas condições: CPA menos de R$ 1,50 acima do alvo e investimento a menos de R$ 100 da meta mensal. Deixe o resultado em Automático; ajuste manualmente somente se precisar corrigir a apuração.</p>
         <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Selecionar gestor">
           {["Todos", ...managers.map((m) => m.name)].map((name) => <button key={name} role="tab" aria-selected={selectedManager === name} onClick={() => setSelectedManager(name)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${selectedManager === name ? "bg-blue-600 text-white" : "border border-zinc-300 text-zinc-600 dark:border-white/10 dark:text-zinc-300"}`}>{name}{name !== "Todos" ? ` · ${managers.find((m) => m.name === name)?.eligible.length ?? 0}` : ""}</button>)}
         </div>
@@ -166,15 +162,16 @@ export function PerformancePage() {
             })}</tbody>
           </table>
         </div>
-        {at ? <p className="mt-2 text-[11px] text-zinc-400">Carteira atualizada às {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(at)}. Contas sem CPA ou meta mensal ficam fora do percentual.</p> : null}
+        {at ? <p className="mt-2 text-[11px] text-zinc-400">Carteira atualizada às {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(at)}. O percentual é calculado automaticamente: contas que bateram as duas condições ÷ contas com CPA, meta mensal e dados carregados. Contas em inauguração ficam fora.</p> : null}
       </Card>
 
       <Card className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Ranking geral do mês</h2><p className="mt-1 text-xs text-zinc-500">Selecione a avaliação de cada tópico. A nota da carteira vem sugerida pela apuração automática e pode ser ajustada.</p></div><p className="text-xs text-zinc-500">Top 1 R$ 700 · Top 2 R$ 500 · Top 3 R$ 400</p></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Ranking geral do mês</h2><p className="mt-1 text-xs text-zinc-500">Você escolhe manualmente a pontuação. A quantidade de contas e o percentual batido são calculados automaticamente.</p></div><p className="text-xs text-zinc-500"></p></div>
         <div className="mt-4 space-y-5">
           {visibleManagers.map((m) => <section key={m.name} className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
             <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-full bg-blue-600/10 text-xs font-bold text-blue-700 dark:text-blue-300">{m.complete && !m.value.disqualified ? ranked.indexOf(m) + 1 : "·"}</span><h3 className="font-semibold">{m.name}</h3></div><div className="flex items-center gap-2"><span className="text-xs text-zinc-500">{m.points} pts {m.value.disqualified ? "· desclassificado" : !m.complete ? "· avaliação incompleta" : ""}</span><span className="text-xs font-semibold">Carteira {percent(m.perf)} ({m.achieved}/{m.eligible.length})</span></div></div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => <label key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">{c.title} · {c.weight} pts {c.id === "carteira" ? `(${percent(m.perf)} sugerido)` : ""}</span><select value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#141924]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></label>)}</div>
+            <div className="mb-2 rounded-lg bg-blue-50 p-2 text-xs dark:bg-blue-950/30"><div className="font-medium">Performance da carteira</div><div className="mt-1">Bateram: <b>{m.achieved} de {m.eligible.length}</b> · Não bateram: <b>{m.eligible.length - m.achieved} de {m.eligible.length}</b></div><div className="mt-0.5">Percentual automático: <b>{percent(m.perf)}</b> · nota escolhida abaixo</div><div className="mt-0.5 text-zinc-500">40 pontos possíveis</div></div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => <label key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">{c.id === "carteira" ? "Nota manual da carteira · até 40 pts" : `${c.title} · ${c.weight} pts`}</span><select value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#141924]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></label>)}</div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               {[{ id: "leve", label: "Erros leves · −1" }, { id: "medio", label: "Erros médios · −3" }, { id: "grave", label: "Erros graves · −8" }].map((x) => <label key={x.id} className="text-xs text-zinc-500">{x.label}<input type="number" min="0" value={m.value.errors[x.id as "leve" | "medio" | "grave"]} onChange={(e) => update(m.name, { errors: { ...m.value.errors, [x.id]: Math.max(0, Number(e.target.value)) } })} className="mt-1 h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 text-zinc-900 dark:border-white/10 dark:bg-[#141924] dark:text-zinc-100" /></label>)}
               <label className="flex items-center gap-2 self-end rounded-lg border border-red-200 p-2 text-xs dark:border-red-900"><input type="checkbox" checked={m.value.disqualified} onChange={(e) => update(m.name, { disqualified: e.target.checked })} />Erro gravíssimo · desclassificar</label>
@@ -185,8 +182,8 @@ export function PerformancePage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-zinc-200 p-4 dark:border-white/10"><h2 className="font-semibold">Resultado da bonificação</h2><p className="mt-1 text-xs text-zinc-500">Pontuação final = soma dos cinco critérios menos os erros. Top 1: R$ 700 · Top 2: R$ 500 · Top 3: R$ 400.</p></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead className="text-xs text-zinc-500"><tr>{["Posição", "Gestor", "Pontuação", "Premiação"].map((x) => <th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr></thead><tbody>{managers.map((m) => { const i = ranked.indexOf(m); const place = i >= 0 ? [700, 500, 400][i] ?? 0 : 0; return <tr key={m.name} className="border-t border-zinc-100 dark:border-white/5"><td className="px-4 py-3">{m.value.disqualified ? "Desclassificado" : !m.complete ? "Incompleto" : i >= 0 && i < 3 ? `Top ${i + 1}` : "—"}</td><td className="px-4 py-3 font-medium">{m.name}</td><td className="px-4 py-3">{m.points} pts</td><td className="px-4 py-3 font-semibold">{fmtBRL(place)}</td></tr>; })}</tbody></table></div>
+        <div className="border-b border-zinc-200 p-4 dark:border-white/10"><h2 className="font-semibold">Classificação do mês</h2><p className="mt-1 text-xs text-zinc-500">Pontuação final = soma dos cinco critérios menos os erros.</p></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead className="text-xs text-zinc-500"><tr>{["Posição", "Gestor", "Pontuação"].map((x) => <th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr></thead><tbody>{managers.map((m) => { const i = ranked.indexOf(m); return <tr key={m.name} className="border-t border-zinc-100 dark:border-white/5"><td className="px-4 py-3">{m.value.disqualified ? "Desclassificado" : !m.complete ? "Incompleto" : i >= 0 && i < 3 ? `Top ${i + 1}` : "—"}</td><td className="px-4 py-3 font-medium">{m.name}</td><td className="px-4 py-3">{m.points} pts</td></tr>; })}</tbody></table></div>
       </Card>
       {loadError ? <p className="text-sm text-red-600">{loadError}</p> : null}
       {saved ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">Avaliação de {month} salva.</p> : null}
