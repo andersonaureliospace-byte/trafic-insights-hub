@@ -256,7 +256,10 @@ export function Acompanhamento({
         const rb = b.l.responsible ?? "\uffff";
         return ra.localeCompare(rb, "pt-BR") || a.l.name.localeCompare(b.l.name, "pt-BR");
       }
-      if (by === "ritmo") return Math.abs(b.r.gap ?? 0) - Math.abs(a.r.gap ?? 0);
+      if (by === "ritmo") return Math.abs(b.r.gap ?? 0) - Math.abs(a.r.gap ?? 0); // antigo (quem tinha salvo continua igual)
+      // Etapa 359: Ritmo separado — gap > 0 = atrasado (gastou abaixo do ritmo), gap < 0 = adiantado (acima). Sem dado vai pro fim.
+      if (by === "ritmo_atrasado") return (b.r.gap ?? -Infinity) - (a.r.gap ?? -Infinity);
+      if (by === "ritmo_adiantado") return (a.r.gap ?? Infinity) - (b.r.gap ?? Infinity);
       if (by === "otim") {
         const t = (id: string) => {
           const x = activities?.[id]?.find((e) => e.relevant);
@@ -337,7 +340,9 @@ export function Acompanhamento({
           <label htmlFor="estr-sort" className="text-xs text-zinc-500">Ordenar</label>
           <select id="estr-sort" value={ui.sort} onChange={(e) => setUi({ sort: e.target.value })} className={selectCls}>
             <option value="cpa">Pior CPA</option>
-            <option value="ritmo">Ritmo mais longe da meta</option>
+            <option value="ritmo_atrasado">Ritmo: mais atrasado (abaixo da meta)</option>
+            <option value="ritmo_adiantado">Ritmo: mais adiantado (acima da meta)</option>
+            {ui.sort === "ritmo" ? <option value="ritmo">Ritmo mais longe da meta</option> : null}
             <option value="otim">Otimização mais antiga</option>
             <option value="prioridade">Prioridade</option>
             <option value="nome">Nome</option>

@@ -346,6 +346,8 @@ export default function FeedbackPage() {
       programado: of("programado")
         .filter((x) => !progF || (progF === "aprovado" ? !!x.prog?.verificado : !x.prog?.verificado))
         .sort((a, b) => (a.prog?.quando ?? "").localeCompare(b.prog?.quando ?? "")),
+      // Etapa 359: programados com os filtros da tela, mas sem o Pré-aprovado/Aprovado (contadores e "Enviar")
+      progBase: of("programado").sort((a, b) => (a.prog?.quando ?? "").localeCompare(b.prog?.quando ?? "")),
     };
   })();
 
@@ -534,17 +536,17 @@ export default function FeedbackPage() {
             const list = colunas[col.k];
             return (
               <section key={col.k} className="flex min-h-40 flex-col rounded-xl border border-zinc-200 bg-white/60 dark:border-white/10 dark:bg-white/[0.02]">
-                <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-white/10">
+                <header className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-white/10">
                   <span className={`text-sm font-semibold ${col.cor}`}>{col.titulo}</span>
                   {col.k === "programado" ? (
                     <div className="flex overflow-hidden rounded-md border border-zinc-300 text-[11px] dark:border-white/10" role="group" aria-label="Filtrar programados">
                       {(
                         [
-                          ["", "Todos"],
-                          ["pre", "Pré-aprovado"],
-                          ["aprovado", "Aprovado"],
+                          ["", "Todos", colunas.progBase.length],
+                          ["pre", "Pré-aprovados", colunas.progBase.filter((x) => !x.prog?.verificado).length],
+                          ["aprovado", "Aprovados", colunas.progBase.filter((x) => !!x.prog?.verificado).length],
                         ] as const
-                      ).map(([k, label]) => (
+                      ).map(([k, label, n]) => (
                         <button
                           key={k}
                           type="button"
@@ -552,14 +554,16 @@ export default function FeedbackPage() {
                           aria-pressed={progF === k}
                           className={`px-2 py-0.5 font-medium ${progF === k ? "bg-blue-600 text-white" : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5"}`}
                         >
-                          {label}
+                          {label} <b className="tabular-nums">{n}</b>
                         </button>
                       ))}
                     </div>
                   ) : null}
                   {col.k === "programado"
                     ? (() => {
-                        const rotinas = list.filter((x) => x.prog?.rotina).map((x) => ({ id: x.prog!.id, nome: x.c.name }));
+                        const rotinasDe = (arr: typeof list) => arr.filter((x) => x.prog?.rotina).map((x) => ({ id: x.prog!.id, nome: x.c.name }));
+                        const todas = rotinasDe(colunas.progBase);
+                        const aprovadas = rotinasDe(colunas.progBase.filter((x) => !!x.prog?.verificado));
                         if (lote)
                           return (
                             <span className="ml-auto flex items-center gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
@@ -571,14 +575,24 @@ export default function FeedbackPage() {
                               ) : null}
                             </span>
                           );
-                        return rotinas.length > 0 ? (
-                          <button
-                            onClick={() => void enviarTodos(rotinas)}
-                            title="Manda todas as mensagens da Rotina desta coluna (com os filtros da tela), uma por vez"
-                            className="ml-auto rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                          >
-                            Enviar todos ({rotinas.length})
-                          </button>
+                        return todas.length > 0 ? (
+                          <span className="ml-auto flex items-center gap-1.5">
+                            <button
+                              onClick={() => void enviarTodos(aprovadas)}
+                              disabled={aprovadas.length === 0}
+                              title="Manda só as mensagens da Rotina marcadas como Aprovado (com os filtros da tela), uma por vez"
+                              className="rounded-md border border-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-40 dark:text-emerald-300"
+                            >
+                              Enviar aprovados ({aprovadas.length})
+                            </button>
+                            <button
+                              onClick={() => void enviarTodos(todas)}
+                              title="Manda todas as mensagens da Rotina desta coluna — pré-aprovadas e aprovadas (com os filtros da tela), uma por vez"
+                              className="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            >
+                              Enviar todos ({todas.length})
+                            </button>
+                          </span>
                         ) : null;
                       })()
                     : null}
