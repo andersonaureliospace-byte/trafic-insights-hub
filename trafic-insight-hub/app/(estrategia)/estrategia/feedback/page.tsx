@@ -155,20 +155,41 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
             </button>
           </div>
         ))}
-        <label className="cursor-pointer rounded border border-dashed border-zinc-400 px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-white/20 dark:text-zinc-300 dark:hover:bg-white/5">
-          {subindo != null ? `Subindo… ${subindo}%` : "📎 Adicionar print"}
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            disabled={subindo != null}
-            onChange={(e) => {
-              void anexar([...(e.target.files ?? [])]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        {/* Etapa 359: clique na área e cole o print (Ctrl+V). "escolher arquivo" fica de reserva. */}
+        <div
+          tabIndex={0}
+          role="button"
+          aria-label="Colar print (Ctrl+V)"
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            if (files.some((f) => f.type.startsWith("image/"))) {
+              e.preventDefault();
+              void anexar(files);
+            } else setErro("Não achei imagem pra colar — copie o print (Win+Shift+S) e cole de novo.");
+          }}
+          className="flex h-14 min-w-[11rem] flex-1 cursor-text flex-col items-center justify-center rounded border border-dashed border-zinc-400 px-2 text-center text-[11px] text-zinc-500 outline-none hover:bg-zinc-100 focus:border-blue-500 focus:bg-blue-500/10 focus:text-blue-700 dark:border-white/20 dark:hover:bg-white/5 dark:focus:text-blue-300"
+        >
+          {subindo != null ? (
+            <span className="font-semibold">Subindo… {subindo}%</span>
+          ) : (
+            <>
+              <span className="font-semibold">📋 Clique aqui e cole o print (Ctrl+V)</span>
+              <label className="mt-0.5 cursor-pointer text-[10px] text-zinc-400 underline hover:text-blue-600" onClick={(e) => e.stopPropagation()}>
+                ou escolher arquivo
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    void anexar([...(e.target.files ?? [])]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </>
+          )}
+        </div>
       </div>
       {p.grupo ? <div className="mt-1 text-[10px] text-zinc-500">vai pro grupo: {p.grupo}</div> : null}
       {erro ? <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">{erro}</div> : null}
