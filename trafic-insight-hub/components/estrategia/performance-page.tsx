@@ -20,6 +20,12 @@ const CRITERIA: Array<{ id: Criterion; title: string; weight: number; options: O
 const emptyEval = (): Avaliacao => ({ scores: {}, errors: { leve: 0, medio: 0, grave: 0, gravissimo: 0 }, disqualified: false, accountResults: {}, awards: [] });
 const norm = (n: string | null) => n?.trim() || "Sem gestor";
 const percent = (n: number) => `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(n)}%`;
+function scoreCarteira(perf: number): number {
+  if (perf > 80) return 40;
+  if (perf >= 70) return 30;
+  if (perf >= 50) return 15;
+  return 0;
+}
 const isInauguration = (l: Linha) => l.priority === "inauguracao";
 const actualCpa = (l: Linha) => l.nums?.month.results ? l.nums.month.spend / l.nums.month.results : l.nums?.month.spend ? Infinity : null;
 function accountOnTarget(l: Linha) {
@@ -60,7 +66,7 @@ export function PerformancePage() {
       const achieved = eligible.filter((l) => accountResults[l.id] ?? accountOnTarget(l)).length;
       const perf = eligible.length ? achieved / eligible.length * 100 : 0;
       const base = store[month]?.[name] ?? emptyEval();
-      const scores = { ...base.scores };
+      const scores = { ...base.scores, carteira: scoreCarteira(perf) };
       const penalties = base.errors.leve + base.errors.medio * 3 + base.errors.grave * 8;
       const points = CRITERIA.reduce((sum, c) => sum + (scores[c.id] ?? 0), 0) - penalties;
       const complete = CRITERIA.every((c) => scores[c.id] != null);
@@ -166,12 +172,12 @@ export function PerformancePage() {
       </Card>
 
       <Card className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Ranking geral do mês</h2><p className="mt-1 text-xs text-zinc-500">Você escolhe manualmente a pontuação. A quantidade de contas e o percentual batido são calculados automaticamente.</p></div><p className="text-xs text-zinc-500"></p></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Ranking geral do mês</h2><p className="mt-1 text-xs text-zinc-500">A pontuação da carteira segue automaticamente o percentual batido. Nos demais tópicos, escolha a nota manualmente.</p></div></div>
         <div className="mt-4 space-y-5">
           {visibleManagers.map((m) => <section key={m.name} className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
             <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-full bg-blue-600/10 text-xs font-bold text-blue-700 dark:text-blue-300">{m.complete && !m.value.disqualified ? ranked.indexOf(m) + 1 : "·"}</span><h3 className="font-semibold">{m.name}</h3></div><div className="flex items-center gap-2"><span className="text-xs text-zinc-500">{m.points} pts {m.value.disqualified ? "· desclassificado" : !m.complete ? "· avaliação incompleta" : ""}</span><span className="text-xs font-semibold">Carteira {percent(m.perf)} ({m.achieved}/{m.eligible.length})</span></div></div>
-            <div className="mb-2 rounded-lg bg-blue-50 p-2 text-xs dark:bg-blue-950/30"><div className="font-medium">Performance da carteira</div><div className="mt-1">Bateram: <b>{m.achieved} de {m.eligible.length}</b> · Não bateram: <b>{m.eligible.length - m.achieved} de {m.eligible.length}</b></div><div className="mt-0.5">Percentual automático: <b>{percent(m.perf)}</b> · nota escolhida abaixo</div><div className="mt-0.5 text-zinc-500">40 pontos possíveis</div></div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => <label key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">{c.id === "carteira" ? "Nota manual da carteira · até 40 pts" : `${c.title} · ${c.weight} pts`}</span><select value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#141924]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></label>)}</div>
+            <div className="mb-2 rounded-lg bg-blue-50 p-2 text-xs dark:bg-blue-950/30"><div className="font-medium">Performance da carteira</div><div className="mt-1">Bateram: <b>{m.achieved} de {m.eligible.length}</b> · Não bateram: <b>{m.eligible.length - m.achieved} de {m.eligible.length}</b></div><div className="mt-0.5">Percentual: <b>{percent(m.perf)}</b> · pontuação automática: <b>{m.value.scores.carteira} pts</b></div><div className="mt-0.5 text-zinc-500">40 pontos possíveis</div></div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => c.id === "carteira" ? <div key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">Performance da carteira · cálculo automático</span><div className="flex h-9 items-center rounded-lg border border-blue-200 bg-blue-50 px-2 font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">{c.options.find((o) => o.points === m.value.scores.carteira)?.label} · {m.value.scores.carteira} pts</div></div> : <label key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">{c.title} · {c.weight} pts</span><select value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#141924]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></label>)}</div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               {[{ id: "leve", label: "Erros leves · −1" }, { id: "medio", label: "Erros médios · −3" }, { id: "grave", label: "Erros graves · −8" }].map((x) => <label key={x.id} className="text-xs text-zinc-500">{x.label}<input type="number" min="0" value={m.value.errors[x.id as "leve" | "medio" | "grave"]} onChange={(e) => update(m.name, { errors: { ...m.value.errors, [x.id]: Math.max(0, Number(e.target.value)) } })} className="mt-1 h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 text-zinc-900 dark:border-white/10 dark:bg-[#141924] dark:text-zinc-100" /></label>)}
               <label className="flex items-center gap-2 self-end rounded-lg border border-red-200 p-2 text-xs dark:border-red-900"><input type="checkbox" checked={m.value.disqualified} onChange={(e) => update(m.name, { disqualified: e.target.checked })} />Erro gravíssimo · desclassificar</label>
