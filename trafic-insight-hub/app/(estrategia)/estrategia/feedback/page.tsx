@@ -127,6 +127,9 @@ const cat = (c: Cli) => {
 };
 const voltaEm = (feitos: number) => (feitos >= 1 && feitos < 5 ? "volta amanhã" : "");
 
+const FB_PRIO_KEY = "fb_prio_filtro";
+const FB_SENS_KEY = "fb_sens_filtro";
+
 export default function FeedbackPage() {
   const { ui } = useEstr();
   const { options } = usePriorityOptions();
@@ -138,6 +141,35 @@ export default function FeedbackPage() {
   const [otim, setOtim] = useState<{ acts: AlertasServer["activities"]; failed: string[] } | null>(null);
   const [agora, setAgora] = useState(0);
   const [q, setQ] = useState("");
+  // Etapa 357: filtros por prioridade e por sensível (guardados neste navegador). Só mexem nas colunas, não no contador.
+  const [prioF, setPrioF] = useState("");
+  const [soSens, setSoSens] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- lê a escolha guardada ao abrir
+      setPrioF(localStorage.getItem(FB_PRIO_KEY) ?? "");
+      setSoSens(localStorage.getItem(FB_SENS_KEY) === "1");
+    } catch {
+      /* sem armazenamento */
+    }
+  }, []);
+  function escolherPrio(v: string) {
+    setPrioF(v);
+    try {
+      localStorage.setItem(FB_PRIO_KEY, v);
+    } catch {
+      /* só nesta sessão */
+    }
+  }
+  function alternarSens() {
+    const v = !soSens;
+    setSoSens(v);
+    try {
+      localStorage.setItem(FB_SENS_KEY, v ? "1" : "");
+    } catch {
+      /* só nesta sessão */
+    }
+  }
   const [abrir, setAbrir] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
 
@@ -194,7 +226,12 @@ export default function FeedbackPage() {
 
   const colunas = (() => {
     const t = flat(q).split(/\s+/).filter(Boolean);
-    const vis = itens.filter((x) => t.every((w) => flat(`${x.c.name} ${x.c.responsible ?? ""}`).includes(w)));
+    const vis = itens.filter(
+      (x) =>
+        t.every((w) => flat(`${x.c.name} ${x.c.responsible ?? ""}`).includes(w)) &&
+        (!prioF || (prioF === "sem" ? !x.c.priority : x.c.priority === prioF)) &&
+        (!soSens || x.c.sensivel),
+    );
     const of = (k: Coluna) => vis.filter((x) => x.coluna === k);
     return {
       pendente: of("pendente").sort((a, b) => cat(a.c) - cat(b.c) || a.c.name.localeCompare(b.c.name, "pt-BR")),
@@ -268,6 +305,45 @@ export default function FeedbackPage() {
             aria-label="Pesquisar cliente ou gestor"
             className="h-8 w-64 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
           />
+          <select
+            value={prioF}
+            onChange={(e) => escolherPrio(e.target.value)}
+            aria-label="Filtrar por prioridade"
+            className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+          >
+            <option value="">Todas as prioridades</option>
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+            <option value="sem">Sem prioridade</option>
+          </select>
+          <button
+            type="button"
+            onClick={alternarSens}
+            aria-pressed={soSens}
+            title="Mostra só as contas marcadas como sensíveis na ficha do cliente"
+            className={`h-8 rounded-lg border px-2.5 text-sm font-medium ${
+              soSens
+                ? "border-fuchsia-500 bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300"
+                : "border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
+            }`}
+          >
+            ⚠ Só sensíveis
+          </button>
+          {prioF || soSens ? (
+            <button
+              type="button"
+              onClick={() => {
+                escolherPrio("");
+                if (soSens) alternarSens();
+              }}
+              className="h-8 px-1 text-xs text-zinc-500 hover:underline"
+            >
+              limpar filtros
+            </button>
+          ) : null}
           {erro ? <span className="text-xs text-red-600">{erro}</span> : null}
         </div>
 

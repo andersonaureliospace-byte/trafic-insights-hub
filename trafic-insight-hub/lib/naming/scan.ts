@@ -272,7 +272,6 @@ export interface AutoFixResult {
   failed: Array<{ id: string; error: string }>;
   failedAccounts: string[];
   sendError: string | null;
-  pending?: { opened: number; resolved: number; error?: string }; // Etapa 353: auditoria dos novos
 }
 
 // Ajusta sozinho (sem aprovação) os conjuntos em que SÓ a idade e/ou a data divergem — os dois dados vêm direto da Meta.
@@ -281,12 +280,10 @@ export async function runNamingAutoFix(
   db: Db,
   userId: string,
   token: string,
-  opts: { send: boolean; deadlineMs?: number; audit?: boolean } = { send: false },
+  opts: { send: boolean; deadlineMs?: number } = { send: false },
 ): Promise<AutoFixResult> {
   const deadline = opts.deadlineMs ?? Date.now() + 50_000;
-  // Etapa 353: a mesma leitura serve pra auditoria dos NOVOS (sem pedido extra à Meta, fora o nome do arquivo dos anúncios novos).
-  const since = opts.audit ? await getAuditSince(db, userId) : null;
-  const { items, failedAccounts, scannedIds } = await scanAllNames(db, userId, token, undefined, { since });
+  const { items, failedAccounts } = await scanAllNames(db, userId, token);
   const todo = items.filter((i) => i.autoFix && i.autoName && i.autoName !== i.current_name);
   const fixed: AutoFixResult["fixed"] = [];
   const failed: AutoFixResult["failed"] = [];
@@ -313,13 +310,18 @@ export async function runNamingAutoFix(
       sendError = (e as Error).message;
     }
   }
-  let pending: AutoFixResult["pending"];
-  if (since) {
-    try {
-      pending = await syncNamingPending(db, userId, { since, items, fixed, scannedIds });
-    } catch (e) {
-      pending = { opened: 0, resolved: 0, error: (e as Error).message };
-    }
-  }
-  return { fixed, failed, failedAccounts, sendError, pending };
+  return { fixed, failed, failedAccounts, sendError };
+}
+
+// Etapa 353: auditoria de nomenclatura dos NOVOS — só LÊ e grava as pendências pro popup do gestor (não renomeia nada sozinha).
+// Automação própria ("naming-audit"), separada do ajuste automático ("naming-fix", que fica pausado no standby do operacional).
+export async function runNamingAudit(
+  db: Db,
+  userId: string,
+  token: string,
+): Promise<{ opened: number; resolved: number; failedAccounts: string[] }> {
+  const since = await getAuditSince(db, userId);
+  const { items, failedAccounts, scannedIds } = await scanAllNames(db, userId, token, undefined, { since });
+  const r = await syncNamingPending(db, userId, { since, items, fixed: [], scannedIds });
+  return { ...r, failedAccounts };
 }

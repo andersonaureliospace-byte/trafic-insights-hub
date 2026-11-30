@@ -19,6 +19,8 @@ export const AUTOMATION_LABELS: Record<string, string> = {
   "budget-plan": "Plano de aumento de investimento",
   "budget-apply": "Aumento de investimento (6h)",
   "naming-fix": "Ajuste de nomes",
+  "naming-audit": "Auditoria de nomes (novos)",
+  "cpa-90d": "CPA médio 90 dias",
   "weekend-standby": "Standby de fim de semana",
   "weekend-release": "Volta do fim de semana",
   "exam-check": "Conjunto de EXAME ativo",

@@ -192,6 +192,22 @@ export const AUTOMATION_CATALOG: AutomationInfo[] = [
   },
   // ---------- Retratos e sincronização ----------
   {
+    id: "naming-audit",
+    group: "Retratos e sincronização",
+    name: "Auditoria de nomes (novos)",
+    when: "06h, 09h, 12h, 15h e 17h",
+    what: "Confere o nome das campanhas, conjuntos e criativos NOVOS das contas IVS e mostra no popup do gestor responsável o que está fora do padrão (não renomeia sozinha).",
+    whatsapp: false,
+  },
+  {
+    id: "cpa-90d",
+    group: "Retratos e sincronização",
+    name: "CPA médio 90 dias",
+    when: "Dia 1 de cada mês, 04h00 a 04h30",
+    what: "Calcula o CPA médio dos últimos 90 dias de cada conta (arredondado pra cima) e mostra na ficha do cliente.",
+    whatsapp: false,
+  },
+  {
     id: "metrics-sync",
     group: "Retratos e sincronização",
     name: "Backup das métricas",

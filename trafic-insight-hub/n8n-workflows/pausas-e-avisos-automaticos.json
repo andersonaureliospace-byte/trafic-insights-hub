@@ -915,12 +915,12 @@
         3820
       ],
       "id": "8405af4d-bba1-4532-b169-d56a033e6cf2",
-      "name": "Agenda - Padrão de nomes + auditoria dos novos (06h, 09h, 12h, 15h, 17h)"
+      "name": "Agenda - Auditoria de nomes dos novos (06h, 09h, 12h, 15h, 17h)"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://SEU_DOMINIO/api/public/hooks/naming-fix-tick",
+        "url": "https://SEU_DOMINIO/api/public/hooks/naming-audit-tick",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -941,7 +941,7 @@
         3820
       ],
       "id": "74359937-7b08-470a-a393-217efd0d6e10",
-      "name": "Ajustar Cópia/idade/data nos nomes",
+      "name": "Auditoria de nomes dos novos (popup do gestor)",
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 10000
@@ -1568,6 +1568,55 @@
       "maxTries": 2,
       "waitBetweenTries": 10000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0,10,20,30 4 1 * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        5820
+      ],
+      "id": "e09d4f36-71b1-4095-a6d4-177da7a34dc3",
+      "name": "Agenda - CPA médio 90 dias (dia 1, 04h00 a 04h30)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU_DOMINIO/api/public/hooks/cpa-90d-tick",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "COLOQUE_AQUI_O_WHATSAPP_DISPATCH_SECRET"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        5820
+      ],
+      "id": "b244121a-2444-4dbb-af34-d67a11f50ee1",
+      "name": "Calcular CPA médio 90 dias",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 10000
     }
   ],
   "pinData": {},
@@ -1792,17 +1841,6 @@
         ]
       ]
     },
-    "Agenda - Padrão de nomes + auditoria dos novos (06h, 09h, 12h, 15h, 17h)": {
-      "main": [
-        [
-          {
-            "node": "Ajustar Cópia/idade/data nos nomes",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Agenda - CPA acima da meta (06h, 12h, 18h30)": {
       "main": [
         [
@@ -1852,6 +1890,28 @@
         [
           {
             "node": "Pausar conjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agenda - Auditoria de nomes dos novos (06h, 09h, 12h, 15h, 17h)": {
+      "main": [
+        [
+          {
+            "node": "Auditoria de nomes dos novos (popup do gestor)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agenda - CPA médio 90 dias (dia 1, 04h00 a 04h30)": {
+      "main": [
+        [
+          {
+            "node": "Calcular CPA médio 90 dias",
             "type": "main",
             "index": 0
           }

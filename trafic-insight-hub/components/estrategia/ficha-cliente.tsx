@@ -372,6 +372,8 @@ export function FichaCliente({
           {num(form.monthly) ? (
             <div className="-mt-2 text-xs text-zinc-500">≈ {fmtBRL((num(form.monthly) as number) / calendarSP().daysInMonth)} por dia neste mês</div>
           ) : null}
+          {/* Etapa 356: CPA médio dos últimos 90 dias — calculado no dia 1 de cada mês, arredondado pra cima */}
+          <Cpa90d c={cur} />
           <div className="grid grid-cols-2 gap-3">
             <Field label="Pagamento" htmlFor={`f-pay-${cur.id}`} pend={pend.has("Pagamento")}>
               <select id={`f-pay-${cur.id}`} value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value })} className={cls("Pagamento")}>
@@ -465,6 +467,32 @@ export function FichaCliente({
           ) : null}
           {descricao ? <DescricaoAsana accountId={cur.rawId} clientName={cur.name} /> : null}
         </>
+      )}
+    </div>
+  );
+}
+
+// Etapa 356: CPA médio dos últimos 90 dias (só leitura). O valor grande é o arredondado pra cima; o exato fica ao lado.
+function fmtYmd(ymd: string): string {
+  const [y, m, d] = ymd.split("-");
+  return d && m && y ? `${d}/${m}/${y.slice(2)}` : ymd;
+}
+function Cpa90d({ c }: { c: { cpa90d: number | null; cpa90dExact: number | null; cpa90dPeriod: string | null } }) {
+  const [since, until] = (c.cpa90dPeriod ?? "").split("..");
+  const periodo = since && until ? `${fmtYmd(since)} a ${fmtYmd(until)}` : null;
+  return (
+    <div className="-mt-1 rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10" title="Calculado no dia 1 de cada mês com os últimos 90 dias. Arredondado pra cima no real inteiro.">
+      <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">CPA médio 90 dias</div>
+      {c.cpa90dPeriod == null ? (
+        <div className="text-sm text-zinc-400">Ainda não calculado (sai no dia 1)</div>
+      ) : c.cpa90d == null ? (
+        <div className="text-sm text-zinc-400">Sem resultado no período{periodo ? ` (${periodo})` : ""}</div>
+      ) : (
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-base font-semibold tabular-nums">{fmtBRL(c.cpa90d)}</span>
+          {c.cpa90dExact != null ? <span className="text-xs text-zinc-500 tabular-nums">exato {fmtBRL(c.cpa90dExact)}</span> : null}
+          {periodo ? <span className="text-xs text-zinc-400">· {periodo}</span> : null}
+        </div>
       )}
     </div>
   );

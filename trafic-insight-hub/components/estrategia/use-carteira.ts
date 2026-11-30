@@ -23,6 +23,10 @@ export interface Cliente {
   whatsapp: string | null;
   whatsapp2: string | null; // nov/2026: segundo WhatsApp (opcional)
   waGroup: string | null; // Etapa 248: nome do grupo de WhatsApp do cliente (pesquisa)
+  // Etapa 356: CPA médio dos últimos 90 dias (calculado no dia 1 de cada mês). null = ainda não calculado / sem resultado.
+  cpa90d: number | null; // arredondado pra cima (real inteiro)
+  cpa90dExact: number | null;
+  cpa90dPeriod: string | null; // "AAAA-MM-DD..AAAA-MM-DD"
 }
 
 export interface Binding {
@@ -38,6 +42,9 @@ export interface Binding {
   whatsapp_contact?: string | null;
   whatsapp_contact_2?: string | null;
   wa_group_name?: string | null;
+  cpa_90d?: number | string | null;
+  cpa_90d_exact?: number | string | null;
+  cpa_90d_period?: string | null;
 }
 
 export const normId = (id: string) => id.replace(/^act_/, "");
@@ -59,6 +66,9 @@ export function clienteFrom(b: Binding, selected: Set<string>): Cliente {
     whatsapp: b.whatsapp_contact ?? null,
     whatsapp2: b.whatsapp_contact_2?.trim() || null,
     waGroup: b.wa_group_name?.trim() || null,
+    cpa90d: b.cpa_90d != null ? Number(b.cpa_90d) : null,
+    cpa90dExact: b.cpa_90d_exact != null ? Number(b.cpa_90d_exact) : null,
+    cpa90dPeriod: b.cpa_90d_period ?? null,
   };
 }
 
