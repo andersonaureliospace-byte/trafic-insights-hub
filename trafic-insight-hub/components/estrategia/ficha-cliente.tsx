@@ -108,10 +108,10 @@ export function pendenciasFicha(
   return out;
 }
 
-function Field({ label, htmlFor, children, pend }: { label: string; htmlFor?: string; children: React.ReactNode; pend?: boolean }) {
+function Field({ label, htmlFor, children, pend, alerta }: { label: string; htmlFor?: string; children: React.ReactNode; pend?: boolean; alerta?: boolean }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className={`text-[11px] font-semibold tracking-wide uppercase ${pend ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+      <label htmlFor={htmlFor} className={`text-[11px] font-semibold tracking-wide uppercase ${pend || alerta ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
         {label}
         {pend ? " · falta preencher" : ""}
       </label>
@@ -365,9 +365,23 @@ export function FichaCliente({
             <Field label="Verba mensal (R$)" htmlFor={`f-verba-${cur.id}`} pend={pend.has("Verba mensal")}>
               <input id={`f-verba-${cur.id}`} inputMode="decimal" value={form.monthly} onChange={(e) => setForm({ ...form, monthly: e.target.value })} className={cls("Verba mensal")} />
             </Field>
-            <Field label="CPA ideal (R$)" htmlFor={`f-cpa-${cur.id}`} pend={pend.has("CPA ideal")}>
-              <input id={`f-cpa-${cur.id}`} inputMode="decimal" value={form.cpaTarget} onChange={(e) => setForm({ ...form, cpaTarget: e.target.value })} className={cls("CPA ideal")} />
-            </Field>
+            {(() => {
+              // Etapa 362: CPA ideal diferente do CPA médio de 90 dias (arredondado) → fica vermelho
+              const ideal = num(form.cpaTarget);
+              const diverge = !pend.has("CPA ideal") && ideal != null && cur.cpa90d != null && Math.abs(ideal - cur.cpa90d) >= 0.005;
+              return (
+                <Field label={diverge ? `CPA ideal (R$) · 90 dias = ${fmtBRL(cur.cpa90d as number)}` : "CPA ideal (R$)"} htmlFor={`f-cpa-${cur.id}`} pend={pend.has("CPA ideal")} alerta={diverge}>
+                  <input
+                    id={`f-cpa-${cur.id}`}
+                    inputMode="decimal"
+                    value={form.cpaTarget}
+                    onChange={(e) => setForm({ ...form, cpaTarget: e.target.value })}
+                    className={diverge ? pendCls : cls("CPA ideal")}
+                    title={diverge ? `Diferente do CPA médio dos últimos 90 dias (${fmtBRL(cur.cpa90d as number)})` : undefined}
+                  />
+                </Field>
+              );
+            })()}
           </div>
           {num(form.monthly) ? (
             <div className="-mt-2 text-xs text-zinc-500">≈ {fmtBRL((num(form.monthly) as number) / calendarSP().daysInMonth)} por dia neste mês</div>
