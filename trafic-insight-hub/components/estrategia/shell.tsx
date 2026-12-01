@@ -91,29 +91,42 @@ function Grupo({ label, itens }: { label: string; itens: Array<{ href: string; l
   const pathname = usePathname();
   const on = itens.some((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  function abrir() {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, left: r.left });
+    setOpen((v) => !v);
+  }
   useEffect(() => {
     if (!open) return;
     const fora = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const fechar = () => setOpen(false);
     document.addEventListener("mousedown", fora);
     document.addEventListener("keydown", esc);
+    window.addEventListener("resize", fechar);
+    window.addEventListener("scroll", fechar, true);
     return () => {
       document.removeEventListener("mousedown", fora);
       document.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", fechar);
+      window.removeEventListener("scroll", fechar, true);
     };
   }, [open]);
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => setOpen((v) => !v)}
+        ref={btnRef}
+        onClick={abrir}
         aria-expanded={open}
         className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 ${on ? NAV_ON : NAV_OFF}`}
       >
         {label} <IconChevron />
       </button>
-      {open ? (
-        <div className="absolute top-full left-0 z-50 mt-1 w-64 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
+      {open && pos ? (
+        <div style={{ top: pos.top, left: pos.left }} className="fixed z-50 w-64 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
           {itens.map((i) => {
             const ativo = pathname === i.href || pathname.startsWith(`${i.href}/`);
             return (
@@ -254,7 +267,6 @@ export function EstrategiaShell({
                 <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>
               ) : (
                 <>
-                  {role === "master" ? <Item href="/estrategia/performance">Análise</Item> : null}
                   <Grupo
                     label="Clientes"
                     itens={[

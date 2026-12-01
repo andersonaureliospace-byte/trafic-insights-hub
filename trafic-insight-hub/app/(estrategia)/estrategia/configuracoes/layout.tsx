@@ -13,6 +13,7 @@ const TABS = [
   { href: "/estrategia/configuracoes/acessos", label: "Acessos" }, // Etapa 351
   { href: "/estrategia/configuracoes/automacoes", label: "Automações" },
   { href: "/estrategia/configuracoes/conexoes", label: "Conexões" },
+  { href: "/estrategia/configuracoes/analise", label: "Análise" }, // Dez/2026: saiu do menu do topo (só o master)
 ];
 
 export default function ConfiguracoesLayout({ children }: { children: ReactNode }) {
@@ -21,7 +22,9 @@ export default function ConfiguracoesLayout({ children }: { children: ReactNode 
   // Etapa 353: Automações é só do master
   // Etapa 354: gestor só tem Cobranças (das contas dele)
   const tabs = TABS.filter((t) =>
-    role === "gestor" ? t.href.endsWith("/cobrancas") : !(role === "estrategista" && t.href.endsWith("/automacoes")),
+    role === "gestor"
+      ? t.href.endsWith("/cobrancas")
+      : !(role === "estrategista" && (t.href.endsWith("/automacoes") || t.href.endsWith("/analise"))),
   );
   return (
     <div className="flex flex-col">

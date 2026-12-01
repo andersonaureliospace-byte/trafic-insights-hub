@@ -353,6 +353,7 @@ export default function DisparosPage() {
 
   const [parts, setParts] = useState<Part[]>([{ key: keyOf(), kind: "text", text: "" }]);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const audioRef = useRef<HTMLInputElement | null>(null);
 
   const [filtro, setFiltro] = useState<string>(SO_CLIENTES);
   const [busca, setBusca] = useState("");
@@ -626,7 +627,7 @@ export default function DisparosPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader noFilter title="Disparos" sub="Texto, imagem e vídeo pra um ou vários grupos do WhatsApp — por gestor, cliente ou à mão" />
+      <PageHeader noFilter title="Disparos" sub="Texto, imagem, vídeo e áudio — tudo no mesmo disparo, pra um ou vários grupos do WhatsApp" />
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:p-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         {/* ---------- Mensagem ---------- */}
         <div className="flex flex-col gap-4">
@@ -635,14 +636,27 @@ export default function DisparosPage() {
               <h2 className="text-sm font-semibold">Mensagem</h2>
               <div className="flex gap-2">
                 <Btn small onClick={addTexto} disabled={parts.length >= 10 || rodando}>+ Texto</Btn>
-                <Btn small onClick={() => fileRef.current?.click()} disabled={parts.length >= 10 || rodando}>+ Imagem / vídeo / áudio</Btn>
+                {/* Dez/2026: botões separados pra deixar claro que dá pra juntar imagem + texto + áudio no mesmo disparo */}
+                <Btn small onClick={() => fileRef.current?.click()} disabled={parts.length >= 10 || rodando}>+ Imagem / vídeo</Btn>
+                <Btn small onClick={() => audioRef.current?.click()} disabled={parts.length >= 10 || rodando}>+ Áudio</Btn>
                 <input
                   ref={fileRef}
                   type="file"
                   multiple
-                  accept="image/*,video/*,audio/*,.mp3,.m4a,.ogg,.opus,.wav,.pdf"
+                  accept="image/*,video/*,.pdf"
                   className="hidden"
                   onChange={(e) => anexar(e.target.files)}
+                />
+                <input
+                  ref={audioRef}
+                  type="file"
+                  multiple
+                  accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.amr"
+                  className="hidden"
+                  onChange={(e) => {
+                    anexar(e.target.files);
+                    e.target.value = "";
+                  }}
                 />
               </div>
             </div>
@@ -661,7 +675,7 @@ export default function DisparosPage() {
               ))}
             </ol>
             <p className="mt-2 text-xs text-zinc-500">
-              Cada bloco vira uma mensagem, nessa ordem. Imagem e vídeo levam o texto como legenda; no áudio (MP3) o texto vai numa mensagem logo depois. <code>{"{cliente}"}</code> vira o nome do
+              Junte quantos blocos quiser (ex.: imagem com legenda + áudio): cada bloco vira uma mensagem, nessa ordem, e todos vão juntos pra cada grupo. Imagem e vídeo levam o texto como legenda; no áudio (MP3) o texto vai numa mensagem logo depois. <code>{"{cliente}"}</code> vira o nome do
               cliente do grupo. Até 10 blocos, 50 MB por arquivo.
             </p>
           </Card>
