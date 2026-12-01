@@ -120,6 +120,94 @@ function Field({ label, htmlFor, children, pend, alerta }: { label: string; html
   );
 }
 
+// Dez/2026: cliente mudou de conta de anúncio → leva a ficha inteira (verba, CPA ideal, responsável, prioridade, grupo,
+// pagamento, sensível, ofertas, notas, descrição, feedbacks, solicitações, lembretes) pro ID novo.
+function TrocarConta({ atual, nome }: { atual: string; nome: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [novo, setNovo] = useState("");
+  const [achada, setAchada] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const digitos = novo.replace(/\D/g, "");
+
+  async function verificar() {
+    setBusy(true);
+    setErro(null);
+    setAchada(null);
+    try {
+      if (digitos === atual) throw new Error("Esse já é o ID atual do cliente.");
+      const d = await fetch(`/api/meta/account-lookup?id=${digitos}`, { cache: "no-store" }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      setAchada({ id: String(d.account.account_id ?? digitos).replace(/^act_/, ""), name: String(d.account.name ?? "") });
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function trocar() {
+    if (!achada) return;
+    setBusy(true);
+    setErro(null);
+    try {
+      const d = await fetch("/api/estrategia/trocar-conta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ de: atual, para: achada.id }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      if (d.avisos?.length) window.alert(`Trocou, mas com avisos:\n${(d.avisos as string[]).join("\n")}`);
+      // os números guardados no navegador ainda são da conta antiga
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith("estr_") && k.endsWith("_v1")) localStorage.removeItem(k);
+      } catch {
+        /* sem armazenamento */
+      }
+      window.location.reload();
+    } catch (e) {
+      setErro((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  if (!aberto)
+    return (
+      <button onClick={() => setAberto(true)} className="ml-2 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline dark:hover:text-white">
+        trocar
+      </button>
+    );
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 font-sans text-sm dark:border-white/10">
+      <label htmlFor="trocar-conta" className="text-xs text-zinc-500">ID da conta nova (só os números)</label>
+      <div className="flex gap-2">
+        <input
+          id="trocar-conta"
+          value={novo}
+          onChange={(e) => {
+            setNovo(e.target.value);
+            setAchada(null);
+          }}
+          placeholder="ex.: 1817594162856777"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
+        />
+        <Btn small onClick={() => void verificar()} disabled={busy || digitos.length < 6}>{busy && !achada ? "…" : "Verificar"}</Btn>
+      </div>
+      {achada ? (
+        <div className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
+          Trocar <b>{nome}</b> de <span className="font-mono">act_{atual}</span> para <b>{achada.name || achada.id}</b> (<span className="font-mono">act_{achada.id}</span>)?
+          A ficha, verba, CPA ideal, responsável, prioridade, grupo, pagamento, notas e solicitações vão pra conta nova. A conta antiga sai do Hub.
+        </div>
+      ) : null}
+      {erro ? <p className="text-xs text-red-600 dark:text-red-400">{erro}</p> : null}
+      <div className="flex gap-2">
+        <Btn small primary onClick={() => void trocar()} disabled={!achada || busy}>{busy && achada ? "Trocando…" : "Confirmar troca"}</Btn>
+        <Btn small onClick={() => { setAberto(false); setNovo(""); setAchada(null); setErro(null); }} disabled={busy}>Cancelar</Btn>
+      </div>
+    </div>
+  );
+}
+
 interface Dados {
   c: Cliente;
   pay: string | null;
@@ -445,6 +533,7 @@ export function FichaCliente({
               <a href={adsManagerUrl(cur.id)} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" className="text-blue-700 hover:underline dark:text-blue-300">
                 act_{cur.id} ↗
               </a>
+              <TrocarConta atual={cur.id} nome={cur.name} />
             </dd>
             <dt className="text-zinc-500">Prioridade Asana</dt>
             <dd className="font-medium">{prioLabel}</dd>

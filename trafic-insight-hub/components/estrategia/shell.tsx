@@ -86,7 +86,7 @@ function Item({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-// Dez/2026: "Clientes" agrupa Solicitações, Lembretes e Feedback num menu só (menos itens soltos no topo).
+// Dez/2026: "Relacionamento" agrupa Solicitações, Lembretes, Feedback e Disparos num menu só (menos itens soltos no topo).
 function Grupo({ label, itens }: { label: string; itens: Array<{ href: string; label: string; desc: string }> }) {
   const pathname = usePathname();
   const on = itens.some((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
@@ -252,7 +252,7 @@ export function EstrategiaShell({
         {isGestor ? <NamingPopup /> : null}
         {/* Dez/2026: menu do topo enxuto — marca, 4 destinos e, à direita, ícones (avisos, recarregar, tema, configurações). */}
         <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B1730]/90">
-          <div className="flex h-14 items-center gap-3 overflow-x-auto px-3 lg:px-6">
+          <div className="flex h-14 min-w-0 items-center gap-3 px-3 lg:px-6">
             <Link href="/estrategia/trafego" className="flex shrink-0 items-center gap-2 pr-1" aria-label="Trafic Insight Hub — início">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white dark:bg-blue-400 dark:text-[#071225]">
                 <IconLogo size={16} />
@@ -268,14 +268,14 @@ export function EstrategiaShell({
               ) : (
                 <>
                   <Grupo
-                    label="Clientes"
+                    label="Relacionamento"
                     itens={[
                       { href: "/estrategia/solicitacoes", label: "Solicitações", desc: "Artes, vídeos e copys pedidos" },
                       { href: "/estrategia/lembretes", label: "Lembretes", desc: "O que combinar e cobrar" },
                       { href: "/estrategia/feedback", label: "Feedback", desc: "Mensagens da semana pros clientes" },
+                      { href: "/estrategia/disparos", label: "Disparos", desc: "Texto, imagem e áudio pros grupos" },
                     ]}
                   />
-                  <Item href="/estrategia/disparos">Disparos</Item>
                 </>
               )}
             </nav>

@@ -61,7 +61,7 @@ const PERIODOS_RAPIDOS: Array<{ id: CpaPeriod; label: string }> = [
   { id: "u7", label: "7 dias" },
   { id: "m", label: "Mês" },
 ];
-// Prioridade sem cor de alerta: barrinhas (4 = crítica). Vermelho/laranja/verde ficam só pra performance.
+// Prioridade em barrinhas na cor dela (4 = crítica).
 const PRIO_NIVEL: Record<string, number> = { critica: 4, alta: 3, media: 2, baixa: 1 };
 const TONE_TXT: Record<Tone, string> = {
   ok: "text-emerald-600 dark:text-emerald-400",
@@ -499,7 +499,7 @@ export function Acompanhamento({
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(rows.map((x) => x.l.id)) : new Set())}
                     className="h-4 w-4 accent-blue-600"
                   />}
-                  <ColSort label="Conta" ativo={ui.sort === "nome"} onClick={() => setUi({ sort: "nome" })} dica="Clique pra ordenar por nome. Embaixo do nome: responsável e prioridade (barrinhas = nível de prioridade)." />
+                  <ColSort label="Conta" ativo={ui.sort === "nome"} onClick={() => setUi({ sort: "nome" })} dica="Clique pra ordenar por nome. Embaixo do nome: responsável e prioridade (quanto mais barrinhas, mais urgente)." />
                 </span>
               </th>
               <th className={th}>
@@ -531,7 +531,6 @@ export function Acompanhamento({
               // Com uma conta fixada, as outras ficam com os números embaçados (o nome continua legível).
               const blur = pinnedVisible && l.id !== pinned ? "pointer-events-none select-none blur-[4px] opacity-50" : "";
               const tone: Tone = cpa === Infinity ? "bad" : cpaTone(cpa, l.cpaTarget);
-              const dif = l.cpaTarget != null && cpa != null && Number.isFinite(cpa) ? cpa - l.cpaTarget : null;
               return (
                 <tr
                   key={l.id}
@@ -581,15 +580,19 @@ export function Acompanhamento({
                           {showResp && prio ? <span aria-hidden="true">·</span> : null}
                           {prio ? (
                             l.priority === "inauguracao" ? (
-                              <span className="font-semibold text-blue-600 dark:text-blue-400">{prio.label}</span>
+                              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: prio.color }} title={`Prioridade: ${prio.label}`}>
+                                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: prio.color }} aria-hidden="true" />
+                                {prio.label}
+                              </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5" title={`Prioridade: ${prio.label}`}>
+                              // Barrinhas na cor da prioridade (4 = crítica)
+                              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: prio.color }} title={`Prioridade: ${prio.label}`}>
                                 <span className="inline-flex items-end gap-[2px]" aria-hidden="true">
                                   {[1, 2, 3, 4].map((n) => (
                                     <span
                                       key={n}
-                                      style={{ height: `${3 + n * 2}px` }}
-                                      className={`w-[3px] rounded-[1px] ${(nivel ?? 1) >= n ? "bg-zinc-700 dark:bg-zinc-200" : "bg-zinc-300 dark:bg-white/15"}`}
+                                      style={{ height: `${3 + n * 2}px`, backgroundColor: (nivel ?? 1) >= n ? prio.color : undefined }}
+                                      className={`w-[3px] rounded-[1px] ${(nivel ?? 1) >= n ? "" : "bg-zinc-300 dark:bg-white/15"}`}
                                     />
                                   ))}
                                 </span>
@@ -613,9 +616,6 @@ export function Acompanhamento({
                         {l.cpaTarget != null ? (
                           <div className="text-xs text-zinc-500">
                             ideal {fmtBRL(l.cpaTarget)}
-                            {dif != null && Math.abs(dif) >= 0.01 ? (
-                              <span className={`ml-1 font-semibold ${TONE_TXT[tone]}`}>{dif > 0 ? "+" : "−"}{fmtBRL(Math.abs(dif))}</span>
-                            ) : null}
                           </div>
                         ) : null}
                       </>
