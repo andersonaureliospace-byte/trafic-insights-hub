@@ -47,9 +47,9 @@ export const TIPO_ICON: Record<TarefaUI["tipo"], string> = { manual: "✎", roti
 export const TIPO_LABEL: Record<TarefaUI["tipo"], string> = { manual: "Tarefa", rotina: "Rotina", alerta: "Alerta", feedback: "Feedback" };
 const PRIO_LABEL: Record<string, string> = { inauguracao: "Inauguração", critica: "Crítica", alta: "Alta", media: "Média", baixa: "Baixa" };
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const input = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
-const area = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-[#141924]";
-const lbl = "text-[11px] font-semibold tracking-wide text-zinc-500 uppercase";
+const input = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const area = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const lbl = "text-xs font-semibold tracking-wide text-zinc-500 uppercase";
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function addDays(ymd: string, n: number): string {
@@ -83,7 +83,7 @@ function Modal({ title, onClose, children, footer, wide }: { title: string; onCl
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={title} onMouseDown={onClose}>
       <div
-        className={`flex max-h-[94vh] w-full ${wide ? "max-w-3xl" : "max-w-xl"} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]`}
+        className={`flex max-h-[94vh] w-full ${wide ? "max-w-3xl" : "max-w-xl"} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3 dark:border-white/10">
@@ -128,13 +128,13 @@ function EscolherClientes({ clientes, sel, onChange }: { clientes: ClienteUI[]; 
               }}
             />
             <span className="flex-1 truncate">{c.name}</span>
-            {c.sensivel ? <span className="rounded bg-fuchsia-500/20 px-1 text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-300">⚠ Sensível</span> : null}
-            {c.priority ? <span className="text-[11px] font-semibold text-zinc-500">{PRIO_LABEL[c.priority] ?? c.priority}</span> : null}
+            {c.sensivel ? <span className="rounded bg-fuchsia-500/20 px-1 text-[11px] font-bold text-fuchsia-700 dark:text-fuchsia-300">⚠ Sensível</span> : null}
+            {c.priority ? <span className="text-xs font-semibold text-zinc-500">{PRIO_LABEL[c.priority] ?? c.priority}</span> : null}
             <span className="text-xs text-zinc-500">{c.responsible ?? "sem gestor"}</span>
           </label>
         ))}
       </div>
-      <p className="mt-1 text-[11px] text-zinc-500">{sel.size} selecionado{sel.size === 1 ? "" : "s"} · cada tarefa vai pro gestor do cliente</p>
+      <p className="mt-1 text-xs text-zinc-500">{sel.size} selecionado{sel.size === 1 ? "" : "s"} · cada tarefa vai pro gestor do cliente</p>
     </div>
   );
 }
@@ -585,7 +585,7 @@ export function RotinasModal({
                 ))}
               </select>
             ) : null}
-            <p className="text-[11px] text-zinc-500">Com cliente, a tarefa vai sempre pro gestor do cliente.</p>
+            <p className="text-xs text-zinc-500">Com cliente, a tarefa vai sempre pro gestor do cliente.</p>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={edit.ativa} onChange={(e) => setEdit({ ...edit, ativa: e.target.checked })} />

@@ -63,7 +63,7 @@ const COLUNAS: Array<{ k: Status; titulo: string; cor: string }> = [
 
 const NICHOS_SUGERIDOS = ["Limpa-fossa e desentupidora", "Marmoraria", "Limpeza de estofados", "Martelinho de ouro", "Conserto de máquina de lavar", "Lavagem de caixa d'água"];
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 export function Prospeccao() {
   const router = useRouter();
@@ -344,7 +344,7 @@ export function Prospeccao() {
                 <div className="flex flex-col gap-2 overflow-y-auto p-2 lg:max-h-[calc(100vh-22rem)]">
                   {list.length === 0 ? <p className="py-6 text-center text-xs text-zinc-400">Nenhuma empresa</p> : null}
                   {list.map((e) => (
-                    <article key={e.id} className="rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm dark:border-white/10 dark:bg-[#141924]">
+                    <article key={e.id} className="rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm dark:border-white/10 dark:bg-[#14223F]">
                       <div className="flex items-start gap-2">
                         <a href={e.maps_url ?? "#"} target="_blank" rel="noopener" className="min-w-0 flex-1 truncate font-semibold hover:underline" title={e.nome}>
                           {e.nome}
@@ -405,7 +405,7 @@ export function Prospeccao() {
                           value={e.status}
                           onChange={(ev) => void mudarStatus(e.id, ev.target.value as Status)}
                           aria-label={`Status de ${e.nome}`}
-                          className="ml-auto h-7 rounded-md border border-zinc-300 bg-white px-1 text-[11px] dark:border-white/10 dark:bg-[#141924]"
+                          className="ml-auto h-7 rounded-md border border-zinc-300 bg-white px-1 text-[11px] dark:border-white/10 dark:bg-[#14223F]"
                         >
                           {COLUNAS.map((c) => (
                             <option key={c.k} value={c.k}>{c.titulo}</option>

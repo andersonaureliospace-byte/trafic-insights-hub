@@ -20,7 +20,7 @@ const TEMPS: Array<{ id: Temperatura; label: string }> = [
   { id: "atento", label: "👀 Atento / cobrando" },
   { id: "reclamando", label: "😟 Reclamando" },
 ];
-const inputCls = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-zinc-300 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5"}`;
 
@@ -182,7 +182,7 @@ export function FeedbackAutomatico({
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-blue-200 bg-blue-50/50 p-3 dark:border-blue-500/20 dark:bg-blue-500/5">
-      <span className="text-[11px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">
+      <span className="text-xs font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">
         💬 Mensagem pro cliente — escreva na mão ou gere com a IA {prints.length ? `· lendo ${Math.min(prints.length, 2)} print${prints.length > 1 ? "s" : ""}` : "· pelos números do Hub"}
       </span>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -239,12 +239,12 @@ export function FeedbackAutomatico({
         <Btn small primary onClick={() => void gerar()} disabled={gerando || ocupado}>
           {gerando ? "Gerando…" : feedback ? "↻ Gerar de novo" : "✨ Gerar feedback e plano"}
         </Btn>
-        <span className="text-[11px] text-zinc-500">Usa também os prints e os pontos de atenção (escritos ou falados).</span>
+        <span className="text-xs text-zinc-500">Usa também os prints e os pontos de atenção (escritos ou falados).</span>
       </div>
       {erro ? <div className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{erro}</div> : null}
 
       {/* Etapa 350: a mensagem fica sempre aberta — dá pra escrever na mão (sem IA) ou editar o que a IA escreveu */}
-      <label htmlFor="fa-feedback" className="mt-1 flex items-center justify-between text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+      <label htmlFor="fa-feedback" className="mt-1 flex items-center justify-between text-xs font-semibold tracking-wide text-zinc-500 uppercase">
         <span>Mensagem pro cliente {feedback ? "· pode editar à vontade" : "· escreva aqui ou gere com a IA"}</span>
         {palavras ? (
           <span className={`font-normal normal-case ${segundos > 60 ? "text-amber-600" : ""}`}>
@@ -286,7 +286,7 @@ export function FeedbackAutomatico({
 
       {plano || dados ? (
         <>
-          <label htmlFor="fa-plano" className="mt-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Plano de ação (objetivo)</label>
+          <label htmlFor="fa-plano" className="mt-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Plano de ação (objetivo)</label>
           <textarea id="fa-plano" value={plano} onChange={(e) => setPlano(e.target.value)} rows={6} className={`${inputCls} py-2`} />
           <div className="flex flex-wrap items-center gap-2">
             <Btn small onClick={() => void salvarPlano()} disabled={!plano.trim()}>📝 Salvar no Plano de ação</Btn>
@@ -294,7 +294,7 @@ export function FeedbackAutomatico({
             {msg ? <span className="text-xs text-emerald-600 dark:text-emerald-400">{msg}</span> : null}
           </div>
           {dados ? (
-            <details className="text-[11px] text-zinc-500">
+            <details className="text-xs text-zinc-500">
               <summary className="cursor-pointer">O que a IA levou em conta</summary>
               <pre className="mt-1 font-sans whitespace-pre-wrap">{dados}</pre>
             </details>

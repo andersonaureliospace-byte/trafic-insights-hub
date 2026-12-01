@@ -104,7 +104,7 @@ export function NamingPopup() {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Nomenclatura fora do padrão">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white text-zinc-900 shadow-2xl dark:bg-[#121722] dark:text-zinc-100">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white text-zinc-900 shadow-2xl dark:bg-[#0D1830] dark:text-zinc-100">
         <div className="border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="text-base font-semibold">✏️ Nomenclatura fora do padrão · {items.length} {items.length === 1 ? "item" : "itens"}</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
@@ -119,7 +119,7 @@ export function NamingPopup() {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {grouped.map(({ ent, list }) => (
             <section key={ent}>
-              <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
                 {LABEL[ent]}s · {list.length}
               </h3>
               <ul className="space-y-2">
@@ -136,7 +136,7 @@ export function NamingPopup() {
                           {busy.has(p.id) ? "Ajustando…" : "Ajustar"}
                         </button>
                       ) : (
-                        <span className="shrink-0 text-[11px] text-amber-600">Ajustar no Gerenciador</span>
+                        <span className="shrink-0 text-xs text-amber-600">Ajustar no Gerenciador</span>
                       )}
                     </div>
                     <div className="grid gap-1 text-[13px]">
@@ -149,8 +149,8 @@ export function NamingPopup() {
                         <span className="min-w-0 break-words font-mono text-emerald-700 dark:text-emerald-400">{p.suggestion ?? "—"}</span>
                       </div>
                     </div>
-                    {p.problems && p.problems.length > 0 ? <p className="mt-1.5 text-[11px] text-zinc-500">{p.problems.join(" · ")}</p> : null}
-                    {errors[p.id] ? <p className="mt-1 text-[11px] text-red-600">⚠ {errors[p.id]}</p> : null}
+                    {p.problems && p.problems.length > 0 ? <p className="mt-1.5 text-xs text-zinc-500">{p.problems.join(" · ")}</p> : null}
+                    {errors[p.id] ? <p className="mt-1 text-xs text-red-600">⚠ {errors[p.id]}</p> : null}
                   </li>
                 ))}
               </ul>

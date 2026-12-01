@@ -364,7 +364,7 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
       {/* Configurar a gravação */}
       {fase === "setup" ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Nova gravação">
-          <div className="flex max-h-[92vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#121722]">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0D1830]">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <span className="h-3 w-3 rounded-full bg-red-500" /> Nova gravação
@@ -373,7 +373,7 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="grav-busca" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Cliente</label>
+              <label htmlFor="grav-busca" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Cliente</label>
               {clienteSel && !trocando ? (
                 // Etapa 252: cliente escolhido → a lista fecha e fica só o escolhido, com "Trocar" pra reabrir.
                 <div className="flex h-10 items-center gap-2 rounded-lg border border-blue-600 bg-blue-600/10 px-3">
@@ -406,7 +406,7 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
                       }
                     }}
                     placeholder="Buscar cliente…"
-                    className="h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+                    className="h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
                   />
                   <div className="max-h-44 overflow-y-auto rounded-lg border border-zinc-200 dark:border-white/10">
                     {clientes == null ? (
@@ -440,18 +440,18 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="grav-titulo" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Título</label>
+              <label htmlFor="grav-titulo" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Título</label>
               <input
                 id="grav-titulo"
                 value={titulo}
                 onChange={(e) => setTitulo(e.target.value)}
                 placeholder="Ex.: Análise da semana"
-                className="h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+                className="h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Qualidade</span>
+              <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Qualidade</span>
               <div className="grid grid-cols-3 gap-2">
                 {(["zap", "720", "1080"] as Qualidade[]).map((k) => (
                   <button
@@ -464,7 +464,7 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
                     }`}
                   >
                     {QUALIDADES[k].label}
-                    <span className="block text-[11px] font-normal text-zinc-500">{QUALIDADES[k].hint}</span>
+                    <span className="block text-xs font-normal text-zinc-500">{QUALIDADES[k].hint}</span>
                   </button>
                 ))}
               </div>
@@ -502,13 +502,13 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
 
       {/* Barrinha flutuante: gravando / enviando / pronto */}
       {fase === "gravando" || fase === "pausado" || fase === "enviando" || fase === "pronto" || fase === "erro" ? (
-        <div className="fixed right-4 bottom-4 z-50 w-[min(92vw,22rem)] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#121722]">
+        <div className="fixed right-4 bottom-4 z-50 w-[min(92vw,22rem)] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-white/10 dark:bg-[#0D1830]">
           {fase === "gravando" || fase === "pausado" ? (
             <div className="flex items-center gap-3">
               <span className={`h-3 w-3 shrink-0 rounded-full ${fase === "gravando" ? "animate-pulse bg-red-500" : "bg-amber-400"}`} />
               <div className="min-w-0 flex-1">
                 <div className="text-xl font-semibold tabular-nums">{fmtTempo(segundos)}</div>
-                <div className={`truncate text-[11px] ${bytes > AVISO ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+                <div className={`truncate text-xs ${bytes > AVISO ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
                   {fase === "pausado" ? "Pausado · " : ""}
                   {gravandoPara} · {fmtMB(bytes)}
                   {bytes > AVISO ? " — perto do limite de 50 MB!" : ""}
@@ -524,7 +524,7 @@ export function GravadorProvider({ children }: { children: ReactNode }) {
               <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
                 <div className="h-full bg-blue-600 transition-[width]" style={{ width: `${progresso}%` }} />
               </div>
-              <p className="text-[11px] text-zinc-500">Não feche esta aba até terminar.</p>
+              <p className="text-xs text-zinc-500">Não feche esta aba até terminar.</p>
             </div>
           ) : fase === "pronto" ? (
             <div className="flex flex-col gap-2">

@@ -119,10 +119,10 @@ export default function AutomacoesPage() {
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">
                         {r.name}
-                        {FEEDS_HUB.has(r.key) ? <span className="ml-2 text-[11px] font-normal text-blue-600 dark:text-blue-400">usada pelo Hub estratégico</span> : null}
+                        {FEEDS_HUB.has(r.key) ? <span className="ml-2 text-xs font-normal text-blue-600 dark:text-blue-400">usada pelo Hub estratégico</span> : null}
                       </div>
                       <div className="text-xs text-zinc-500">{r.what}</div>
-                      <div className="text-[11px] text-zinc-400">{r.when}</div>
+                      <div className="text-xs text-zinc-400">{r.when}</div>
                     </div>
                     <button
                       role="switch"

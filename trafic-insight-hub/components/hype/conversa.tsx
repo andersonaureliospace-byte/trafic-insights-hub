@@ -75,7 +75,7 @@ export function Conversa({ empresa, onClose }: { empresa: Emp; onClose: () => vo
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <aside
-        className="flex h-full w-full max-w-md flex-col border-l border-zinc-200 bg-white dark:border-white/10 dark:bg-[#10141d]"
+        className="flex h-full w-full max-w-md flex-col border-l border-zinc-200 bg-white dark:border-white/10 dark:bg-[#0D1830]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={`Conversa com ${empresa.nome}`}
@@ -146,7 +146,7 @@ export function Conversa({ empresa, onClose }: { empresa: Emp; onClose: () => vo
             rows={2}
             placeholder="Responder pelo WhatsApp da prospecção…"
             aria-label="Mensagem"
-            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <Btn type="submit" primary disabled={enviando || !texto.trim()}>
             {enviando ? "…" : "Enviar"}

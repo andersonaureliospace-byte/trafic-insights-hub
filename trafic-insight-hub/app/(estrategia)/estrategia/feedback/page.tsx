@@ -101,7 +101,7 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
   if (!p.resumo && !editando) return null;
   return (
     <div className="mt-2 rounded-md bg-blue-500/5 p-2 text-[12px]" onClick={(e) => e.stopPropagation()}>
-      {p.rotina ? <div className="mb-1 text-[10px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">☀️ Rotina da manhã{p.titulo?.includes("·") ? ` · ${p.titulo.split("·").slice(1).join("·").trim()}` : ""}</div> : null}
+      {p.rotina ? <div className="mb-1 text-[11px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">☀️ Rotina da manhã{p.titulo?.includes("·") ? ` · ${p.titulo.split("·").slice(1).join("·").trim()}` : ""}</div> : null}
       {editando ? (
         <>
           <textarea
@@ -116,13 +116,13 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
             }}
             rows={6}
             aria-label="Texto da mensagem"
-            className="w-full rounded-md border border-zinc-300 bg-white p-2 text-[12px] dark:border-white/10 dark:bg-[#141924]"
+            className="w-full rounded-md border border-zinc-300 bg-white p-2 text-[12px] dark:border-white/10 dark:bg-[#14223F]"
           />
           <div className="mt-1 flex gap-2">
-            <button onClick={() => void salvar()} disabled={salvando || !texto.trim()} className="rounded bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            <button onClick={() => void salvar()} disabled={salvando || !texto.trim()} className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {salvando ? "Salvando…" : "Salvar"}
             </button>
-            <button onClick={() => { setEditando(false); setTexto(p.resumo ?? ""); }} className="text-[11px] text-zinc-500 hover:underline">
+            <button onClick={() => { setEditando(false); setTexto(p.resumo ?? ""); }} className="text-xs text-zinc-500 hover:underline">
               Cancelar
             </button>
           </div>
@@ -131,10 +131,10 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
         <>
           <p className={`whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 ${aberto ? "" : "line-clamp-3"}`}>{p.resumo}</p>
           <div className="mt-1 flex gap-3">
-            <button onClick={() => setAberto((v) => !v)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">
+            <button onClick={() => setAberto((v) => !v)} className="text-xs text-blue-700 hover:underline dark:text-blue-300">
               {aberto ? "ver menos" : "ver tudo"}
             </button>
-            <button onClick={() => setEditando(true)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">
+            <button onClick={() => setEditando(true)} className="text-xs text-blue-700 hover:underline dark:text-blue-300">
               editar
             </button>
           </div>
@@ -149,7 +149,7 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
             <button
               onClick={() => void removerPrint(x.path)}
               aria-label="Tirar print"
-              className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] text-white"
+              className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[11px] text-white"
             >
               ×
             </button>
@@ -167,14 +167,14 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
               void anexar(files);
             } else setErro("Não achei imagem pra colar — copie o print (Win+Shift+S) e cole de novo.");
           }}
-          className="flex h-14 min-w-[11rem] flex-1 cursor-text flex-col items-center justify-center rounded border border-dashed border-zinc-400 px-2 text-center text-[11px] text-zinc-500 outline-none hover:bg-zinc-100 focus:border-blue-500 focus:bg-blue-500/10 focus:text-blue-700 dark:border-white/20 dark:hover:bg-white/5 dark:focus:text-blue-300"
+          className="flex h-14 min-w-[11rem] flex-1 cursor-text flex-col items-center justify-center rounded border border-dashed border-zinc-400 px-2 text-center text-xs text-zinc-500 outline-none hover:bg-zinc-100 focus:border-blue-500 focus:bg-blue-500/10 focus:text-blue-700 dark:border-white/20 dark:hover:bg-white/5 dark:focus:text-blue-300"
         >
           {subindo != null ? (
             <span className="font-semibold">Subindo… {subindo}%</span>
           ) : (
             <>
               <span className="font-semibold">📋 Clique aqui e cole o print (Ctrl+V)</span>
-              <label className="mt-0.5 cursor-pointer text-[10px] text-zinc-400 underline hover:text-blue-600" onClick={(e) => e.stopPropagation()}>
+              <label className="mt-0.5 cursor-pointer text-[11px] text-zinc-400 underline hover:text-blue-600" onClick={(e) => e.stopPropagation()}>
                 ou escolher arquivo
                 <input
                   type="file"
@@ -191,8 +191,8 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
           )}
         </div>
       </div>
-      {p.grupo ? <div className="mt-1 text-[10px] text-zinc-500">vai pro grupo: {p.grupo}</div> : null}
-      {erro ? <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">{erro}</div> : null}
+      {p.grupo ? <div className="mt-1 text-[11px] text-zinc-500">vai pro grupo: {p.grupo}</div> : null}
+      {erro ? <div className="mt-1 text-xs text-red-600 dark:text-red-400">{erro}</div> : null}
     </div>
   );
 }
@@ -459,7 +459,7 @@ export default function FeedbackPage() {
         <Card className="p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+              <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
                 Feedbacks da semana
                 {atualizadoEm ? <span className="ml-2 font-normal normal-case">· atualizado às {atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span> : null}
               </div>
@@ -485,13 +485,13 @@ export default function FeedbackPage() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Pesquisar cliente ou gestor…"
             aria-label="Pesquisar cliente ou gestor"
-            className="h-8 w-64 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="h-8 w-64 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <select
             value={prioF}
             onChange={(e) => escolherPrio(e.target.value)}
             aria-label="Filtrar por prioridade"
-            className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
           >
             <option value="">Todas as prioridades</option>
             {options.map((o) => (
@@ -539,7 +539,7 @@ export default function FeedbackPage() {
                 <header className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-white/10">
                   <span className={`text-sm font-semibold ${col.cor}`}>{col.titulo}</span>
                   {col.k === "programado" ? (
-                    <div className="flex overflow-hidden rounded-md border border-zinc-300 text-[11px] dark:border-white/10" role="group" aria-label="Filtrar programados">
+                    <div className="flex overflow-hidden rounded-md border border-zinc-300 text-xs dark:border-white/10" role="group" aria-label="Filtrar programados">
                       {(
                         [
                           ["", "Todos", colunas.progBase.length],
@@ -566,7 +566,7 @@ export default function FeedbackPage() {
                         const aprovadas = rotinasDe(colunas.progBase.filter((x) => !!x.prog?.verificado));
                         if (lote)
                           return (
-                            <span className="ml-auto flex items-center gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <span className="ml-auto flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                               {lote.feitos < lote.total ? `Enviando ${lote.feitos + 1} de ${lote.total}…` : `✓ ${lote.feitos} enviada${lote.feitos === 1 ? "" : "s"}`}
                               {lote.feitos < lote.total ? (
                                 <button onClick={pararEnvio} className="font-normal text-zinc-500 hover:text-red-600 hover:underline">
@@ -581,14 +581,14 @@ export default function FeedbackPage() {
                               onClick={() => void enviarTodos(aprovadas)}
                               disabled={aprovadas.length === 0}
                               title="Manda só as mensagens da Rotina marcadas como Aprovado (com os filtros da tela), uma por vez"
-                              className="rounded-md border border-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-40 dark:text-emerald-300"
+                              className="rounded-md border border-emerald-600 px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-40 dark:text-emerald-300"
                             >
                               Enviar aprovados ({aprovadas.length})
                             </button>
                             <button
                               onClick={() => void enviarTodos(todas)}
                               title="Manda todas as mensagens da Rotina desta coluna — pré-aprovadas e aprovadas (com os filtros da tela), uma por vez"
-                              className="rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              className="rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700"
                             >
                               Enviar todos ({todas.length})
                             </button>
@@ -611,10 +611,10 @@ export default function FeedbackPage() {
                           clicavel ? "cursor-pointer hover:border-blue-400" : ""
                         } ${
                           col.k === "pendente"
-                            ? "border-amber-500/40 bg-white dark:bg-[#141924]"
+                            ? "border-amber-500/40 bg-white dark:bg-[#14223F]"
                             : col.k === "enviado"
-                              ? "border-zinc-200 bg-white opacity-80 dark:border-white/10 dark:bg-[#141924]"
-                              : "border-blue-500/40 bg-white dark:bg-[#141924]"
+                              ? "border-zinc-200 bg-white opacity-80 dark:border-white/10 dark:bg-[#14223F]"
+                              : "border-blue-500/40 bg-white dark:bg-[#14223F]"
                         }`}
                       >
                         <div className="flex items-start gap-2">
@@ -631,12 +631,12 @@ export default function FeedbackPage() {
                             <span aria-hidden className="shrink-0 text-xs font-normal text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-blue-400">↗</span>
                           </a>
                           {x.meta > 1 ? (
-                            <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums dark:bg-white/10" title="Feedbacks feitos nesta semana">
+                            <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums dark:bg-white/10" title="Feedbacks feitos nesta semana">
                               {x.feitos}/{x.meta}
                             </span>
                           ) : null}
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                           {prio ? (
                             <span className="rounded px-1.5 py-0.5 font-semibold" style={{ color: prio.color, backgroundColor: `${prio.color}22` }}>
                               ● {prio.label}
@@ -656,13 +656,13 @@ export default function FeedbackPage() {
                           ) : null}
                         </div>
                         {col.k === "enviado" && x.ultimo ? (
-                          <div className="mt-1.5 text-[11px] text-zinc-500">
+                          <div className="mt-1.5 text-xs text-zinc-500">
                             ✓ enviado {fmtQuando(x.ultimo)}
                             {x.feitos < x.meta ? <b className="ml-1 text-amber-600 dark:text-amber-400">· {voltaEm(x.feitos)}</b> : null}
                           </div>
                         ) : null}
                         {col.k === "programado" && x.prog ? (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                             {x.prog.rotina ? (
                               <span className="font-semibold text-blue-700 dark:text-blue-300" title="A Rotina da manhã não sai sozinha: só no botão Enviar">✋ aguardando envio</span>
                             ) : (

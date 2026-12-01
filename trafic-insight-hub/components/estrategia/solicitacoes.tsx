@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IconBell } from "@/components/estrategia/icons";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ETAPAS,
@@ -178,17 +179,17 @@ export function SinoAvisos() {
         onClick={() => setOpen((v) => !v)}
         title={n ? `${n} aviso${n > 1 ? "s" : ""}` : "Sem avisos"}
         aria-label={n ? `Avisos: ${n}` : "Avisos"}
-        className={`relative h-8 w-8 rounded-md text-base hover:bg-zinc-100 dark:hover:bg-white/5 ${n ? "" : "opacity-60"}`}
+        className={`relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white ${n ? "text-zinc-700 dark:text-zinc-200" : ""}`}
       >
-        🔔
+        <IconBell />
         {n ? (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-[10px] leading-[1.1rem] font-bold text-white">
+          <span className="absolute top-0.5 right-0.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-[11px] leading-[1.1rem] font-bold text-white">
             {n > 99 ? "99+" : n}
           </span>
         ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 z-50 mt-1 w-[22rem] max-w-[90vw] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-white/10 dark:bg-[#121722]">
+        <div className="absolute right-0 z-50 mt-1 w-[22rem] max-w-[90vw] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
           <div className="border-b border-zinc-200 px-3 py-2 text-sm font-semibold dark:border-white/10">Avisos</div>
           {n === 0 ? (
             <p className="px-3 py-4 text-sm text-zinc-500">Nada vencido. 👌</p>
@@ -245,18 +246,18 @@ export function SolicitacaoRapida({ clienteId, clienteNome }: { clienteId: strin
   };
 
   return (
-    <div ref={ref} className="relative mt-1 inline-flex">
+    <div ref={ref} className="relative inline-flex shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
         title={abertas.length ? `${abertas.length} solicitação(ões) em aberto` : "Nova solicitação (arte, vídeo, copy)"}
-        className={`inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold transition-colors ${
+        className={`inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-semibold transition-colors ${
           abertas.length
             ? temAtraso
               ? "animate-pulse bg-red-600 text-white"
               : temPendente
                 ? "bg-red-600/15 text-red-700 ring-1 ring-red-600/40 dark:text-red-300"
                 : "bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/40 dark:text-amber-300"
-            : "text-zinc-400 opacity-60 hover:bg-zinc-100 hover:opacity-100 dark:hover:bg-white/5"
+            : `text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 dark:hover:bg-white/5 dark:hover:text-white ${open ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`
         }`}
       >
         {abertas.length ? (
@@ -268,7 +269,7 @@ export function SolicitacaoRapida({ clienteId, clienteNome }: { clienteId: strin
         )}
       </button>
       {open ? (
-        <div className="absolute top-7 left-0 z-40 w-72 rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#121722]">
+        <div className="absolute top-7 left-0 z-40 w-72 rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
           <div className="mb-1 truncate px-1 text-xs font-semibold text-zinc-500">{clienteNome}</div>
           <div className="grid grid-cols-3 gap-1">
             {TIPOS.map((t) => (
@@ -308,7 +309,7 @@ export function SolicitacaoRapida({ clienteId, clienteNome }: { clienteId: strin
             </ul>
           ) : null}
           {erro ? <p className="mt-1 text-xs text-red-600">{erro}</p> : null}
-          <Link href="/estrategia/solicitacoes" className="mt-2 block text-right text-[11px] text-blue-600 hover:underline dark:text-blue-400">Ver todas →</Link>
+          <Link href="/estrategia/solicitacoes" className="mt-2 block text-right text-xs text-blue-600 hover:underline dark:text-blue-400">Ver todas →</Link>
         </div>
       ) : null}
     </div>

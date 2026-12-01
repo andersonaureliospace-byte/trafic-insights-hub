@@ -246,7 +246,7 @@ export function AvisarGestores({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Avisar gestores">
-      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]">
+      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="text-base font-semibold">📣 Avisar gestores · {linhas.length} conta{linhas.length === 1 ? "" : "s"}</h2>
           <button onClick={onClose} disabled={enviando} aria-label="Fechar" className="rounded px-2 text-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">×</button>
@@ -254,7 +254,7 @@ export function AvisarGestores({
 
         <div className="flex flex-col gap-4 overflow-y-auto p-5">
           <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Métricas</span>
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Métricas</span>
             <div className="flex flex-wrap gap-2">
               <button className={chip(metricas.has("invest"))} aria-pressed={metricas.has("invest")} onClick={() => toggleM("invest")}>
                 Investimento abaixo da meta · {invest.itens.length}
@@ -269,7 +269,7 @@ export function AvisarGestores({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Enviar para</span>
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Enviar para</span>
             <div className="flex flex-wrap gap-2">
               {todosGestores.map((g) => {
                 const res = resultado?.find((r) => r.para === g);
@@ -310,7 +310,7 @@ export function AvisarGestores({
                     onChange={(e) => setGq(e.target.value)}
                     placeholder="Pesquisar grupo…"
                     aria-label="Pesquisar grupo"
-                    className="mb-2 h-8 w-full rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+                    className="mb-2 h-8 w-full rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
                   />
                   <div className="max-h-40 overflow-y-auto">
                     {groups == null ? <p className="px-1 py-2 text-xs text-zinc-500">Carregando grupos…</p> : null}
@@ -326,7 +326,7 @@ export function AvisarGestores({
           </div>
 
           <div className="flex flex-col gap-3">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
               {msgs.length === 1 ? "Mensagem" : `${msgs.length} mensagens`} (dá pra editar)
             </span>
             {msgs.length === 0 ? (
@@ -362,7 +362,7 @@ export function AvisarGestores({
                   onChange={(e) => setTextos((t) => ({ ...t, [m.key]: e.target.value }))}
                   rows={Math.min(14, m.text.split("\n").length + 1)}
                   disabled={!!resultado}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#141924]"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]"
                 />
               </div>
             ))}

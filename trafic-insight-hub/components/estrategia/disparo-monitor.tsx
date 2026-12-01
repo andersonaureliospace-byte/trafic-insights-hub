@@ -56,7 +56,7 @@ export function DisparoMonitor() {
   return (
     <Link
       href="/estrategia/disparos"
-      className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-xs font-medium shadow-lg hover:bg-zinc-50 dark:border-white/10 dark:bg-[#121722] dark:hover:bg-white/5"
+      className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-2 text-xs font-medium shadow-lg hover:bg-zinc-50 dark:border-white/10 dark:bg-[#0D1830] dark:hover:bg-white/5"
     >
       <span className={`h-2 w-2 rounded-full ${a.status === "rodando" ? "animate-pulse bg-emerald-500" : a.agendado_para ? "bg-blue-500" : "bg-amber-500"}`} />
       {a.status === "rodando"

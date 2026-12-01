@@ -33,7 +33,7 @@ const num = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const show = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
-const cell = "h-8 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm tabular-nums dark:border-white/10 dark:bg-[#141924]";
+const cell = "h-8 w-full rounded-md border border-zinc-300 bg-white px-2 text-sm tabular-nums dark:border-white/10 dark:bg-[#14223F]";
 
 export function ConfigSaldo({ linhas, onClose }: { linhas: Linha[]; onClose: (changed: boolean) => void }) {
   const [rows, setRows] = useState<Record<string, PixRow> | null>(null);
@@ -96,10 +96,10 @@ export function ConfigSaldo({ linhas, onClose }: { linhas: Linha[]; onClose: (ch
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Configurações de saldo">
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]">
+      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
         <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="mr-auto text-base font-semibold">💳 Configurações de saldo</h2>
-          <select aria-label="Tipo de conta" value={tipo} onChange={(e) => setTipo(e.target.value)} className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]">
+          <select aria-label="Tipo de conta" value={tipo} onChange={(e) => setTipo(e.target.value)} className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]">
             <option value="todos">Todos os tipos</option>
             {PAYMENT_TYPES.map((t) => (
               <option key={t.id} value={t.id}>{t.label}</option>
@@ -111,15 +111,15 @@ export function ConfigSaldo({ linhas, onClose }: { linhas: Linha[]; onClose: (ch
             onChange={(e) => setQ(e.target.value)}
             placeholder="Pesquisar conta…"
             aria-label="Pesquisar conta"
-            className="h-8 w-56 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="h-8 w-56 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <button onClick={() => onClose(mudou)} aria-label="Fechar" className="rounded px-2 text-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">×</button>
         </div>
 
         <div className="overflow-auto">
           <table className="w-full min-w-[980px] text-sm">
-            <thead className="sticky top-0 bg-white dark:bg-[#121722]">
-              <tr className="border-b border-zinc-200 text-left text-[11px] tracking-wide text-zinc-500 uppercase dark:border-white/10">
+            <thead className="sticky top-0 bg-white dark:bg-[#0D1830]">
+              <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase dark:border-white/10">
                 <th className="px-4 py-2 font-semibold">Conta</th>
                 <th className="px-2 py-2 font-semibold">Tipo de conta</th>
                 <th className="px-2 py-2 text-right font-semibold" title="Quanto o cliente costuma adicionar de saldo (Pix/boleto)">Saldo adicionado</th>
@@ -237,7 +237,7 @@ export function ConfigSaldo({ linhas, onClose }: { linhas: Linha[]; onClose: (ch
                                 className={`${cell} w-36 text-right`}
                               />
                               {p.funds_balance_updated_at ? (
-                                <div className="mt-0.5 text-[11px] text-zinc-500">atualizado {new Date(p.funds_balance_updated_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div>
+                                <div className="mt-0.5 text-xs text-zinc-500">atualizado {new Date(p.funds_balance_updated_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div>
                               ) : null}
                             </div>
                           ) : null}
@@ -344,8 +344,8 @@ export function ConfigSaldoPainel({
   const p = l ? rows?.[l.id] : undefined;
   const temSaldo = p?.payment_type === "pix" || p?.payment_type === "hybrid" || p?.payment_type === "boleto";
   const limitePadrao = p?.base_amount != null ? p.base_amount * 0.2 : null;
-  const lbl = "text-[11px] font-semibold tracking-wide text-zinc-500 uppercase";
-  const inp = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm tabular-nums disabled:opacity-40 dark:border-white/10 dark:bg-[#141924]";
+  const lbl = "text-xs font-semibold tracking-wide text-zinc-500 uppercase";
+  const inp = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm tabular-nums disabled:opacity-40 dark:border-white/10 dark:bg-[#14223F]";
 
   return (
     <div className="flex flex-col gap-4">
@@ -374,7 +374,7 @@ export function ConfigSaldoPainel({
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
             </select>
-            {!temSaldo && p?.payment_type ? <p className="text-[11px] text-zinc-500">Cartão não tem saldo (não entra no alerta).</p> : null}
+            {!temSaldo && p?.payment_type ? <p className="text-xs text-zinc-500">Cartão não tem saldo (não entra no alerta).</p> : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
@@ -447,7 +447,7 @@ export function ConfigSaldoPainel({
                   className={`${inp} text-right`}
                 />
                 {p.funds_balance_updated_at ? (
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-xs text-zinc-500">
                     atualizado {new Date(p.funds_balance_updated_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                   </span>
                 ) : null}

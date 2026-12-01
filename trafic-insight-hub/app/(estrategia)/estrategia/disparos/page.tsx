@@ -29,6 +29,7 @@ type Part =
       kind: "media";
       text: string; // legenda
       file: File;
+      ptt?: boolean; // Etapa 378: áudio como "áudio gravado"
       preview: string; // object URL
       url: string | null; // URL pública depois de subir
       progress: number;
@@ -67,7 +68,7 @@ const INTERVALOS = [
   { id: "seguro", label: "20 a 40 s", min: 20, max: 40 },
 ];
 
-const inputCls = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const keyOf = () => Math.random().toString(36).slice(2, 10);
 const fmtMB = (b: number) => `${(b / 1048576).toFixed(1).replace(".", ",")} MB`;
 
@@ -84,11 +85,20 @@ function nomeCliente(g: Grupo): string {
 }
 const aplicar = (t: string, g: Grupo | null) => (g ? t.replaceAll("{cliente}", nomeCliente(g)) : t);
 
+// Etapa 378: MP3 e outros áudios — no Windows o navegador às vezes não informa o tipo do MP3; aí vale a extensão.
+const AUDIO_MIME: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", amr: "audio/amr" };
+const extDe = (f: File) => (f.name.includes(".") ? f.name.split(".").pop()!.toLowerCase() : "");
+function mimeDe(f: File): string {
+  if (f.type) return f.type;
+  return AUDIO_MIME[extDe(f)] ?? "application/octet-stream";
+}
+const ehAudio = (f: File) => f.type.startsWith("audio/") || extDe(f) in AUDIO_MIME;
+
 function putArquivo(url: string, file: File, apikey: string | null, onProgress: (pct: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
-    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("content-type", mimeDe(file));
     xhr.setRequestHeader("x-upsert", "true");
     xhr.setRequestHeader("cache-control", "max-age=3600");
     if (apikey) xhr.setRequestHeader("apikey", apikey);
@@ -125,6 +135,7 @@ function PartCard({
   onChange,
   onRemove,
   onMove,
+  onPtt,
 }: {
   p: Part;
   idx: number;
@@ -132,14 +143,16 @@ function PartCard({
   onChange: (text: string) => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
+  onPtt: (v: boolean) => void;
 }) {
   const isImg = p.kind === "media" && p.file.type.startsWith("image/");
   const isVid = p.kind === "media" && p.file.type.startsWith("video/");
+  const isAud = p.kind === "media" && ehAudio(p.file);
   return (
     <li className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
       <div className="mb-2 flex items-center gap-2 text-xs text-zinc-500">
         <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-          {idx + 1}. {p.kind === "text" ? "Texto" : isImg ? "Imagem" : isVid ? "Vídeo" : "Arquivo"}
+          {idx + 1}. {p.kind === "text" ? "Texto" : isImg ? "Imagem" : isVid ? "Vídeo" : isAud ? "Áudio" : "Arquivo"}
         </span>
         {p.kind === "media" ? (
           <span className="truncate">
@@ -161,11 +174,13 @@ function PartCard({
               <img src={p.preview} alt="" className="h-full w-full object-cover" />
             ) : isVid ? (
               <video src={p.preview} muted className="h-full w-full object-cover" />
+            ) : isAud ? (
+              <span className="flex h-full items-center justify-center text-3xl">🎵</span>
             ) : (
               <span className="flex h-full items-center justify-center text-2xl">📎</span>
             )}
             {p.url ? null : (
-              <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-center text-[10px] text-white">
+              <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-center text-[11px] text-white">
                 {p.error ? "erro" : `subindo ${p.progress}%`}
               </span>
             )}
@@ -177,9 +192,24 @@ function PartCard({
             onChange={(e) => onChange(e.target.value)}
             rows={p.kind === "text" ? 5 : 3}
             maxLength={4096}
-            placeholder={p.kind === "text" ? "Escreva a mensagem… use {cliente} pra puxar o nome do cliente." : "Legenda (opcional)"}
+            placeholder={
+              p.kind === "text"
+                ? "Escreva a mensagem… use {cliente} pra puxar o nome do cliente."
+                : isAud
+                  ? "Texto (opcional) — áudio não tem legenda, então vai numa mensagem logo depois do áudio"
+                  : "Legenda (opcional)"
+            }
             className="w-full resize-y rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-white/10"
           />
+          {isAud ? (
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+              <audio src={p.preview} controls className="h-8 max-w-full" />
+              <label className="inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
+                <input type="checkbox" checked={!!(p.kind === "media" && p.ptt)} onChange={(e) => onPtt(e.target.checked)} />
+                Enviar como áudio gravado 🎤
+              </label>
+            </div>
+          ) : null}
           {p.kind === "media" && p.error ? <p className="text-xs text-red-600">{p.error}</p> : null}
         </div>
       </div>
@@ -191,7 +221,7 @@ function PartCard({
 function Previa({ parts, grupo }: { parts: Part[]; grupo: Grupo | null }) {
   return (
     <div className="rounded-lg bg-[#efeae2] p-3 dark:bg-[#0b141a]">
-      <p className="mb-2 text-center text-[11px] text-zinc-500">{grupo ? `Prévia em “${grupo.name}”` : "Prévia"}</p>
+      <p className="mb-2 text-center text-xs text-zinc-500">{grupo ? `Prévia em “${grupo.name}”` : "Prévia"}</p>
       <div className="flex flex-col items-end gap-1.5">
         {parts.length === 0 ? <p className="w-full text-center text-xs text-zinc-500">Adicione um texto, imagem ou vídeo.</p> : null}
         {parts.map((p) => {
@@ -205,6 +235,8 @@ function Previa({ parts, grupo }: { parts: Part[]; grupo: Grupo | null }) {
                   <img src={p.preview} alt="" className="max-h-56 rounded-md" />
                 ) : p.file.type.startsWith("video/") ? (
                   <video src={p.preview} controls className="max-h-56 rounded-md" />
+                ) : ehAudio(p.file) ? (
+                  <audio src={p.preview} controls className="h-9 max-w-[16rem]" />
                 ) : (
                   <p className="px-1.5 py-1">📎 {p.file.name}</p>
                 )
@@ -262,7 +294,7 @@ function GrupoBusca({
         <span className="ml-auto pl-1 text-xs text-zinc-400">▾</span>
       </button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-1 w-80 max-w-[85vw] rounded-lg border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#121722]">
+        <div className="absolute right-0 z-30 mt-1 w-80 max-w-[85vw] rounded-lg border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
           <input
             autoFocus
             value={q}
@@ -509,7 +541,7 @@ export default function DisparosPage() {
     try {
       const up = await postJson<{ upload_url: string; apikey: string | null; url: string }>({
         action: "upload",
-        mime: file.type,
+        mime: mimeDe(file),
         bytes: file.size,
         name: file.name,
       });
@@ -554,7 +586,7 @@ export default function DisparosPage() {
         parts: enviaveis.map((p) =>
           p.kind === "text"
             ? { kind: "text", text: p.text }
-            : { kind: "media", text: p.text, url: p.url, mime: p.file.type, fileName: p.file.name, bytes: p.file.size },
+            : { kind: "media", text: p.text, url: p.url, mime: mimeDe(p.file), fileName: p.file.name, bytes: p.file.size, ...(p.ptt && ehAudio(p.file) ? { ptt: true } : {}) },
         ),
       });
       setAcompanhar(r.id);
@@ -603,12 +635,12 @@ export default function DisparosPage() {
               <h2 className="text-sm font-semibold">Mensagem</h2>
               <div className="flex gap-2">
                 <Btn small onClick={addTexto} disabled={parts.length >= 10 || rodando}>+ Texto</Btn>
-                <Btn small onClick={() => fileRef.current?.click()} disabled={parts.length >= 10 || rodando}>+ Imagem / vídeo</Btn>
+                <Btn small onClick={() => fileRef.current?.click()} disabled={parts.length >= 10 || rodando}>+ Imagem / vídeo / áudio</Btn>
                 <input
                   ref={fileRef}
                   type="file"
                   multiple
-                  accept="image/*,video/*,audio/*,.pdf"
+                  accept="image/*,video/*,audio/*,.mp3,.m4a,.ogg,.opus,.wav,.pdf"
                   className="hidden"
                   onChange={(e) => anexar(e.target.files)}
                 />
@@ -624,11 +656,12 @@ export default function DisparosPage() {
                   onChange={(text) => updPart(p.key, { text })}
                   onRemove={() => remover(p.key)}
                   onMove={(d) => mover(i, d)}
+                  onPtt={(v) => updPart(p.key, { ptt: v })}
                 />
               ))}
             </ol>
             <p className="mt-2 text-xs text-zinc-500">
-              Cada bloco vira uma mensagem, nessa ordem. Imagem e vídeo levam o texto como legenda. <code>{"{cliente}"}</code> vira o nome do
+              Cada bloco vira uma mensagem, nessa ordem. Imagem e vídeo levam o texto como legenda; no áudio (MP3) o texto vai numa mensagem logo depois. <code>{"{cliente}"}</code> vira o nome do
               cliente do grupo. Até 10 blocos, 50 MB por arquivo.
             </p>
           </Card>

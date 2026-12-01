@@ -59,7 +59,7 @@ const cpaTxt = (spend: number, res: number) => (spend <= 0 ? "—" : res === 0 ?
 function Num({ label, value, cls = "" }: { label: string; value: string; cls?: string }) {
   return (
     <div>
-      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{label}</div>
+      <div className="text-xs text-zinc-500 dark:text-zinc-400">{label}</div>
       <div className={`text-[15px] font-semibold tabular-nums ${cls}`}>{value}</div>
     </div>
   );
@@ -187,7 +187,7 @@ export function CardsContas({
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Conta ou gestor"
-          className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+          className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
         />
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
@@ -208,7 +208,7 @@ export function CardsContas({
         {g.itens.map(({ l, o, h, ideal, tS, tR, nt }, i) => {
           const pr = l.priority ? PRIO[l.priority] : null;
           return (
-            <div key={l.id} className={`flex flex-col gap-3 rounded-xl border bg-white p-3.5 dark:bg-[#121722] ${BORDA[nt]}`}>
+            <div key={l.id} className={`flex flex-col gap-3 rounded-xl border bg-white p-3.5 dark:bg-[#0D1830] ${BORDA[nt]}`}>
               <div className="flex items-start gap-2">
                 <input
                   type="checkbox"
@@ -248,12 +248,12 @@ export function CardsContas({
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-2.5 dark:bg-white/[0.03]">
-                  <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Ontem</div>
+                  <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Ontem</div>
                   <Num label="Investimento" value={brl(o.spend)} />
                   <Num label="Custo por conversa" value={cpaTxt(o.spend, o.results)} cls={`font-bold ${COR_CPA[nivel(o.spend, o.results, ideal)]}`} />
                   <Num label="Conversas iniciadas" value={String(o.results)} />
                   <div className="mt-auto flex flex-col gap-1.5 border-t border-zinc-200 pt-2 dark:border-white/[0.06]">
-                    <div className="text-[11px] text-zinc-500">Prioridade</div>
+                    <div className="text-xs text-zinc-500">Prioridade</div>
                     <div className="flex flex-wrap gap-1.5">
                       {pr ? (
                         <span className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-semibold ${pr.cls}`}>
@@ -268,7 +268,7 @@ export function CardsContas({
                   </div>
                 </div>
                 <div className="flex flex-col gap-2 rounded-lg border border-blue-500/25 bg-blue-600/[0.06] p-2.5 dark:bg-blue-600/10">
-                  <div className="text-[11px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">Hoje até agora</div>
+                  <div className="text-xs font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">Hoje até agora</div>
                   <Num label="Investimento diário atual" value={l.dailyBudget == null ? (l.dailyBudget === undefined ? "…" : "—") : brl(l.dailyBudget, 0)} />
                   <Num label="Investido até agora" value={brl(h.spend)} />
                   <Num label="Custo por conversa" value={cpaTxt(h.spend, h.results)} cls={`font-bold ${COR_CPA[nivel(h.spend, h.results, ideal)]}`} />

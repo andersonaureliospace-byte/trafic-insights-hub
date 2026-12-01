@@ -19,7 +19,7 @@ interface Member {
   disabled: boolean;
 }
 
-const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 async function call(body: Record<string, unknown>) {
   const d = await fetch("/api/acessos", {

@@ -42,7 +42,7 @@ function ClienteCampo({ clientes, value, onChange }: { clientes: Cliente[]; valu
         onChange={(e) => onChange(e.target.value)}
         placeholder="Cliente"
         aria-label="Cliente"
-        className="h-9 min-w-[14rem] flex-1 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+        className="h-9 min-w-[14rem] flex-1 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
       />
       <datalist id="estr-clientes-lista">
         {clientes.map((c) => (
@@ -281,14 +281,14 @@ export function LembretesTela() {
               onChange={(e) => setObs(e.target.value)}
               placeholder="Observação"
               aria-label="Observação"
-              className="h-9 min-w-[16rem] flex-[2] rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+              className="h-9 min-w-[16rem] flex-[2] rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
             />
             <input
               type="date"
               value={data}
               onChange={(e) => setData(e.target.value)}
               aria-label="Data prevista"
-              className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+              className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
             />
             <Btn type="submit" primary disabled={busy || !nome.trim() || !obs.trim() || !data}>
               ⏰ Criar lembrete

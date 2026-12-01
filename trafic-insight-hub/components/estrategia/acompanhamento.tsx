@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SolicitacaoRapida } from "@/components/estrategia/solicitacoes";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { usePriorityOptions } from "@/lib/priority-context";
@@ -16,7 +16,9 @@ import {
   ritmoTone,
   investimentoBaixo,
   type CpaPeriod,
+  type Tone,
 } from "@/lib/estrategia/calc";
+import { IconSearch } from "./icons";
 import type { ActivityItem } from "@/lib/estrategia/activities";
 import { useEstr } from "./shell";
 import { Card, Pill, ago, fmtBRL, fmtCpa } from "./ui";
@@ -51,6 +53,39 @@ function ritmoTexto(gap: number): string {
 const PIN_KEY = "estr_pin";
 const PRIO_KEY = "estr_prio_filtro";
 
+// Dez/2026: períodos mais usados em botões; o resto fica no "Outros…".
+const PERIODOS_RAPIDOS: Array<{ id: CpaPeriod; label: string }> = [
+  { id: "h", label: "Hoje" },
+  { id: "o", label: "Ontem" },
+  { id: "u3", label: "3 dias" },
+  { id: "u7", label: "7 dias" },
+  { id: "m", label: "Mês" },
+];
+// Prioridade sem cor de alerta: barrinhas (4 = crítica). Vermelho/laranja/verde ficam só pra performance.
+const PRIO_NIVEL: Record<string, number> = { critica: 4, alta: 3, media: 2, baixa: 1 };
+const TONE_TXT: Record<Tone, string> = {
+  ok: "text-emerald-600 dark:text-emerald-400",
+  warn: "text-amber-600 dark:text-amber-400",
+  bad: "text-red-600 dark:text-red-400",
+  info: "text-blue-600 dark:text-blue-400",
+  off: "text-zinc-900 dark:text-zinc-100",
+};
+
+// Título de coluna que ordena ao clicar (a regra das cores fica no balão do mouse).
+function ColSort({ label, ativo, onClick, dica }: { label: string; ativo: boolean; onClick: () => void; dica: string }) {
+  return (
+    <button
+      onClick={onClick}
+      title={dica}
+      className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-zinc-900 dark:hover:text-white ${ativo ? "text-zinc-900 dark:text-white" : ""}`}
+    >
+      {label}
+      <span aria-hidden="true" className={ativo ? "opacity-100" : "opacity-0"}>↓</span>
+      <span className="sr-only">{ativo ? "(ordenado)" : "(clique pra ordenar)"}</span>
+    </button>
+  );
+}
+
 export function Otimizacao({ acts, failed, now }: { acts: ActivityItem[] | undefined; failed: boolean; now: number }) {
   if (failed) return <span className="text-xs text-zinc-400">—</span>;
   if (!acts) return <span className="text-xs text-zinc-400">…</span>;
@@ -78,19 +113,19 @@ function FichaLateral({ l, onClose, onSaved }: { l: Linha; onClose: () => void; 
     <aside
       role="dialog"
       aria-label={`Ficha de ${l.name}`}
-      className="fixed top-12 right-0 bottom-0 z-40 flex w-full max-w-[24rem] flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#10141c]"
+      className="fixed top-14 right-0 bottom-0 z-40 flex w-full max-w-[24rem] flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0D1830]"
     >
       <div className="flex items-start justify-between gap-2 border-b border-zinc-200 px-5 py-3 dark:border-white/10">
         <div className="min-w-0">
           <div className="truncate text-lg font-semibold">{l.name}</div>
-          <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Ficha do cliente</div>
+          <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Ficha do cliente</div>
         </div>
         <button onClick={onClose} aria-label="Fechar" className="text-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <FichaCliente key={l.id} id={l.id} titulo={false} descricao={false} onSaved={onSaved} onArchived={() => { onSaved?.(); onClose(); }} />
         <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-white/10">
-          <div className="mb-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Descrição no Asana</div>
+          <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Descrição no Asana</div>
           <div className="h-72 overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
             <FocoDescricao key={l.id} accountId={l.id} />
           </div>
@@ -131,6 +166,19 @@ export function Acompanhamento({
   const [desc, setDesc] = useState<{ l: Linha } | null>(null);
   // Etapa 248: pesquisa (nome, responsável, grupo do WhatsApp, ID) e conta fixada (as outras ficam com os números embaçados).
   const [q, setQ] = useState("");
+  // Dez/2026: "/" leva direto pra pesquisa (quando não está digitando em outro campo).
+  const buscaRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      buscaRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const [pinned, setPinned] = useState<string | null>(null);
   // Etapa 272: contas marcadas pro "Avisar gestores"
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
@@ -284,16 +332,39 @@ export function Acompanhamento({
   const clip = closedDaysIn(period, cal);
   // Com o filtro num gestor só, a coluna Responsável repetiria o mesmo nome em todas as linhas: some.
   const showResp = !isGestor && (!ui.resp || ui.resp === "__none");
-  const selectCls = "h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]";
-  const th = "px-2 py-2.5 font-semibold";
+  const selectCls = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
+  const th = "px-2 py-3 font-semibold";
 
   return (
     <div className={`flex flex-col gap-3 ${desc ? "lg:pr-[24.5rem]" : ""}`}>
       <Card className="overflow-visible">
-        <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3 dark:border-white/10">
-          <label htmlFor="estr-period" className="text-xs text-zinc-500">Período</label>
-          <select id="estr-period" value={custom ? "custom" : period} onChange={(e) => setUi({ period: e.target.value })} className={selectCls}>
-            {CPA_PERIODS.map((p) => (
+        {/* Dez/2026: barra de filtros única — período em botões, prioridade, sensíveis, ordenar e busca (atalho "/"). */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-white/10">
+          <div role="group" aria-label="Período" className="flex rounded-lg bg-zinc-100 p-0.5 dark:bg-[#14223F]">
+            {PERIODOS_RAPIDOS.map((p) => {
+              const on = !custom && period === p.id;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => setUi({ period: p.id })}
+                  aria-pressed={on}
+                  className={`h-8 rounded-md px-3 text-sm font-medium transition-colors ${
+                    on ? "bg-white text-zinc-900 shadow-sm dark:bg-[#0D1830] dark:text-white" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <select
+            aria-label="Outros períodos"
+            value={custom ? "custom" : PERIODOS_RAPIDOS.some((p) => p.id === period) ? "" : period}
+            onChange={(e) => e.target.value && setUi({ period: e.target.value })}
+            className={`${selectCls} ${custom || !PERIODOS_RAPIDOS.some((p) => p.id === period) ? "border-blue-500 ring-1 ring-blue-500/40" : ""}`}
+          >
+            <option value="">Outros…</option>
+            {CPA_PERIODS.filter((p) => !PERIODOS_RAPIDOS.some((r) => r.id === p.id)).map((p) => (
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
             <option value="custom">Personalizado</option>
@@ -338,25 +409,14 @@ export function Acompanhamento({
               {period === "h" || period.endsWith("h") ? " + hoje" : ""}
             </span>
           ) : null}
-          <label htmlFor="estr-sort" className="text-xs text-zinc-500">Ordenar</label>
-          <select id="estr-sort" value={ui.sort} onChange={(e) => setUi({ sort: e.target.value })} className={selectCls}>
-            <option value="cpa">Pior CPA</option>
-            <option value="ritmo_atrasado">Ritmo: mais atrasado (abaixo da meta)</option>
-            <option value="ritmo_adiantado">Ritmo: mais adiantado (acima da meta)</option>
-            {ui.sort === "ritmo" ? <option value="ritmo">Ritmo mais longe da meta</option> : null}
-            <option value="otim">Otimização mais antiga</option>
-            <option value="prioridade">Prioridade</option>
-            <option value="nome">Nome</option>
-            <option value="responsavel">Responsável</option>
-          </select>
-          <label htmlFor="estr-prio" className="text-xs text-zinc-500">Prioridade</label>
           <select
             id="estr-prio"
+            aria-label="Filtrar por prioridade"
             value={prioFiltro}
             onChange={(e) => trocarPrio(e.target.value)}
             className={`${selectCls} ${prioFiltro ? "border-blue-500 ring-1 ring-blue-500/40" : ""}`}
           >
-            <option value="">Todas ({linhas.length})</option>
+            <option value="">Prioridade: todas ({linhas.length})</option>
             {options.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label} ({nPrio(o.id)})
@@ -364,207 +424,206 @@ export function Acompanhamento({
             ))}
             <option value="__none">Sem prioridade ({nPrio("__none")})</option>
           </select>
-          <div className="relative">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Pesquisar conta, responsável ou grupo…"
-              aria-label="Pesquisar conta, responsável ou grupo"
-              className={`${selectCls} w-64 pr-7`}
-            />
-            {q ? (
-              <button onClick={() => setQ("")} aria-label="Limpar pesquisa" className="absolute top-1/2 right-2 -translate-y-1/2 text-xs text-zinc-400">
-                ✕
-              </button>
-            ) : null}
-          </div>
           {onSoSensiveis ? (
             <button
               onClick={() => onSoSensiveis(!soSensiveis)}
               aria-pressed={soSensiveis}
               title="Contas marcadas como sensíveis na ficha do cliente"
-              className={`h-8 rounded-lg border px-3 text-xs font-medium ${
-                soSensiveis ? "border-orange-500 bg-orange-500 text-white" : "border-zinc-300 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5"
+              className={`h-9 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                soSensiveis
+                  ? "border-blue-600 bg-blue-600 text-white dark:border-blue-400 dark:bg-blue-400 dark:text-[#071225]"
+                  : "border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/5"
               }`}
             >
               Só sensíveis · {nSensiveis}
             </button>
           ) : null}
+          <select id="estr-sort" aria-label="Ordenar" value={ui.sort} onChange={(e) => setUi({ sort: e.target.value })} className={selectCls}>
+            <option value="cpa">Ordenar: pior CPA</option>
+            <option value="ritmo_atrasado">Ordenar: mais atrasado</option>
+            <option value="ritmo_adiantado">Ordenar: mais adiantado</option>
+            {ui.sort === "ritmo" ? <option value="ritmo">Ordenar: ritmo mais longe da meta</option> : null}
+            <option value="otim">Ordenar: otimização mais antiga</option>
+            <option value="prioridade">Ordenar: prioridade</option>
+            <option value="nome">Ordenar: nome</option>
+            <option value="responsavel">Ordenar: responsável</option>
+          </select>
           {pinnedVisible ? (
             <button
               onClick={() => togglePin(pinned as string)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-600/10 px-2 text-xs font-medium text-blue-700 dark:text-blue-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600/10 px-3 text-sm font-medium text-blue-700 dark:text-blue-300"
               title="Tirar a conta fixada (volta a mostrar os números de todas)"
             >
               <PinIcon on /> {linhas.find((l) => l.id === pinned)?.name} ✕
             </button>
           ) : null}
-          <span className="ml-auto text-xs text-zinc-500">{rows.length} contas</span>
+          <label className="ml-auto flex h-9 w-full items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 sm:w-72 dark:border-white/10 dark:bg-[#14223F]">
+            <span className="text-zinc-400"><IconSearch /></span>
+            <input
+              ref={buscaRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Pesquisar conta, responsável ou grupo…"
+              aria-label="Pesquisar conta, responsável ou grupo"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400"
+            />
+            {q ? (
+              <button onClick={() => setQ("")} aria-label="Limpar pesquisa" className="text-xs text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
+                ✕
+              </button>
+            ) : (
+              <kbd title="Aperte / pra pesquisar" className="rounded border border-zinc-300 px-1.5 text-xs text-zinc-400 dark:border-white/10">/</kbd>
+            )}
+          </label>
         </div>
-        {isGestor ? null : (
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50/70 px-4 py-2 text-xs dark:border-white/10 dark:bg-white/[0.02]">
-          <span className={marcadas.size ? "font-semibold text-blue-700 dark:text-blue-300" : "text-zinc-500"}>
-            {marcadas.size ? `${marcadas.size} conta${marcadas.size === 1 ? "" : "s"} marcada${marcadas.size === 1 ? "" : "s"}` : "Marque as contas na caixinha para:"}
-          </span>
-          <button
-            onClick={() => setAvisar(true)}
-            disabled={marcadas.size === 0}
-            className="h-7 rounded-md bg-blue-600 px-2.5 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Avisar gestores
-          </button>
-          {marcadas.size ? (
-            <button onClick={() => setMarcadas(new Set())} className="text-zinc-500 hover:underline">limpar</button>
-          ) : null}
-        </div>
-        )}
+
         <table className="w-full table-fixed text-sm">
           <colgroup>
-            <col className={showResp ? "w-[23%]" : "w-[31%]"} />
-            {showResp ? <col className="w-[9%]" /> : null}
-            <col className="w-[9%]" />
-            <col className="w-[16%]" />
+            <col className="w-[30%]" />
+            <col className="w-[12%]" />
             <col className="w-[14%]" />
-            <col className="w-[6%]" />
-            <col className="w-[10%]" />
+            <col className="w-[20%]" />
             <col className="w-[7%]" />
-            <col className="w-[6%]" />
+            <col className="w-[9%]" />
+            <col className="w-[8%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-zinc-200 text-left text-[11px] tracking-wide text-zinc-500 uppercase dark:border-white/10">
-              <th className="py-2.5 pr-2 pl-4 font-semibold">
-                <span className="flex items-center gap-2">
+            <tr className="text-left text-xs tracking-wide text-zinc-500 uppercase">
+              <th className="py-3 pr-2 pl-4 font-semibold">
+                <span className="flex items-center gap-3">
                   {isGestor ? null : <input
                     type="checkbox"
                     aria-label="Marcar todas as contas da lista"
                     title="Marcar todas da lista"
                     checked={rows.length > 0 && rows.every((x) => marcadas.has(x.l.id))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(rows.map((x) => x.l.id)) : new Set())}
+                    className="h-4 w-4 accent-blue-600"
                   />}
-                  Conta
+                  <ColSort label="Conta" ativo={ui.sort === "nome"} onClick={() => setUi({ sort: "nome" })} dica="Clique pra ordenar por nome. Embaixo do nome: responsável e prioridade (barrinhas = nível de prioridade)." />
                 </span>
               </th>
-              {showResp ? <th className={th}>Responsável</th> : null}
-              <th className={th}>Prioridade</th>
-              <th className={th} title={`Quanto a conta gastou no período escolhido (${periodLabel}) e, embaixo, quanto já gastou no mês × a verba do mês`}>Investimento</th>
-              <th className={th} title="Orçamento diário ligado agora e se a conta está atrasada ou adiantada com a verba até ontem. Vermelho = orçamento abaixo de 60% do ritmo médio">Ritmo</th>
+              <th className={th}>
+                <ColSort label="CPA" ativo={ui.sort === "cpa"} onClick={() => setUi({ sort: "cpa" })} dica="Custo por lead no período. Verde = no ideal ou abaixo · laranja = até R$ 2 acima · vermelho = mais de R$ 2 acima. Clique pra ordenar pelo pior." />
+              </th>
+              <th className={th}>
+                <ColSort
+                  label="Ritmo"
+                  ativo={ui.sort === "ritmo_atrasado" || ui.sort === "ritmo_adiantado" || ui.sort === "ritmo"}
+                  onClick={() => setUi({ sort: ui.sort === "ritmo_atrasado" ? "ritmo_adiantado" : "ritmo_atrasado" })}
+                  dica="Orçamento diário ligado agora (sem AQUECIMENTO) e se a conta está atrasada ou adiantada com a verba até ontem. Orçamento em vermelho = abaixo de 60% do ritmo médio (verba ÷ dias do mês). Clique pra alternar entre mais atrasado e mais adiantado."
+                />
+              </th>
+              <th className={th} title={`Gasto no período (${periodLabel}) e, embaixo, quanto da verba do mês já foi usado`}>Investimento</th>
               <th className={`${th} text-right`} title="Leads/conversas no período escolhido">Leads</th>
-              <th className={`${th} text-right`}>CPA</th>
-              <th className={th} title="Há quanto tempo foi a última otimização do gestor">Otimização</th>
+              <th className={th}>
+                <ColSort label="Otimização" ativo={ui.sort === "otim"} onClick={() => setUi({ sort: "otim" })} dica="Tempo desde a última mexida do gestor (vermelho = 3 dias ou mais). Clique pra ver primeiro as mais antigas." />
+              </th>
               <th className={`${th} pr-4`}>
                 <span className="sr-only">Ações</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ l, r, spend, leads, cpa }, idx) => {
+            {rows.map(({ l, r, spend, leads, cpa }) => {
               const prio = options.find((o) => o.id === l.priority);
+              const nivel = l.priority ? PRIO_NIVEL[l.priority] : undefined;
+              const marcada = marcadas.has(l.id);
               // Com uma conta fixada, as outras ficam com os números embaçados (o nome continua legível).
               const blur = pinnedVisible && l.id !== pinned ? "pointer-events-none select-none blur-[4px] opacity-50" : "";
+              const tone: Tone = cpa === Infinity ? "bad" : cpaTone(cpa, l.cpaTarget);
+              const dif = l.cpaTarget != null && cpa != null && Number.isFinite(cpa) ? cpa - l.cpaTarget : null;
               return (
                 <tr
                   key={l.id}
-                  className={`border-b border-zinc-100 align-top last:border-0 dark:border-white/5 ${
+                  className={`group border-t border-zinc-100 align-top dark:border-white/[0.06] ${
                     pagamento?.[l.id]
-                      ? "bg-red-500/[0.10] shadow-[inset_3px_0_0_0_rgb(239_68_68)] hover:bg-red-500/[0.14]"
-                      : pinnedVisible && l.id === pinned
-                        ? "bg-blue-600/[0.06]"
-                        : idx % 2 === 1
-                          ? "bg-zinc-100/70 hover:bg-zinc-200/60 dark:bg-white/[0.045] dark:hover:bg-white/[0.07]"
-                          : "hover:bg-zinc-50 dark:hover:bg-white/[0.025]"
+                      ? "bg-red-500/[0.08] shadow-[inset_3px_0_0_0_rgb(239_68_68)] hover:bg-red-500/[0.12]"
+                      : marcada
+                        ? "bg-blue-600/[0.06] dark:bg-blue-400/[0.07]"
+                        : pinnedVisible && l.id === pinned
+                          ? "bg-blue-600/[0.06]"
+                          : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
                   }`}
                 >
                   <td className="py-3 pr-2 pl-4">
-                    <div className="flex items-start gap-1">
-                    {isGestor ? null : <input
-                      type="checkbox"
-                      checked={marcadas.has(l.id)}
-                      onChange={() => marcar(l.id)}
-                      aria-label={`Marcar ${l.name}`}
-                      className="mt-1 mr-1 shrink-0"
-                    />}
-                    <button
-                      onClick={() => togglePin(l.id)}
-                      title={pinned === l.id ? "Tirar o fixar" : "Fixar esta conta (as outras ficam embaçadas)"}
-                      aria-label={pinned === l.id ? `Tirar o fixar de ${l.name}` : `Fixar ${l.name}`}
-                      className={`mt-1 shrink-0 transition-opacity ${pinned === l.id ? "text-blue-600 opacity-100 dark:text-blue-400" : "text-zinc-500 opacity-40 hover:opacity-100"}`}
-                    >
-                      <PinIcon on={pinned === l.id} />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                    <a
-                      href={adsManagerUrl(l.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block truncate font-semibold hover:text-blue-600 hover:underline dark:hover:text-blue-400"
-                      title={`${l.name} — abrir no Gerenciador`}
-                    >
-                      {l.name}
-                    </a>
-                    {/* Etapa 377: atalho de solicitação (arte/vídeo/copy) + destaque do que está em aberto */}
-                    {isGestor ? null : <SolicitacaoRapida clienteId={l.id} clienteNome={l.name} />}
-                    {pagamento?.[l.id] ? (
-                      <span className="mt-1 inline-block max-w-full truncate rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white" title={pagamento[l.id]}>
-                        {pagamento[l.id]}
-                      </span>
-                    ) : null}
-                    </div>
+                    <div className="flex items-start gap-3">
+                      {isGestor ? null : <input
+                        type="checkbox"
+                        checked={marcada}
+                        onChange={() => marcar(l.id)}
+                        aria-label={`Marcar ${l.name}`}
+                        className="mt-1 h-4 w-4 shrink-0 accent-blue-600"
+                      />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <a
+                            href={adsManagerUrl(l.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate font-semibold hover:text-blue-600 hover:underline dark:hover:text-blue-400"
+                            title={`${l.name} — abrir no Gerenciador`}
+                          >
+                            {l.name}
+                          </a>
+                          <button
+                            onClick={() => togglePin(l.id)}
+                            title={pinned === l.id ? "Tirar o fixar" : "Fixar esta conta (as outras ficam embaçadas)"}
+                            aria-label={pinned === l.id ? `Tirar o fixar de ${l.name}` : `Fixar ${l.name}`}
+                            className={`shrink-0 rounded p-0.5 transition-opacity focus-visible:opacity-100 ${pinned === l.id ? "text-blue-600 opacity-100 dark:text-blue-400" : "text-zinc-500 opacity-0 group-hover:opacity-100"}`}
+                          >
+                            <PinIcon on={pinned === l.id} />
+                          </button>
+                          {/* Etapa 377: atalho de solicitação — só aparece na linha com o mouse em cima, ou quando há algo em aberto */}
+                          {isGestor ? null : <SolicitacaoRapida clienteId={l.id} clienteNome={l.name} />}
+                        </div>
+                        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                          {showResp ? <span className="truncate">{l.responsible ?? "sem responsável"}</span> : null}
+                          {showResp && prio ? <span aria-hidden="true">·</span> : null}
+                          {prio ? (
+                            l.priority === "inauguracao" ? (
+                              <span className="font-semibold text-blue-600 dark:text-blue-400">{prio.label}</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5" title={`Prioridade: ${prio.label}`}>
+                                <span className="inline-flex items-end gap-[2px]" aria-hidden="true">
+                                  {[1, 2, 3, 4].map((n) => (
+                                    <span
+                                      key={n}
+                                      style={{ height: `${3 + n * 2}px` }}
+                                      className={`w-[3px] rounded-[1px] ${(nivel ?? 1) >= n ? "bg-zinc-700 dark:bg-zinc-200" : "bg-zinc-300 dark:bg-white/15"}`}
+                                    />
+                                  ))}
+                                </span>
+                                {prio.label}
+                              </span>
+                            )
+                          ) : null}
+                          {pagamento?.[l.id] ? (
+                            <span className="max-w-full truncate rounded-md bg-red-600 px-1.5 py-0.5 font-semibold text-white" title={pagamento[l.id]}>
+                              {pagamento[l.id]}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
                   </td>
-                  {showResp ? (
-                    <td className="px-2 py-3">
-                      {l.responsible ? (
-                        <span className="block truncate text-sm font-medium" title={l.responsible}>{l.responsible}</span>
-                      ) : (
-                        <span className="text-xs text-zinc-400">sem responsável</span>
-                      )}
-                    </td>
-                  ) : null}
                   <td className={`px-2 py-3 ${blur}`}>
-                    {prio ? (
-                      <span
-                        className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md px-1.5 py-0.5 text-xs font-semibold"
-                        style={{ color: prio.color, backgroundColor: `${prio.color}1f` }}
-                      >
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: prio.color }} />
-                        {prio.label}
-                      </span>
+                    {l.nums ? (
+                      <>
+                        <div className={`text-base font-bold ${TONE_TXT[tone]}`}>{fmtCpa(cpa)}</div>
+                        {l.cpaTarget != null ? (
+                          <div className="text-xs text-zinc-500">
+                            ideal {fmtBRL(l.cpaTarget)}
+                            {dif != null && Math.abs(dif) >= 0.01 ? (
+                              <span className={`ml-1 font-semibold ${TONE_TXT[tone]}`}>{dif > 0 ? "+" : "−"}{fmtBRL(Math.abs(dif))}</span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </>
                     ) : (
                       <span className="text-xs text-zinc-400">—</span>
                     )}
                   </td>
-                  <td className={`px-2 py-3 text-left tabular-nums ${blur}`}>
-                    <div>
-                      <span className="font-semibold">{spend != null ? fmtBRL(spend) : "—"}</span>
-                      <span className="ml-1 text-[11px] text-zinc-500">{periodLabel}</span>
-                    </div>
-                    {l.monthly && l.nums ? (
-                      (() => {
-                        const pctMes = Math.min(1, l.nums.monthSpend / l.monthly);
-                        // Etapa 355: quanto falta pra chegar na verba do mês (ou quanto já passou)
-                        const falta = l.monthly - l.nums.monthSpend;
-                        return (
-                          <div
-                            className="mt-1"
-                            title={`Gasto no mês (com hoje): ${fmtBRL(l.nums.monthSpend)} de ${fmtBRL(l.monthly)} · ${falta > 0.005 ? `faltam ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)} da meta` : "meta atingida"}`}
-                          >
-                            <div className="text-[11px] text-zinc-500">
-                              mês: {fmtBRL(l.nums.monthSpend)} de {fmtBRL(l.monthly)}
-                            </div>
-                            <div className="mt-0.5 h-1 w-full max-w-[9rem] overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
-                              <div className="h-full rounded-full bg-blue-500" style={{ width: `${Math.round(pctMes * 100)}%` }} />
-                            </div>
-                            <div className={`mt-0.5 text-[11px] font-medium ${falta > 0 ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}`}>
-                              {falta > 0.005 ? `falta ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)} da meta` : "meta atingida"}
-                            </div>
-                          </div>
-                        );
-                      })()
-                    ) : l.monthly ? (
-                      <div className="mt-0.5 text-[11px] text-zinc-500">verba do mês {fmtBRL(l.monthly)}</div>
-                    ) : null}
-                  </td>
-                  <td className={`px-2 py-3 tabular-nums ${blur}`}>
+                  <td className={`px-2 py-3 ${blur}`}>
                     {(() => {
                       const { baixo, base } = investimentoBaixo(l.dailyBudget, r);
                       const dica = [
@@ -573,18 +632,14 @@ export function Acompanhamento({
                       ]
                         .filter(Boolean)
                         .join(" · ");
-                      const tone = ritmoTone(r.gap);
+                      const rt = ritmoTone(r.gap);
                       return (
                         <div title={dica || undefined}>
                           <div className={`font-semibold ${baixo ? "text-red-600 dark:text-red-400" : ""}`}>
                             {l.dailyBudget === undefined ? "…" : l.dailyBudget == null ? "—" : `${fmtBRL(l.dailyBudget)}/dia`}
                           </div>
                           {r.gap != null ? (
-                            <div
-                              className={`mt-0.5 text-[11px] font-semibold ${
-                                tone === "ok" ? "text-emerald-600 dark:text-emerald-400" : tone === "warn" ? "text-amber-600 dark:text-amber-400" : "text-blue-600 dark:text-blue-400"
-                              }`}
-                            >
+                            <div className={`text-xs font-medium ${rt === "ok" ? "text-emerald-600 dark:text-emerald-400" : rt === "warn" ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}`}>
                               {ritmoTexto(r.gap)}
                             </div>
                           ) : null}
@@ -592,18 +647,37 @@ export function Acompanhamento({
                       );
                     })()}
                   </td>
-                  <td className={`px-2 py-3 text-right text-sm font-semibold tabular-nums ${blur}`}>
-                    {l.nums && leads != null ? new Intl.NumberFormat("pt-BR").format(Math.round(leads)) : <span className="text-xs font-normal text-zinc-400">—</span>}
+                  <td className={`px-2 py-3 ${blur}`}>
+                    <div>
+                      <span className="font-semibold">{spend != null ? fmtBRL(spend) : "—"}</span>
+                      <span className="ml-1 text-xs text-zinc-500">{periodLabel}</span>
+                    </div>
+                    {l.monthly && l.nums ? (
+                      (() => {
+                        const pctMes = l.nums.monthSpend / l.monthly;
+                        // Etapa 355: quanto falta pra chegar na verba do mês (ou quanto já passou)
+                        const falta = l.monthly - l.nums.monthSpend;
+                        return (
+                          <div
+                            className="mt-1 flex items-center gap-2"
+                            title={`Gasto no mês (com hoje): ${fmtBRL(l.nums.monthSpend)} de ${fmtBRL(l.monthly)} · ${falta > 0.005 ? `faltam ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)} da meta` : "meta atingida"}`}
+                          >
+                            <div className="h-1.5 w-full max-w-[7rem] overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
+                              <div className={`h-full rounded-full ${falta < -0.005 ? "bg-amber-500" : "bg-blue-600 dark:bg-blue-400"}`} style={{ width: `${Math.round(Math.min(1, pctMes) * 100)}%` }} />
+                            </div>
+                            <span className="text-xs font-semibold">{Math.round(pctMes * 100)}%</span>
+                            <span className="truncate text-xs text-zinc-500">
+                              {falta > 0.005 ? `falta ${fmtBRL(falta)}` : falta < -0.005 ? `passou ${fmtBRL(-falta)}` : "meta atingida"}
+                            </span>
+                          </div>
+                        );
+                      })()
+                    ) : l.monthly ? (
+                      <div className="mt-0.5 text-xs text-zinc-500">verba do mês {fmtBRL(l.monthly)}</div>
+                    ) : null}
                   </td>
-                  <td className={`px-2 py-3 text-right ${blur}`}>
-                    {l.nums ? (
-                      <>
-                        <Pill tone={cpa === Infinity ? "bad" : cpaTone(cpa, l.cpaTarget)}>{fmtCpa(cpa)}</Pill>
-                        {l.cpaTarget != null ? <div className="mt-0.5 text-[11px] text-zinc-500">ideal {fmtBRL(l.cpaTarget)}</div> : null}
-                      </>
-                    ) : (
-                      <span className="text-xs text-zinc-400">—</span>
-                    )}
+                  <td className={`px-2 py-3 text-right font-semibold ${blur}`}>
+                    {l.nums && leads != null ? new Intl.NumberFormat("pt-BR").format(Math.round(leads)) : <span className="text-xs font-normal text-zinc-400">—</span>}
                   </td>
                   <td className={`px-2 py-3 ${blur}`}>
                     <Otimizacao
@@ -621,15 +695,16 @@ export function Acompanhamento({
                           onClick={() => setDesc((cur) => (cur?.l.id === l.id ? null : { l }))}
                           title={falta.length ? `Falta preencher: ${falta.join(", ")}` : "Ficha do cliente + descrição do Asana"}
                           aria-label={`Ficha de ${l.name}${falta.length ? " (com pendências)" : ""}`}
-                          className={`h-7 rounded-lg border px-2 text-xs font-medium transition-colors ${
-                            falta.length
-                              ? "border-red-500 bg-red-500/15 text-red-700 hover:bg-red-500/25 dark:text-red-300"
-                              : aberto
-                                ? "border-blue-500 bg-blue-600/10 text-blue-700 dark:text-blue-300"
-                                : "border-zinc-300 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5"
-                          } ${aberto ? "ring-2 ring-blue-500/50" : ""}`}
+                          className={`relative h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                            aberto
+                              ? "border-blue-500 bg-blue-600/10 text-blue-700 ring-2 ring-blue-500/40 dark:text-blue-300"
+                              : "border-zinc-300 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5"
+                          }`}
                         >
-                          Ficha{falta.length ? ` · ${falta.length}` : ""}
+                          Ficha
+                          {falta.length ? (
+                            <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-[11px] leading-[1.1rem] font-bold text-white">{falta.length}</span>
+                          ) : null}
                         </button>
                       );
                     })()}
@@ -639,23 +714,31 @@ export function Acompanhamento({
             })}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={showResp ? 9 : 8} className="px-4 py-10 text-center text-sm text-zinc-500">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-zinc-500">
                   {q.trim() ? `Nenhuma conta com "${q.trim()}".` : "Nenhuma conta pra esse responsável."}
                 </td>
               </tr>
             ) : null}
           </tbody>
         </table>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-zinc-200 px-4 py-2.5 text-[11px] text-zinc-500 dark:border-white/10">
-          <span><b className="text-zinc-600 dark:text-zinc-300">CPA:</b> <span className="text-emerald-600 dark:text-emerald-400">verde</span> no ideal ou abaixo · <span className="text-amber-600 dark:text-amber-400">laranja</span> até R$ 2 acima · <span className="text-red-600 dark:text-red-400">vermelho</span> mais de R$ 2 acima</span>
-          <span><b className="text-zinc-600 dark:text-zinc-300">Investimento:</b> gasto no período escolhido · embaixo, o gasto do mês × a verba</span>
-          <span><b className="text-zinc-600 dark:text-zinc-300">Ritmo:</b> orçamento diário ligado agora (sem AQUECIMENTO) · <span className="text-amber-600 dark:text-amber-400">atrasado</span> / <span className="text-blue-600 dark:text-blue-400">adiantado</span> = com a verba até ontem · orçamento <span className="text-red-600 dark:text-red-400">vermelho</span> = abaixo de 60% do ritmo médio (verba ÷ dias do mês)</span>
-          <span><b className="text-zinc-600 dark:text-zinc-300">Ficha</b> <span className="text-red-600 dark:text-red-400">vermelha</span> = falta preencher algo</span>
-          <span><b className="text-zinc-600 dark:text-zinc-300">Otimização:</b> tempo desde a última mexida do gestor (vermelho = 3 dias ou mais)</span>
-          <span><b className="text-zinc-600 dark:text-zinc-300">Linha vermelha:</b> saldo baixo ou erro de pagamento</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-white/10">
+          <span>{rows.length} conta{rows.length === 1 ? "" : "s"}{pagamento && Object.keys(pagamento).length ? " · linha vermelha = saldo baixo ou erro de pagamento" : ""}</span>
+          <span>Passe o mouse no título da coluna pra ver a regra das cores · número vermelho na Ficha = falta preencher</span>
         </div>
       </Card>
 
+      {/* Dez/2026: ações em massa só aparecem quando há conta marcada, numa barra flutuante embaixo. */}
+      {!isGestor && marcadas.size > 0 ? (
+        <div className="sticky bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl bg-[#14294F] py-2 pr-2 pl-4 text-sm text-white shadow-2xl ring-1 ring-white/10">
+          <span className="font-semibold">{marcadas.size} conta{marcadas.size === 1 ? "" : "s"} marcada{marcadas.size === 1 ? "" : "s"}</span>
+          <button onClick={() => setAvisar(true)} className="h-9 rounded-lg bg-blue-400 px-4 font-semibold text-[#071225] hover:bg-blue-300">
+            Avisar gestores
+          </button>
+          <button onClick={() => setMarcadas(new Set())} className="h-9 rounded-lg px-3 text-zinc-300 hover:bg-white/10 hover:text-white">
+            Limpar
+          </button>
+        </div>
+      ) : null}
 
       {avisar ? (
         <AvisarGestores

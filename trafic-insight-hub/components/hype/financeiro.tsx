@@ -88,7 +88,7 @@ export function Financeiro() {
         </div>
 
         <div className="flex items-center gap-2">
-          <select value={filtro} onChange={(e) => setFiltro(e.target.value as "abertas" | "todas")} aria-label="Filtro" className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]">
+          <select value={filtro} onChange={(e) => setFiltro(e.target.value as "abertas" | "todas")} aria-label="Filtro" className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]">
             <option value="abertas">Em aberto</option>
             <option value="todas">Todas</option>
           </select>

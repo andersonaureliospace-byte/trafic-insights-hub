@@ -32,8 +32,8 @@ interface Cfg {
   meta_token: string;
 }
 
-const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
-const area = "rounded-lg border border-zinc-300 bg-white p-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const area = "rounded-lg border border-zinc-300 bg-white p-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 function Campo({ label, dica, children }: { label: string; dica?: string; children: ReactNode }) {
   return (

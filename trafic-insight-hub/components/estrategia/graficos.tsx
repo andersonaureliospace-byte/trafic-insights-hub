@@ -96,7 +96,7 @@ function GraficoResultado({ dias, hoje, nome }: { dias: DailyCpaPoint[]; hoje: s
       <path d={linha} fill="none" stroke="#818cf8" strokeWidth={2} />
       {dias.map((d, i) => (
         <g key={d.date}>
-          <circle cx={pts[i].x} cy={pts[i].y} r={3.5} strokeWidth={2} stroke="#818cf8" className="fill-white dark:fill-[#121722]" />
+          <circle cx={pts[i].x} cy={pts[i].y} r={3.5} strokeWidth={2} stroke="#818cf8" className="fill-white dark:fill-[#0D1830]" />
           <text x={pts[i].x} y={pts[i].y - 10} textAnchor="middle" fontSize={12} fontWeight={700} className="fill-zinc-800 dark:fill-zinc-100">
             {d.results}
           </text>
@@ -266,14 +266,14 @@ export function Graficos({ linhas }: { linhas: Linha[] }) {
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar conta"
-          className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+          className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
         />
         <label htmlFor="gr-ordem" className="text-xs text-zinc-500">Ordenar</label>
         <select
           id="gr-ordem"
           value={ordem}
           onChange={(e) => setOrdem(e.target.value as Ordem)}
-          className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+          className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
         >
           <option value="cpa">Pior CPA primeiro</option>
           <option value="gasto">Maior investimento</option>

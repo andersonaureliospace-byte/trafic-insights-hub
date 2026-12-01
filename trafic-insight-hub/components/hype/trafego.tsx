@@ -38,7 +38,7 @@ const COR = {
   atencao: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   problema: "bg-red-500/15 text-red-700 dark:text-red-300",
 };
-const input = "h-8 rounded-md border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]";
+const input = "h-8 rounded-md border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const conv = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("pt-BR", { maximumFractionDigits: 1 }));
 const fmtConta = (p: Plat, id: string) => (p === "google" && id.length === 10 ? `${id.slice(0, 3)}-${id.slice(3, 6)}-${id.slice(6)}` : id);
 

@@ -10,7 +10,7 @@ import { GestorErros } from "@/components/estrategia/gestor-erros";
 // Etapa 239: Configurações → Gestores. Cadastro (nome + WhatsApp) e atribuição de contas em massa.
 // Renomear um gestor troca o nome em todas as contas dele; excluir deixa as contas dele sem responsável.
 
-const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 function onlyDigits(s: string) {
   return s.replace(/\D/g, "");
@@ -296,11 +296,11 @@ export default function GestoresPage() {
                 void addGestor();
               }}
             >
-              <label htmlFor="g-nome" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Nome</label>
+              <label htmlFor="g-nome" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Nome</label>
               <input id="g-nome" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Ex.: Denner" className={inputCls} />
-              <label htmlFor="g-wa" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">WhatsApp</label>
+              <label htmlFor="g-wa" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">WhatsApp</label>
               <input id="g-wa" inputMode="tel" value={novoWa} onChange={(e) => setNovoWa(e.target.value)} placeholder="(63) 99999-9999" className={inputCls} />
-              <label htmlFor="g-tag" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Identificação na nomenclatura</label>
+              <label htmlFor="g-tag" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Identificação na nomenclatura</label>
               <input id="g-tag" value={novoTag} onChange={(e) => setNovoTag(e.target.value.toUpperCase())} placeholder="AND" className={inputCls} />
               <p className="text-xs text-zinc-500">Vai no nome dos conjuntos das contas desse gestor, antes da data.</p>
               <div className="pt-1">
@@ -345,14 +345,14 @@ export default function GestoresPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar conta"
-              className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+              className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
             />
             <label htmlFor="g-filter" className="text-xs text-zinc-500">Mostrar</label>
             <select
               id="g-filter"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+              className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
             >
               <option value="">Todas</option>
               <option value="__none">Sem responsável</option>
@@ -373,7 +373,7 @@ export default function GestoresPage() {
               id="g-target"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+              className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
             >
               <option value="">Sem responsável</option>
               {gestoresFull.map((g) => (
@@ -393,7 +393,7 @@ export default function GestoresPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 text-left text-[11px] tracking-wide text-zinc-500 uppercase dark:border-white/10">
+                <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase dark:border-white/10">
                   <th className="w-10 px-4 py-2.5">
                     <input
                       type="checkbox"

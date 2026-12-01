@@ -15,9 +15,9 @@ import {
 
 // Etapa 302: Configurações → Gestores → Erros dos gestores. Histórico (automação + lançado pelo time), com filtro, inclusão e exclusão.
 
-const sel = "h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]";
-const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
-const lbl = "text-[11px] font-semibold tracking-wide text-zinc-500 uppercase";
+const sel = "h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const lbl = "text-xs font-semibold tracking-wide text-zinc-500 uppercase";
 
 async function fetchErros(): Promise<GestorErro[]> {
   const d = await fetch(`/api/estrategia/prefs?key=${GESTOR_ERROS_KEY}`, { cache: "no-store" }).then((r) => r.json());
@@ -244,7 +244,7 @@ export function GestorErros({ gestores, clientes }: { gestores: string[]; client
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
-            <tr className="border-b border-zinc-200 text-left text-[11px] tracking-wide text-zinc-500 uppercase dark:border-white/10">
+            <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase dark:border-white/10">
               <th className="px-4 py-2.5 font-semibold">Quando</th>
               <th className="px-3 py-2.5 font-semibold">Gestor</th>
               <th className="px-3 py-2.5 font-semibold">Conta</th>

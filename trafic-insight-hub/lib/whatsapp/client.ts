@@ -76,7 +76,8 @@ export async function sendText(creds: WhatsappCreds, groupId: string, text: stri
   });
 }
 
-export type WhatsappMediaType = "image" | "video" | "audio" | "document";
+// "ptt" = áudio que chega como mensagem de voz gravada (bolinha azul do microfone); "audio" = arquivo de áudio (MP3 etc.)
+export type WhatsappMediaType = "image" | "video" | "audio" | "ptt" | "document";
 
 export function mediaTypeFromMime(mime: string): WhatsappMediaType {
   if (mime.startsWith("image/")) return "image";

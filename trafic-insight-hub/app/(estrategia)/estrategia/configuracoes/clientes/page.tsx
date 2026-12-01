@@ -124,7 +124,7 @@ export default function ClientesPage() {
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Pesquisar cliente pelo nome…"
                   aria-label="Pesquisar cliente pelo nome"
-                  className="h-8 w-72 rounded-lg border border-zinc-300 bg-white px-2 pr-7 text-sm dark:border-white/10 dark:bg-[#141924]"
+                  className="h-8 w-72 rounded-lg border border-zinc-300 bg-white px-2 pr-7 text-sm dark:border-white/10 dark:bg-[#14223F]"
                 />
                 {q ? (
                   <button onClick={() => setQ("")} aria-label="Limpar pesquisa" className="absolute top-1/2 right-2 -translate-y-1/2 text-xs text-zinc-400">
@@ -137,7 +137,7 @@ export default function ClientesPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="border-b border-zinc-200 text-left text-[11px] tracking-wide text-zinc-500 uppercase dark:border-white/10">
+                  <tr className="border-b border-zinc-200 text-left text-xs tracking-wide text-zinc-500 uppercase dark:border-white/10">
                     <th className="px-4 py-2.5 font-semibold">Cliente</th>
                     <th className="px-3 py-2.5 font-semibold">Responsável</th>
                     <th className="px-3 py-2.5 font-semibold">Status</th>

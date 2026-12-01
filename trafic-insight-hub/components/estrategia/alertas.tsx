@@ -137,7 +137,7 @@ function SemTipoDetails({ name, items, onClose }: { name: string; items: NamingI
       <div
         role="dialog"
         aria-label={`Conjuntos sem tipo de oferta em ${name}`}
-        className="flex h-full w-full max-w-xl flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#10141c]"
+        className="flex h-full w-full max-w-xl flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0D1830]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 p-5 dark:border-white/10">
@@ -189,7 +189,7 @@ export function NamingDetails({
       <div
         role="dialog"
         aria-label={`Nomes fora do padrão em ${name}`}
-        className="flex h-full w-full max-w-2xl flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#10141c]"
+        className="flex h-full w-full max-w-2xl flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0D1830]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 p-5 dark:border-white/10">
@@ -220,17 +220,17 @@ export function NamingDetails({
         <ul className="flex-1 divide-y divide-zinc-100 overflow-y-auto dark:divide-white/5">
           {sorted.map((it, i) => (
             <li key={i} className="flex flex-col gap-2 px-5 py-4">
-              <span className="w-fit rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-zinc-600 uppercase dark:bg-white/10 dark:text-zinc-300">
+              <span className="w-fit rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-zinc-600 uppercase dark:bg-white/10 dark:text-zinc-300">
                 {ENTITY_LABEL[it.entity]}
               </span>
               <div>
-                <div className="text-[11px] font-semibold tracking-wide text-red-600 uppercase dark:text-red-400">Está assim</div>
+                <div className="text-xs font-semibold tracking-wide text-red-600 uppercase dark:text-red-400">Está assim</div>
                 <code className="block rounded-md bg-red-500/8 px-2 py-1.5 font-mono text-xs break-all text-red-800 dark:text-red-200">{it.current_name}</code>
               </div>
               {it.suggestion ? (
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-semibold tracking-wide text-emerald-600 uppercase dark:text-emerald-400">
+                    <div className="text-xs font-semibold tracking-wide text-emerald-600 uppercase dark:text-emerald-400">
                       Deveria ficar{it.needsInput || it.suggestion.includes("?") ? " (confira antes de usar)" : ""}
                     </div>
                     {canAutoFix(it) ? (
@@ -595,7 +595,7 @@ export function Alertas({
                     value={search[g.key] ?? ""}
                     onChange={(e) => setSearch((cur) => ({ ...cur, [g.key]: e.target.value }))}
                     placeholder="Pesquisar conta"
-                    className="h-8 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+                    className="h-8 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
                   />
                 </div>
               ) : null}
@@ -638,7 +638,7 @@ export function Alertas({
                   ))
                 )}
               </ul>
-              <div className="border-t border-zinc-200 px-4 py-2 text-[11px] text-zinc-500 dark:border-white/10">{g.foot}</div>
+              <div className="border-t border-zinc-200 px-4 py-2 text-xs text-zinc-500 dark:border-white/10">{g.foot}</div>
             </Card>
           );
         })}
@@ -653,20 +653,20 @@ export function Alertas({
           </div>
           <div className="text-right">
             <div className="text-3xl font-bold tabular-nums">{attention.length}</div>
-            <div className="text-[11px] tracking-wide text-blue-100 uppercase">contas</div>
+            <div className="text-xs tracking-wide text-blue-100 uppercase">contas</div>
           </div>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {attention[0] ? (
             <div className="rounded-lg bg-white/12 p-3">
-              <div className="text-[11px] tracking-wide text-blue-100 uppercase">Mais crítica</div>
+              <div className="text-xs tracking-wide text-blue-100 uppercase">Mais crítica</div>
               <div className="font-semibold">{byId.get(attention[0][0])?.name}</div>
               <div className="text-xs text-blue-100">{attention[0][1].n} alertas ativos</div>
             </div>
           ) : null}
           {worstCpa ? (
             <div className="rounded-lg bg-white/12 p-3">
-              <div className="text-[11px] tracking-wide text-blue-100 uppercase">Pior CPA (últimos 3 dias)</div>
+              <div className="text-xs tracking-wide text-blue-100 uppercase">Pior CPA (últimos 3 dias)</div>
               <div className="font-semibold">{worstCpa.l.name}</div>
               <div className="text-xs text-blue-100">
                 {fmtCpa(worstCpa.cpa)} · ideal {fmtBRL(worstCpa.l.cpaTarget)}

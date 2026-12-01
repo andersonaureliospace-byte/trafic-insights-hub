@@ -117,7 +117,7 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
   return (
     <div className="flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-white/10">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Descrição (Asana)</span>
+        <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Descrição (Asana)</span>
         <Btn small onClick={() => void buscar()} disabled={busy != null || !configured}>{busy === "buscar" ? "Buscando…" : "↻ Buscar do Asana"}</Btn>
       </div>
       {!configured ? (
@@ -140,7 +140,7 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
             onChange={(e) => setText(e.target.value)}
             rows={7}
             aria-label="Descrição do cliente no Asana"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#141924]"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]"
           />
           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <span>

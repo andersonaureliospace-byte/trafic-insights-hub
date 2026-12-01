@@ -317,7 +317,7 @@ function SolicitacaoPainel({ l, alertas, srv, onFeito, onCancel }: { l: Linha; a
   }
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-emerald-500/40 bg-emerald-600/5 p-2.5 dark:bg-emerald-500/10">
-      <div className="text-[11px] font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
+      <div className="text-xs font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
         📨 Solicitação pro {l.responsible ?? "gestor"}
         {reforco ? <span className="ml-2 font-normal normal-case">· já teve solicitação antes: a IA escreveu como reforço</span> : null}
       </div>
@@ -328,7 +328,7 @@ function SolicitacaoPainel({ l, alertas, srv, onFeito, onCancel }: { l: Linha; a
           onChange={(e) => setTexto(e.target.value)}
           rows={Math.min(14, Math.max(6, texto.split("\n").length + 1))}
           aria-label="Solicitação pro gestor"
-          className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm leading-relaxed dark:border-white/10 dark:bg-[#141924]"
+          className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]"
         />
       ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -407,7 +407,7 @@ function CerebroModal({ onClose }: { onClose: () => void }) {
   }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Cérebro da IA">
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="text-base font-semibold">🧠 Cérebro da IA</h2>
           <button onClick={onClose} aria-label="Fechar" className="rounded px-2 text-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">×</button>
@@ -421,7 +421,7 @@ function CerebroModal({ onClose }: { onClose: () => void }) {
           {texto == null ? (
             <p className="text-sm text-zinc-500">Carregando…</p>
           ) : (
-            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={16} aria-label="Cérebro da IA" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#141924]" />
+            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={16} aria-label="Cérebro da IA" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]" />
           )}
           {erro ? <p className="text-xs text-red-600">{erro}</p> : null}
         </div>
@@ -539,7 +539,7 @@ export function AlertasQuadro({
           value={filtro}
           onChange={(e) => setFiltro(e.target.value)}
           aria-label="Filtrar por alerta"
-          className={`h-8 rounded-lg border bg-white px-2 text-sm dark:bg-[#141924] ${filtro ? "border-blue-500 ring-1 ring-blue-500/40" : "border-zinc-300 dark:border-white/10"}`}
+          className={`h-8 rounded-lg border bg-white px-2 text-sm dark:bg-[#14223F] ${filtro ? "border-blue-500 ring-1 ring-blue-500/40" : "border-zinc-300 dark:border-white/10"}`}
         >
           <option value="">Todos os alertas</option>
           {tipos.map(([k, v]) => (
@@ -615,7 +615,7 @@ export function AlertasQuadro({
             >
               <span className="w-3 text-xs text-zinc-400">{aberto ? "▾" : "▸"}</span>
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{l.name}</span>
-              <span className="flex shrink-0 items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
+              <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
                 {alertas.length ? (
                   <span className={`rounded-full px-2 py-0.5 font-semibold ${pior ? SEV_CLS[pior] : ""}`}>
                     {alertas.length} {alertas.length === 1 ? "alerta" : "alertas"}
@@ -633,7 +633,7 @@ export function AlertasQuadro({
 
             {aberto ? (
               <div className="border-t border-zinc-200 px-4 pt-2 pb-3 dark:border-white/10">
-                <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
                   {prio ? (
                     <span className="rounded px-1.5 py-0.5 font-semibold" style={{ color: prio.color, backgroundColor: `${prio.color}22` }}>
                       ● {prio.label}
@@ -648,7 +648,7 @@ export function AlertasQuadro({
                     ↗ Gerenciador
                   </a>
                 </div>
-                <div className="hidden grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-2 pt-1 text-[10px] font-semibold tracking-wide text-zinc-500 uppercase lg:grid">
+                <div className="hidden grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-2 pt-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase lg:grid">
                   <span>Alerta</span>
                   <span>Solicitação</span>
                 </div>
@@ -659,17 +659,17 @@ export function AlertasQuadro({
                     <div key={a.key} className={linhaGrid}>
                       <div title={a.detalhe} className={`group relative self-start rounded-md border px-2 py-1 pr-6 text-xs ${SEV_CLS[a.sev]}`}>
                         <b>{a.titulo}</b>
-                        <span className="block text-[11px] opacity-80">{a.detalhe}</span>
+                        <span className="block text-xs opacity-80">{a.detalhe}</span>
                         <button
                           onClick={() => setGelMenu((cur) => (cur === k ? null : k))}
                           title="Mandar pra geladeira"
                           aria-label={`Mandar ${a.titulo} pra geladeira`}
-                          className="absolute top-1 right-1 rounded px-0.5 text-[11px] opacity-50 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10"
+                          className="absolute top-1 right-1 rounded px-0.5 text-xs opacity-50 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10"
                         >
                           ❄
                         </button>
                         {gelMenu === k ? (
-                          <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                          <span className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                             <span className="opacity-80">Geladeira:</span>
                             {[
                               ["3 dias", addDias(cal.today, 2)],
@@ -699,7 +699,7 @@ export function AlertasQuadro({
                   <div key={`gel-${a.key}`} className={`${linhaGrid} opacity-70`}>
                     <div title={a.detalhe} className="self-start rounded-md border border-dashed border-sky-500/50 bg-sky-500/5 px-2 py-1 text-xs text-sky-700 dark:text-sky-300">
                       ❄ <b>{a.titulo}</b>
-                      <span className="block text-[11px]">
+                      <span className="block text-xs">
                         na geladeira até {fmtDia(geladeira.gel[`${l.id}|${a.key}`])} ·{" "}
                         <button onClick={() => void geladeira.congelar(l.id, a.key, null)} className="underline hover:no-underline">
                           tirar
@@ -712,7 +712,7 @@ export function AlertasQuadro({
 
                 {pendentes.length || (verResolvidos && okHoje.length) ? (
                   <div className="flex flex-col gap-1.5 border-t border-zinc-100 py-2 dark:border-white/5">
-                    <span className="text-[10px] font-semibold tracking-wide text-zinc-500 uppercase">Solicitações pro gestor</span>
+                    <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Solicitações pro gestor</span>
                     {[...pendentes, ...(verResolvidos ? okHoje : [])].map((s) => (
                       <div
                         key={s.id}
@@ -728,7 +728,7 @@ export function AlertasQuadro({
                           className="mt-1 shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] text-zinc-500">
+                          <div className="text-xs text-zinc-500">
                             {s.titulo.replace(/^Ordem/, "Solicitação")} · {ago(s.created_at)}
                             {s.status === "feita" ? " · ✓ OK do gestor" : " · esperando o OK"}
                           </div>
@@ -769,7 +769,7 @@ export function AlertasQuadro({
       })}
 
       {cerebroAberto ? <CerebroModal onClose={() => setCerebroAberto(false)} /> : null}
-      <p className="px-1 text-[11px] text-zinc-500">
+      <p className="px-1 text-xs text-zinc-500">
         Alertas: CPA mais de {fmtBRL(CPA_ACIMA)} acima do ideal (3 dias, 2 dias, ontem) · acima de {fmtBRL(MUITO_ALTO)} fica vermelho (CPA muito alto) · gastando sem lead hoje · investimento do mês ±{fmtBRL(INV_MES_FAIXA)} ·
         investimento diário abaixo de 60% do ritmo médio (verba ÷ dias do mês) · não gastou hoje (após 11h) · falha de pagamento · saldo baixo · erro na conta · sem otimização há +48h.
         ❄ manda um alerta pra geladeira (3 dias, 7 dias ou até o fim do mês): ele continua visível, mas apagado, e não conta — cliente só com alertas na geladeira sai do quadro.

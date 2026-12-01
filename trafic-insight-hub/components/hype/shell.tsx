@@ -46,8 +46,8 @@ export function HypeShell({ email, children }: { email: string | null; children:
     }
   }
   return (
-    <div className={`${theme} flex min-h-screen flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0e14] dark:text-zinc-100`}>
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#0b0e14]/85">
+    <div className={`${theme} flex min-h-screen flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-[#070F1F] dark:text-zinc-100`}>
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#070F1F]/85">
         <div className="flex h-12 items-center gap-2 overflow-x-auto px-3 lg:px-6">
           <AgencySwitch active="hype" />
           <nav className="flex items-center gap-0.5">

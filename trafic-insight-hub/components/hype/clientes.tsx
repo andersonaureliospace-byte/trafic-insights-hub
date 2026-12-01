@@ -41,8 +41,8 @@ const STATUS: Record<Cli["status"], { t: string; c: string }> = {
   pausado: { t: "Pausado", c: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-300" },
   cancelado: { t: "Cancelado", c: "bg-red-500/15 text-red-700 dark:text-red-300" },
 };
-const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
-const area = "rounded-lg border border-zinc-300 bg-white p-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
+const area = "rounded-lg border border-zinc-300 bg-white p-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 function Campo({ label, dica, children }: { label: string; dica?: string; children: ReactNode }) {
   return (
@@ -101,8 +101,8 @@ function Ficha({ c, onClose, onSaved }: { c: Cli; onClose: () => void; onSaved: 
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <aside className="flex h-full w-full max-w-2xl flex-col border-l border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[#0d1119]" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Ficha de ${f.nome}`}>
-        <header className="flex items-center gap-2 border-b border-zinc-200 bg-white p-3 dark:border-white/10 dark:bg-[#10141d]">
+      <aside className="flex h-full w-full max-w-2xl flex-col border-l border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[#0B1730]" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Ficha de ${f.nome}`}>
+        <header className="flex items-center gap-2 border-b border-zinc-200 bg-white p-3 dark:border-white/10 dark:bg-[#0D1830]">
           <div className="min-w-0 flex-1">
             <div className="truncate font-semibold">{f.nome}</div>
             <div className="text-xs text-zinc-500">{[f.nicho, f.cidade].filter(Boolean).join(" · ")}</div>

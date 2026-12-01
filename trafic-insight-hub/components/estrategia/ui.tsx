@@ -35,12 +35,12 @@ const SEV_CLASS: Record<Sev, string> = {
   ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
 };
 export function SevBadge({ sev }: { sev: Sev }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase ${SEV_CLASS[sev]}`}>{SEV_LABEL[sev]}</span>;
+  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide uppercase ${SEV_CLASS[sev]}`}>{SEV_LABEL[sev]}</span>;
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-[#121722] ${className}`}>{children}</div>
+    <div className={`rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-[#0D1830] ${className}`}>{children}</div>
   );
 }
 
@@ -70,7 +70,7 @@ export function Btn({
       className={`${small ? "h-7 px-2 text-xs" : "h-9 px-3 text-sm"} inline-flex items-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-50 ${
         primary
           ? "bg-blue-600 text-white hover:bg-blue-700"
-          : "border border-zinc-300 bg-white hover:bg-zinc-100 dark:border-white/10 dark:bg-[#141924] dark:hover:bg-white/5"
+          : "border border-zinc-300 bg-white hover:bg-zinc-100 dark:border-white/10 dark:bg-[#14223F] dark:hover:bg-white/5"
       }`}
     >
       {children}

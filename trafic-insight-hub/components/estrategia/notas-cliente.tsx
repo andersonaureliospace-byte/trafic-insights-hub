@@ -130,7 +130,7 @@ export function NotasCliente({ clienteId, compacto = false }: { clienteId: strin
             onChange={(e) => setTexto(e.target.value)}
             rows={3}
             placeholder="O que fazer nessa conta: testes, ajustes, combinado com o cliente…"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <div className="flex items-center gap-2">
             <button
@@ -161,7 +161,7 @@ export function NotasCliente({ clienteId, compacto = false }: { clienteId: strin
             <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
               {notas.map((n) => (
                 <li key={n.id} className="rounded-md bg-zinc-50 px-2.5 py-2 text-sm dark:bg-white/[0.03]">
-                  <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                  <div className="mb-1 flex items-center justify-between gap-2 text-xs text-zinc-500">
                     <span className="tabular-nums">
                       {fmt(n.at)}
                       {n.enviadaEm ? <span className="ml-1.5 text-emerald-600 dark:text-emerald-400">· enviada pro {n.gestor ?? "gestor"} {fmt(n.enviadaEm)}</span> : null}

@@ -125,7 +125,7 @@ export function WhatsappPanel({ onClose, onUnread }: { onClose: () => void; onUn
   const current = (chats ?? []).find((c) => c.chat_jid === sel) ?? null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-[#0f131c]">
+    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-[#0D1830]">
       {current ? (
         <ChatView
           key={current.chat_jid}
@@ -140,7 +140,7 @@ export function WhatsappPanel({ onClose, onUnread }: { onClose: () => void; onUn
         <>
           <div className="flex items-center gap-1 border-b border-zinc-200 px-3 py-2 dark:border-white/10">
             <span className="text-sm font-semibold">WhatsApp</span>
-            {totalUnread ? <span className="rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white">{totalUnread}</span> : null}
+            {totalUnread ? <span className="rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white">{totalUnread}</span> : null}
             <div className="ml-auto flex items-center gap-1">
               <button onClick={() => setConfig(true)} title="Escolher os grupos (por cliente ou à mão)" className="h-8 w-8 rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">
                 ⚙
@@ -182,11 +182,11 @@ export function WhatsappPanel({ onClose, onUnread }: { onClose: () => void; onUn
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className={`min-w-0 flex-1 truncate text-sm ${c.unread ? "font-semibold" : ""}`}>{label(c)}</span>
-                    <span className={`shrink-0 text-[11px] ${c.unread ? "text-emerald-600" : "text-zinc-400"}`}>{fmtTime(c.last_message_at)}</span>
+                    <span className={`shrink-0 text-xs ${c.unread ? "text-emerald-600" : "text-zinc-400"}`}>{fmtTime(c.last_message_at)}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{c.last_preview ?? (c.ad_account_ids.length ? c.name : "")}</span>
-                    {c.unread ? <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white">{c.unread}</span> : null}
+                    {c.unread ? <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white">{c.unread}</span> : null}
                   </span>
                 </span>
               </button>
@@ -325,7 +325,7 @@ function ChatView({ chat, title, onBack }: { chat: Chat; title: string; onBack?:
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{title}</p>
-          {chat.ad_account_ids.length ? <p className="truncate text-[11px] text-zinc-500">{chat.name}</p> : null}
+          {chat.ad_account_ids.length ? <p className="truncate text-xs text-zinc-500">{chat.name}</p> : null}
         </div>
       </div>
       <div
@@ -334,7 +334,7 @@ function ChatView({ chat, title, onBack }: { chat: Chat; title: string; onBack?:
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-zinc-50 px-3 py-2 dark:bg-[#0b0e14]"
+        className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-zinc-50 px-3 py-2 dark:bg-[#070F1F]"
       >
         {hasMore ? (
           <div className="py-1 text-center">
@@ -353,18 +353,18 @@ function ChatView({ chat, title, onBack }: { chat: Chat; title: string; onBack?:
             <Fragment key={m.message_id}>
               {newDay ? (
                 <div className="py-1 text-center">
-                  <span className="rounded-md bg-white px-2 py-0.5 text-[11px] text-zinc-500 shadow-sm dark:bg-white/10">{dayLabel(m.ts)}</span>
+                  <span className="rounded-md bg-white px-2 py-0.5 text-xs text-zinc-500 shadow-sm dark:bg-white/10">{dayLabel(m.ts)}</span>
                 </div>
               ) : null}
               <div className={`group flex ${m.from_me ? "justify-end" : "justify-start"}`}>
                 <div
                   className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm ${
-                    m.from_me ? "bg-emerald-100 text-zinc-900 dark:bg-emerald-900/50 dark:text-zinc-100" : "bg-white dark:bg-[#1a2030]"
+                    m.from_me ? "bg-emerald-100 text-zinc-900 dark:bg-emerald-900/50 dark:text-zinc-100" : "bg-white dark:bg-[#1A2B4D]"
                   }`}
                 >
-                  {!m.from_me ? <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">{m.sender_name ?? "—"}</p> : null}
+                  {!m.from_me ? <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{m.sender_name ?? "—"}</p> : null}
                   {quoted || m.quoted_id ? (
-                    <p className="mb-1 truncate rounded border-l-2 border-emerald-500 bg-black/5 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-white/5 dark:text-zinc-400">
+                    <p className="mb-1 truncate rounded border-l-2 border-emerald-500 bg-black/5 px-1.5 py-0.5 text-xs text-zinc-600 dark:bg-white/5 dark:text-zinc-400">
                       {quoted ? `${quoted.from_me ? "Você" : quoted.sender_name ?? ""}: ${quoted.body ?? ""}` : "Resposta a uma mensagem"}
                     </p>
                   ) : null}
@@ -392,11 +392,11 @@ function ChatView({ chat, title, onBack }: { chat: Chat; title: string; onBack?:
                   <div className="mt-0.5 flex items-center justify-end gap-2">
                     <button
                       onClick={() => setReply(m)}
-                      className="text-[10px] text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 hover:text-emerald-600 focus:opacity-100"
+                      className="text-[11px] text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 hover:text-emerald-600 focus:opacity-100"
                     >
                       Responder
                     </button>
-                    <span className="text-[10px] text-zinc-400">{new Date(m.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="text-[11px] text-zinc-400">{new Date(m.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
                   </div>
                 </div>
               </div>
@@ -428,7 +428,7 @@ function ChatView({ chat, title, onBack }: { chat: Chat; title: string; onBack?:
             }}
             rows={Math.min(5, Math.max(1, text.split("\n").length))}
             placeholder="Mensagem (Enter envia, Shift+Enter pula linha)"
-            className="min-h-9 flex-1 resize-none rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="min-h-9 flex-1 resize-none rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <button
             onClick={() => void send()}
@@ -525,10 +525,10 @@ function ConfigDialog({ chats, onClose, onSaved }: { chats: Chat[]; onClose: () 
     }
   }
 
-  const sel = "h-8 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#141924]";
+  const sel = "h-8 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#14223F]";
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={saving ? undefined : onClose}>
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-[#121722]" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-[#0D1830]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-white/10">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-semibold">Grupos do WhatsApp no Hub</h3>
@@ -563,7 +563,7 @@ function ConfigDialog({ chats, onClose, onSaved }: { chats: Chat[]; onClose: () 
                     {suggest ? (
                       <button
                         onClick={() => setByAccount((m) => ({ ...m, [b.ad_account_id]: suggest }))}
-                        className="mt-1 text-[11px] text-blue-600 hover:underline dark:text-blue-400"
+                        className="mt-1 text-xs text-blue-600 hover:underline dark:text-blue-400"
                         title="Grupo que já está cadastrado pra esse cliente (envio de Pix/relatório)"
                       >
                         Usar o grupo do Pix: {groupName.get(suggest)}
@@ -593,7 +593,7 @@ function ConfigDialog({ chats, onClose, onSaved }: { chats: Chat[]; onClose: () 
                     }
                   />
                   <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                  {Object.values(byAccount).includes(g.id) ? <span className="text-[10px] text-zinc-400">cliente</span> : null}
+                  {Object.values(byAccount).includes(g.id) ? <span className="text-[11px] text-zinc-400">cliente</span> : null}
                 </label>
               ))}
             </div>

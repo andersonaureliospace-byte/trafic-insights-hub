@@ -88,7 +88,7 @@ const num = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 // Campo obrigatório sem preencher: borda vermelha
 const pendCls = "h-9 w-full rounded-lg border border-red-500 bg-red-500/5 px-2.5 text-sm ring-1 ring-red-500/30 dark:bg-red-500/10";
 
@@ -111,7 +111,7 @@ export function pendenciasFicha(
 function Field({ label, htmlFor, children, pend, alerta }: { label: string; htmlFor?: string; children: React.ReactNode; pend?: boolean; alerta?: boolean }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className={`text-[11px] font-semibold tracking-wide uppercase ${pend || alerta ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+      <label htmlFor={htmlFor} className={`text-xs font-semibold tracking-wide uppercase ${pend || alerta ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
         {label}
         {pend ? " · falta preencher" : ""}
       </label>
@@ -304,7 +304,7 @@ export function FichaCliente({
       {titulo ? (
         <div>
           <h2 className="text-lg font-semibold">{cur.name}</h2>
-          <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">Ficha do cliente</div>
+          <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Ficha do cliente</div>
         </div>
       ) : null}
       {cur.archived ? (
@@ -496,7 +496,7 @@ function Cpa90d({ c }: { c: { cpa90d: number | null; cpa90dExact: number | null;
   const periodo = since && until ? `${fmtYmd(since)} a ${fmtYmd(until)}` : null;
   return (
     <div className="-mt-1 rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10" title="Calculado no dia 1 de cada mês com os últimos 90 dias. Arredondado pra cima no real inteiro.">
-      <div className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">CPA médio 90 dias</div>
+      <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">CPA médio 90 dias</div>
       {c.cpa90dPeriod == null ? (
         <div className="text-sm text-zinc-400">Ainda não calculado (sai no dia 1)</div>
       ) : c.cpa90d == null ? (

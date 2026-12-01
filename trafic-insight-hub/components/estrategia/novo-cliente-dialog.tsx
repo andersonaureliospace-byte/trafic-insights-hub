@@ -9,7 +9,7 @@ import type { AdAccount } from "@/lib/meta/insights";
 // exibidas + preencher a ficha). Aqui faz as duas coisas de uma vez: escolhe a conta de anúncio da Meta, preenche a ficha
 // e a conta já entra nas "Contas exibidas" (as automações e as outras telas passam a ver o cliente).
 
-const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const num = (s: string): number | null => {
   const t = s.trim().replace(/\./g, "").replace(",", ".");
@@ -27,7 +27,7 @@ async function send(url: string, method: string, body: unknown) {
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+      <label htmlFor={htmlFor} className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
         {label}
       </label>
       {children}
@@ -169,7 +169,7 @@ export function NovoClienteDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Novo cliente">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#121722]">
+      <div className="flex max-h-[92vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0D1830]">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Novo cliente</h2>
           <button onClick={onClose} aria-label="Fechar" className="h-8 w-8 rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">✕</button>
@@ -179,7 +179,7 @@ export function NovoClienteDialog({
           {conta ? (
             <div className="flex h-10 items-center gap-2 rounded-lg border border-blue-600 bg-blue-600/10 px-3">
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-blue-700 dark:text-blue-300">{conta.name}</span>
-              <span className="font-mono text-[11px] text-zinc-500">{conta.account_id}</span>
+              <span className="font-mono text-xs text-zinc-500">{conta.account_id}</span>
               <Btn small onClick={() => setConta(null)}>Trocar</Btn>
             </div>
           ) : (
@@ -231,8 +231,8 @@ export function NovoClienteDialog({
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-white/5"
                       >
                         <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                        {st ? <span className="text-[11px] text-zinc-500">{st === "ativo" ? "já é cliente" : "arquivado"}</span> : null}
-                        <span className="font-mono text-[11px] text-zinc-400">{a.account_id}</span>
+                        {st ? <span className="text-xs text-zinc-500">{st === "ativo" ? "já é cliente" : "arquivado"}</span> : null}
+                        <span className="font-mono text-xs text-zinc-400">{a.account_id}</span>
                       </button>
                     );
                   })

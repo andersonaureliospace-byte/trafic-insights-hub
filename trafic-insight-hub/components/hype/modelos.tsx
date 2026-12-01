@@ -17,7 +17,7 @@ interface Modelo {
 }
 
 const NICHOS_INICIAIS = ["Limpa-fossa e desentupidora", "Marmoraria", "Limpeza de estofados"];
-const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const input = "h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 
 export function Modelos() {
   const [modelos, setModelos] = useState<Modelo[]>([]);
@@ -176,7 +176,7 @@ export function Modelos() {
               spellCheck={false}
               placeholder="Cole aqui o HTML que o ChatGPT gerou…"
               aria-label="HTML do modelo"
-              className="mt-3 w-full rounded-lg border border-zinc-300 bg-white p-3 font-mono text-[12px] dark:border-white/10 dark:bg-[#0f131c]"
+              className="mt-3 w-full rounded-lg border border-zinc-300 bg-white p-3 font-mono text-[12px] dark:border-white/10 dark:bg-[#0D1830]"
             />
             {faltando.length ? (
               <p className="mt-1 text-xs text-red-600 dark:text-red-400">Faltam marcadores obrigatórios: {faltando.map((k) => `{{${k}}}`).join(", ")}</p>

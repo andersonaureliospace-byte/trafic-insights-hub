@@ -15,6 +15,7 @@ export interface DisparoPart {
   mime?: string;
   fileName?: string;
   bytes?: number;
+  ptt?: boolean; // Etapa 378: áudio vai como "áudio gravado" (mensagem de voz) em vez de arquivo de áudio
 }
 
 export interface DisparoAlvo {
@@ -26,7 +27,12 @@ export interface DisparoAlvo {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const LOCK_MS = 58_000;
 
-function mediaKind(mime: string, bytes: number): WhatsappMediaType {
+// Etapa 378: MP3 e outros áudios. Alguns navegadores (Windows) mandam o MP3 sem tipo — aí vale a extensão do arquivo.
+const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|amr)$/i;
+export const isAudio = (mime: string, fileName = "") => mime.startsWith("audio/") || AUDIO_EXT.test(fileName);
+
+function mediaKind(mime: string, bytes: number, fileName = ""): WhatsappMediaType {
+  if (isAudio(mime, fileName)) return "audio";
   if (mime.startsWith("image/")) return "image";
   // O WhatsApp só toca como vídeo até ~16 MB e em MP4; acima disso vai como arquivo (igual aos Feedbacks).
   if (mime.startsWith("video/")) return mime.includes("mp4") && bytes <= WHATSAPP_VIDEO_MAX_BYTES ? "video" : "document";
@@ -44,6 +50,7 @@ export function cleanParts(raw: unknown): DisparoPart[] {
       mime: p.kind === "media" ? String(p.mime ?? "") : undefined,
       fileName: p.kind === "media" ? String(p.fileName ?? "") : undefined,
       bytes: p.kind === "media" ? Number(p.bytes ?? 0) : undefined,
+      ptt: p.kind === "media" && p.ptt === true ? true : undefined,
     }))
     .filter((p) => (p.kind === "media" ? /^https?:\/\//.test(p.url ?? "") : p.text.trim()));
   if (parts.length === 0) throw new Error("Nada pra enviar.");
@@ -92,7 +99,15 @@ export async function createDisparo(
 async function sendPart(creds: WhatsappCreds, groupId: string, cliente: string, p: DisparoPart) {
   const fill = (t: string) => t.replaceAll("{cliente}", cliente);
   if (p.kind === "media" && p.url) {
-    await sendMedia(creds, groupId, { url: p.url, type: mediaKind(p.mime ?? "", Number(p.bytes ?? 0)), caption: fill(p.text ?? ""), fileName: p.fileName });
+    const kind = mediaKind(p.mime ?? "", Number(p.bytes ?? 0), p.fileName ?? "");
+    if (kind === "audio") {
+      // Etapa 378: áudio não leva legenda no WhatsApp — manda o áudio e, se tiver texto, ele vai logo depois.
+      await sendMedia(creds, groupId, { url: p.url, type: p.ptt ? "ptt" : "audio", fileName: p.fileName });
+      const legenda = fill(p.text ?? "").trim();
+      if (legenda) await sendText(creds, groupId, legenda);
+      return;
+    }
+    await sendMedia(creds, groupId, { url: p.url, type: kind, caption: fill(p.text ?? ""), fileName: p.fileName });
   } else {
     const text = fill(p.text ?? "").trim();
     if (text) await sendText(creds, groupId, text);

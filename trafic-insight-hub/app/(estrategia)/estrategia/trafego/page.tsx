@@ -26,7 +26,7 @@ function fmtIdade(ms: number): string {
 }
 
 export default function TrafegoPage() {
-  const { ui, role } = useEstr();
+  const { ui, setUi, role } = useEstr();
   const isGestor = role === "gestor"; // Etapa 352: gestor — sem a aba Alertas (nem a busca de saldo/pagamento)
   const { linhas, loading, error, at, reload, refreshFicha } = useCarteira();
   const [tab, setTab] = useState<"acomp" | "graficos" | "alertas">("acomp");
@@ -166,6 +166,35 @@ export default function TrafegoPage() {
     () => visible.filter((l) => alertasDe(l, srv, undefined, at ?? 0).some((a) => !naGeladeira(geladeira.gel, l.id, a.key))).length,
     [visible, srv, at, geladeira.gel],
   );
+  // Dez/2026: cartões de resumo no topo (situação da carteira em 2 segundos).
+  const nPagamento = visible.filter((l) => pagamento[l.id]).length;
+  const nSemOtim = useMemo(() => {
+    const acts = srv?.activities;
+    if (!acts || Object.keys(acts).length === 0) return null;
+    return visible.filter((l) => {
+      const a = acts[l.id];
+      if (!a) return false; // conta ainda sem leitura
+      const last = a.find((x) => x.relevant);
+      return !last || agora - Date.parse(last.time) >= 3 * 86_400_000;
+    }).length;
+  }, [srv, visible, agora]);
+  const resumo: Array<{ label: string; valor: string; dica: string; cor: string; onClick?: () => void }> = [
+    { label: "Contas na carteira", valor: String(visible.length), dica: ui.resp ? "no filtro de responsável" : "todas as contas exibidas", cor: "" },
+    ...(isGestor
+      ? []
+      : [{ label: "Em alerta", valor: String(nAlertas), dica: "ver a aba Alertas", cor: nAlertas ? "text-red-600 dark:text-red-400" : "", onClick: () => setTab("alertas") }]),
+    { label: "Saldo ou pagamento", valor: String(nPagamento), dica: nPagamento ? "linhas em vermelho no quadro" : "tudo certo", cor: nPagamento ? "text-amber-600 dark:text-amber-400" : "" },
+    {
+      label: "Sem otimização há 3+ dias",
+      valor: nSemOtim == null ? "…" : String(nSemOtim),
+      dica: "ordenar pelas mais antigas",
+      cor: nSemOtim ? "text-amber-600 dark:text-amber-400" : "",
+      onClick: () => {
+        setTab("acomp");
+        setUi({ sort: "otim" });
+      },
+    },
+  ];
   const atLabel = at
     ? new Date(at).toDateString() === new Date().toDateString()
       ? `atualizado às ${hhmm(at)}`
@@ -174,7 +203,7 @@ export default function TrafegoPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Acompanhamento" sub={`Visão das contas da carteira${atLabel ? ` · ${atLabel}` : ""}`}>
+      <PageHeader title="Acompanhamento" sub={atLabel ? `● ${atLabel.charAt(0).toUpperCase()}${atLabel.slice(1)} · atualiza sozinho a cada 30 min em horário comercial` : "Visão das contas da carteira"}>
         <Btn primary onClick={() => refresh(true)} disabled={loading}>
           {loading ? "Atualizando…" : "Atualizar"}
         </Btn>
@@ -191,6 +220,26 @@ export default function TrafegoPage() {
           </Btn>
         </div>
       ) : null}
+
+      <section aria-label="Resumo" className={`grid grid-cols-2 gap-3 px-4 pb-4 lg:px-6 ${resumo.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+        {resumo.map((k) => {
+          const corpo = (
+            <>
+              <div className="text-xs font-medium text-zinc-500">{k.label}</div>
+              <div className={`mt-1 font-display text-3xl font-extrabold tabular-nums ${k.cor}`}>{k.valor}</div>
+              <div className="mt-0.5 text-xs text-zinc-500">{k.dica}</div>
+            </>
+          );
+          const cls = "rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-left dark:border-white/10 dark:bg-[#0D1830]";
+          return k.onClick ? (
+            <button key={k.label} onClick={k.onClick} className={`${cls} transition-colors hover:border-blue-400 dark:hover:border-blue-400/60`}>
+              {corpo}
+            </button>
+          ) : (
+            <div key={k.label} className={cls}>{corpo}</div>
+          );
+        })}
+      </section>
 
       <div className="px-4 lg:px-6">
         <div role="tablist" className="flex gap-1 border-b border-zinc-200 dark:border-white/10">
@@ -219,7 +268,7 @@ export default function TrafegoPage() {
             >
               {label}
               {k === "alertas" && nAlertas > 0 ? (
-                <span className="ml-1.5 rounded-full bg-red-500/15 px-1.5 text-[11px] font-bold text-red-700 tabular-nums dark:text-red-300">{nAlertas}</span>
+                <span className="ml-1.5 rounded-full bg-red-500/15 px-1.5 text-xs font-bold text-red-700 tabular-nums dark:text-red-300">{nAlertas}</span>
               ) : null}
             </button>
           ))}

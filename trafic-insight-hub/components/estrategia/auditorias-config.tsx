@@ -79,14 +79,14 @@ export function GroupPicker({
         <span className="truncate">{value ? `👥 ${value.name}` : allowDefault ? `Padrão${defaultName ? `: ${defaultName}` : " (sem grupo)"}` : "Escolher grupo…"}</span>
       </button>
       {open ? (
-        <div className="absolute right-0 z-20 mt-1 w-72 rounded-lg border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#121722]">
+        <div className="absolute right-0 z-20 mt-1 w-72 rounded-lg border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#0D1830]">
           <input
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar grupo…"
             aria-label="Buscar grupo"
-            className="mb-2 h-8 w-full rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]"
+            className="mb-2 h-8 w-full rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
           />
           <div className="max-h-56 overflow-y-auto">
             {allowDefault ? (
@@ -234,7 +234,7 @@ export function AuditoriasConfig() {
                 const v = e.target.value.replace(/\D/g, "") || null;
                 if (v !== (cfg.myWhatsapp ?? null)) void save({ ...cfg, myWhatsapp: v });
               }}
-              className="h-8 w-36 rounded-lg border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#141924]"
+              className="h-8 w-36 rounded-lg border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#14223F]"
             />
           </div>
         </div>
@@ -252,7 +252,7 @@ export function AuditoriasConfig() {
                 <div className="min-w-0 flex-1 basis-72">
                   <div className="text-sm font-medium">{c.name}</div>
                   <div className="text-xs text-zinc-500">{c.what}</div>
-                  <div className="text-[11px] text-zinc-400">
+                  <div className="text-xs text-zinc-400">
                     {c.when} · {c.calls}
                   </div>
                 </div>
@@ -300,7 +300,7 @@ export function AuditoriasConfig() {
             ))}
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <select value={newTime} onChange={(e) => setNewTime(e.target.value)} aria-label="Novo horário" className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#141924]">
+            <select value={newTime} onChange={(e) => setNewTime(e.target.value)} aria-label="Novo horário" className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]">
               {SLOTS.map((s) => (
                 <option key={s} value={s}>{s.replace(":", "h")}</option>
               ))}
@@ -362,7 +362,7 @@ export function AuditoriasConfig() {
           <div className="max-h-80 overflow-auto">
             <table className="w-full min-w-[560px] text-xs">
               <thead>
-                <tr className="text-left text-[10px] tracking-wide text-zinc-500 uppercase">
+                <tr className="text-left text-[11px] tracking-wide text-zinc-500 uppercase">
                   <th className="px-4 py-2">Quando</th>
                   <th className="px-2 py-2">Conferência</th>
                   <th className="px-2 py-2">Lote</th>

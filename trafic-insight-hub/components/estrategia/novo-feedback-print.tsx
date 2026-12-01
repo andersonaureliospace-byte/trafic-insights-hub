@@ -21,7 +21,7 @@ interface Anexo {
   error: string | null;
 }
 
-const inputCls = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]";
+const inputCls = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const keyOf = () => Math.random().toString(36).slice(2, 10);
 export interface Fatia {
@@ -341,7 +341,7 @@ export function NovoFeedbackPrint({
   if (rev) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center gap-3 bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Revisar e enviar feedback">
-        <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]">
+        <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
           <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-white/10">
             <h2 className="truncate text-base font-semibold">
               📸 Feedback · {cliente?.name}
@@ -355,7 +355,7 @@ export function NovoFeedbackPrint({
           </div>
           <div className="flex flex-col gap-3 overflow-y-auto p-5">
             <div className="rounded-lg bg-[#efeae2] p-3 dark:bg-[#0b141a]">
-              <p className="mb-2 text-center text-[11px] text-zinc-500">{rev.grupo ? `Vai pro grupo “${rev.grupo}”` : "Sem grupo de WhatsApp vinculado a esse cliente"}</p>
+              <p className="mb-2 text-center text-xs text-zinc-500">{rev.grupo ? `Vai pro grupo “${rev.grupo}”` : "Sem grupo de WhatsApp vinculado a esse cliente"}</p>
               {rev.prints.length === 0 && rev.resumo.trim() ? (
                 <div className="ml-auto mb-1.5 w-[85%] rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-2 shadow-sm dark:bg-[#005c4b]">
                   <p className="text-sm whitespace-pre-wrap text-zinc-900 dark:text-zinc-100">{rev.resumo.trim()}</p>
@@ -372,7 +372,7 @@ export function NovoFeedbackPrint({
               ))}
             </div>
             {rev.aiErro ? <p className="text-xs text-amber-600">A IA não conseguiu escrever ({rev.aiErro}). Escreva o texto abaixo.</p> : null}
-            <label className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase" htmlFor="fp-rev">{rev.prints.length ? "Texto (vai de legenda no print)" : "Mensagem"}</label>
+            <label className="text-xs font-semibold tracking-wide text-zinc-500 uppercase" htmlFor="fp-rev">{rev.prints.length ? "Texto (vai de legenda no print)" : "Mensagem"}</label>
             <textarea
               id="fp-rev"
               value={rev.resumo}
@@ -389,12 +389,12 @@ export function NovoFeedbackPrint({
                   type="datetime-local"
                   value={quandoAg}
                   onChange={(e) => setQuandoAg(e.target.value)}
-                  className="h-8 rounded-md border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#141924]"
+                  className="h-8 rounded-md border border-zinc-300 bg-white px-2 text-xs dark:border-white/10 dark:bg-[#14223F]"
                 />
                 <Btn small primary onClick={() => void agendar()} disabled={enviando || !rev.grupo || !quandoAg}>
                   {enviando ? "Programando…" : "Confirmar"}
                 </Btn>
-                <span className="text-[11px] text-zinc-500">Sai em até 15 min depois do horário escolhido.</span>
+                <span className="text-xs text-zinc-500">Sai em até 15 min depois do horário escolhido.</span>
               </div>
             ) : null}
             {erro ? <div className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{erro}</div> : null}
@@ -417,7 +417,7 @@ export function NovoFeedbackPrint({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center gap-3 bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Feedback por print">
-      <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#121722]">
+      <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="text-base font-semibold">📸 Feedback por print</h2>
           <button onClick={onClose} disabled={gerando} aria-label="Fechar" className="rounded px-2 text-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">×</button>
@@ -426,7 +426,7 @@ export function NovoFeedbackPrint({
         <div className="flex flex-col gap-4 overflow-y-auto p-5">
           {/* cliente */}
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">1. Cliente</span>
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">1. Cliente</span>
             {cliente && !abrirCli ? (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
@@ -437,7 +437,7 @@ export function NovoFeedbackPrint({
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Abrir no Gerenciador de Anúncios"
-                      className="ml-2 rounded border border-zinc-300 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-600/10 dark:border-white/10 dark:text-blue-300"
+                      className="ml-2 rounded border border-zinc-300 px-1.5 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-600/10 dark:border-white/10 dark:text-blue-300"
                     >
                       ↗ Gerenciador
                     </a>
@@ -447,27 +447,27 @@ export function NovoFeedbackPrint({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-white/5">
-                    <div className="text-[11px] text-zinc-500">Meta de CPA</div>
+                    <div className="text-xs text-zinc-500">Meta de CPA</div>
                     <div className="text-base font-semibold tabular-nums">{cliente.cpaTarget != null ? brl(cliente.cpaTarget) : "—"}</div>
                   </div>
                   <div className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-white/5">
-                    <div className="text-[11px] text-zinc-500">Investimento mensal</div>
+                    <div className="text-xs text-zinc-500">Investimento mensal</div>
                     <div className="text-base font-semibold tabular-nums">{cliente.monthly != null ? brl(cliente.monthly) : "—"}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <label htmlFor="fp-periodo" className="text-[11px] text-zinc-500">Período das métricas</label>
+                  <label htmlFor="fp-periodo" className="text-xs text-zinc-500">Período das métricas</label>
                   <select
                     id="fp-periodo"
                     value={periodo}
                     onChange={(e) => setPeriodo(e.target.value as CpaPeriod)}
-                    className="h-7 rounded-md border border-zinc-300 bg-white px-1.5 text-xs dark:border-white/10 dark:bg-[#141924]"
+                    className="h-7 rounded-md border border-zinc-300 bg-white px-1.5 text-xs dark:border-white/10 dark:bg-[#14223F]"
                   >
                     {CPA_PERIODS.map((p) => (
                       <option key={p.id} value={p.id}>{p.label}</option>
                     ))}
                   </select>
-                  {!comparacao ? <span className="text-[11px] text-zinc-500">sem números (clique em Atualizar no Acompanhamento)</span> : null}
+                  {!comparacao ? <span className="text-xs text-zinc-500">sem números (clique em Atualizar no Acompanhamento)</span> : null}
                 </div>
                 {(() => {
                   // Etapa 351: leads do período + investimento do mês (atrasado/adiantado) + investimento diário real.
@@ -481,12 +481,12 @@ export function NovoFeedbackPrint({
                   return (
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10">
-                        <div className="truncate text-[11px] text-zinc-500">Leads · {atual?.label ?? "período"}</div>
+                        <div className="truncate text-xs text-zinc-500">Leads · {atual?.label ?? "período"}</div>
                         <div className="text-base font-semibold tabular-nums">{fmtN(atual?.leads ?? null)}</div>
-                        <div className="text-[11px] text-zinc-500 tabular-nums">CPA {atual ? fmtCpaF(cpaFatia(atual)) : "—"}</div>
+                        <div className="text-xs text-zinc-500 tabular-nums">CPA {atual ? fmtCpaF(cpaFatia(atual)) : "—"}</div>
                       </div>
                       <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10" title="Gasto do dia 01 até ontem × o que devia ter gasto (verba ÷ dias do mês × dias que passaram)">
-                        <div className="text-[11px] text-zinc-500">Investimento do mês</div>
+                        <div className="text-xs text-zinc-500">Investimento do mês</div>
                         <div
                           className={`text-base font-semibold tabular-nums ${
                             gap == null ? "" : Math.abs(gap) < 10 ? "text-emerald-600 dark:text-emerald-400" : gap > 0 ? "text-amber-600 dark:text-amber-400" : "text-blue-600 dark:text-blue-400"
@@ -494,14 +494,14 @@ export function NovoFeedbackPrint({
                         >
                           {gap == null ? "—" : Math.abs(gap) < 10 ? "Em dia" : gap > 0 ? `${brl(gap)} atrasado` : `${brl(-gap)} adiantado`}
                         </div>
-                        <div className="text-[11px] text-zinc-500 tabular-nums">{l?.nums ? `gasto até ontem ${brl(l.nums.untilYesterday)}` : "clique em Atualizar no Acompanhamento"}</div>
+                        <div className="text-xs text-zinc-500 tabular-nums">{l?.nums ? `gasto até ontem ${brl(l.nums.untilYesterday)}` : "clique em Atualizar no Acompanhamento"}</div>
                       </div>
                       <div className="rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10" title="Orçamento diário ligado agora (sem campanhas de AQUECIMENTO). Vermelho = abaixo de 60% do ritmo médio">
-                        <div className="text-[11px] text-zinc-500">Investimento diário</div>
+                        <div className="text-xs text-zinc-500">Investimento diário</div>
                         <div className={`text-base font-semibold tabular-nums ${ib.baixo ? "text-red-600 dark:text-red-400" : ""}`}>
                           {l?.dailyBudget != null ? `${brl(l.dailyBudget)}/dia` : "—"}
                         </div>
-                        <div className={`text-[11px] tabular-nums ${ib.baixo ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+                        <div className={`text-xs tabular-nums ${ib.baixo ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
                           {ib.base != null ? `${ib.baixo ? "baixo · " : ""}ritmo médio ${brl(ib.base)}/dia` : "—"}
                         </div>
                       </div>
@@ -534,7 +534,7 @@ export function NovoFeedbackPrint({
 
           {/* prints */}
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">2. Print do resultado <span className="font-normal normal-case">(opcional: a IA lê e o print vai junto no envio)</span></span>
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">2. Print do resultado <span className="font-normal normal-case">(opcional: a IA lê e o print vai junto no envio)</span></span>
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -550,7 +550,7 @@ export function NovoFeedbackPrint({
                       {/* eslint-disable-next-line @next/next/no-img-element -- prévia local */}
                       <img src={a.preview} alt="" className="h-24 w-full object-cover" />
                       {!a.path ? (
-                        <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-[10px] text-white">{a.error ? "erro" : `subindo ${a.progress}%`}</span>
+                        <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-[11px] text-white">{a.error ? "erro" : `subindo ${a.progress}%`}</span>
                       ) : null}
                       <button
                         onClick={() => {
@@ -576,7 +576,7 @@ export function NovoFeedbackPrint({
 
           {/* pontos */}
           <div className="flex flex-col gap-1">
-            <label htmlFor="fp-pontos" className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">3. Pontos de atenção (escreva e/ou fale)</label>
+            <label htmlFor="fp-pontos" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">3. Pontos de atenção (escreva e/ou fale)</label>
             <textarea
               id="fp-pontos"
               value={pontos}

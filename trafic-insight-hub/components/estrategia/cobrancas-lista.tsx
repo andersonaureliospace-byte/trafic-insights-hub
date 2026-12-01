@@ -91,7 +91,7 @@ export function CobrancasLista({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Pesquisar conta ou gestor"
           aria-label="Pesquisar conta"
-          className="h-8 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#141924]"
+          className="h-8 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]"
         />
       </div>
 
@@ -106,7 +106,7 @@ export function CobrancasLista({
               if (lista.length === 0) return null;
               return (
                 <section key={g.id}>
-                  <h3 className="sticky top-0 z-10 flex items-center gap-2 border-y border-zinc-200 bg-zinc-50 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:border-white/10 dark:bg-[#0f131b]">
+                  <h3 className="sticky top-0 z-10 flex items-center gap-2 border-y border-zinc-200 bg-zinc-50 px-4 py-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:border-white/10 dark:bg-[#0D1830]">
                     <span className={`rounded px-1.5 py-0.5 normal-case ${g.cor}`}>{g.label}</span>
                     {lista.length} {lista.length === 1 ? "conta" : "contas"}
                     {lista.some((r) => r.alerta) ? <span className="text-red-600 normal-case dark:text-red-400">· {lista.filter((r) => r.alerta).length} com alerta</span> : null}
@@ -134,11 +134,11 @@ export function CobrancasLista({
                                 {r.l.name}
                               </a>
                               {r.fundos ? (
-                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="Saldo por fundos ligado">
+                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300" title="Saldo por fundos ligado">
                                   💰 por fundos
                                 </span>
                               ) : null}
-                              {r.l.responsible ? <span className="text-[11px] text-zinc-500">· {r.l.responsible}</span> : null}
+                              {r.l.responsible ? <span className="text-xs text-zinc-500">· {r.l.responsible}</span> : null}
                             </div>
                             <div className="text-xs text-zinc-500 tabular-nums">
                               {r.erroPag ? (
@@ -163,11 +163,11 @@ export function CobrancasLista({
                             </div>
                           </div>
                           {r.erroPag ? (
-                            <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">PAGAMENTO</span>
+                            <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">PAGAMENTO</span>
                           ) : r.baixo ? (
-                            <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:text-red-300">SALDO BAIXO</span>
+                            <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-300">SALDO BAIXO</span>
                           ) : temSaldo && r.b ? (
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">OK</span>
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">OK</span>
                           ) : null}
                         </li>
                       );
@@ -178,7 +178,7 @@ export function CobrancasLista({
             })
           : null}
       </div>
-      <div className="border-t border-zinc-200 px-4 py-2 text-[11px] text-zinc-500 dark:border-white/10">
+      <div className="border-t border-zinc-200 px-4 py-2 text-xs text-zinc-500 dark:border-white/10">
         Vermelho: saldo abaixo do limite ou erro de pagamento · clique na conta pra configurar no painel da direita
       </div>
     </Card>
