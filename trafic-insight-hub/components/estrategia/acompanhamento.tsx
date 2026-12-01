@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SolicitacaoRapida } from "@/components/estrategia/solicitacoes";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { usePriorityOptions } from "@/lib/priority-context";
 import { FocoDescricao } from "@/components/foco/foco-descricao";
@@ -500,6 +501,8 @@ export function Acompanhamento({
                     >
                       {l.name}
                     </a>
+                    {/* Etapa 377: atalho de solicitação (arte/vídeo/copy) + destaque do que está em aberto */}
+                    {isGestor ? null : <SolicitacaoRapida clienteId={l.id} clienteNome={l.name} />}
                     {pagamento?.[l.id] ? (
                       <span className="mt-1 inline-block max-w-full truncate rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white" title={pagamento[l.id]}>
                         {pagamento[l.id]}

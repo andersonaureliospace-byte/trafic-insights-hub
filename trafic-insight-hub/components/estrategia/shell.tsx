@@ -11,6 +11,7 @@ import { DisparoMonitor } from "@/components/estrategia/disparo-monitor";
 import { RecarregarApp } from "@/components/estrategia/recarregar-app";
 import { NamingPopup } from "@/components/estrategia/naming-popup";
 import { AgencySwitch } from "@/components/hype/agency-switch";
+import { SinoAvisos, SolicitacoesProvider } from "@/components/estrategia/solicitacoes";
 
 // Etapa 238: casca do Hub estratégico — menu de cima (Acompanhamento, Demandas, Disparos e Configurações), botão de Modo escuro/claro e o filtro de Responsável compartilhado entre as telas.
 // Filtro e lista de responsáveis ficam no Supabase (valem em qualquer navegador); o tema fica no navegador.
@@ -156,6 +157,8 @@ export function EstrategiaShell({
   return (
     <EstrCtx.Provider value={value}>
       <GravadorProvider>
+      {/* Etapa 377: solicitações dos clientes + lembretes (sino de avisos) — só estrategista/master */}
+      <SolicitacoesProvider enabled={!isGestor}>
       {isGestor ? null : <DisparoMonitor />}
       <div className={`${theme} flex min-h-screen flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0b0e14] dark:text-zinc-100`}>
         {/* Etapa 353: auditoria de nomenclatura dos novos — só o gestor recebe o popup (dentro do tema, pra seguir o modo escuro) */}
@@ -176,6 +179,8 @@ export function EstrategiaShell({
               ) : (
                 <>
                   {role === "master" ? <Item href="/estrategia/performance">Análise de performance</Item> : null}
+                  <Item href="/estrategia/solicitacoes">Solicitações</Item>
+                  <Item href="/estrategia/lembretes">Lembretes</Item>
                   <Item href="/estrategia/feedback">Feedback</Item>
                   <Item href="/estrategia/disparos">Disparos</Item>
                   <Item href="/estrategia/configuracoes">Configurações</Item>
@@ -183,6 +188,7 @@ export function EstrategiaShell({
               )}
             </nav>
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              <SinoAvisos />
               <RecarregarApp />
               <button
                 onClick={toggleTheme}
@@ -202,6 +208,7 @@ export function EstrategiaShell({
         {/* Etapa 340: o WhatsApp lateral saiu (não era usado). */}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      </SolicitacoesProvider>
       </GravadorProvider>
     </EstrCtx.Provider>
   );
