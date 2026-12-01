@@ -8,7 +8,7 @@ import { calendarSP } from "@/lib/estrategia/calc";
 import type { Linha } from "@/components/estrategia/use-carteira";
 import type { ActivityItem } from "@/lib/estrategia/activities";
 
-// Etapa 310: Acompanhamento → Ontem × hoje. Um card por conta, só números:
+// Etapa 310 (reformulada em dez/2026 — ver CardsContas): Acompanhamento → Tendências. Antes:
 //   ontem (do backup, fixo): investimento, custo por conversa, conversas — e prioridade/sensível embaixo
 //   hoje até agora (Meta): investimento diário atual, investido, custo por conversa, conversas
 // Ordem: da pior pra melhor pelo CPA de ontem + hoje ÷ CPA ideal (gastou sem conversa = topo).
@@ -24,21 +24,9 @@ function nivel(spend: number, res: number, ideal: number | null): 0 | 1 | 2 | 3 
   const c = spend / res;
   return c >= ideal * 3 ? 3 : c > ideal ? 2 : 1;
 }
-const COR_CPA = ["text-zinc-500", "text-blue-600 dark:text-blue-300", "text-orange-600 dark:text-orange-300", "text-red-600 dark:text-red-300"];
-const BORDA = ["border-zinc-200 dark:border-white/10", "border-zinc-200 dark:border-white/10", "border-orange-400/60 dark:border-orange-400/45", "border-red-500/70 dark:border-red-400/60"];
-const RANK = [
-  "bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300",
-  "bg-blue-500/15 text-blue-700 dark:text-blue-200",
-  "bg-orange-500/15 text-orange-700 dark:text-orange-200",
-  "bg-red-500/20 text-red-700 dark:text-red-200",
-];
-const PRIO: Record<string, { label: string; cls: string; dot: string }> = {
-  critica: { label: "Crítica", cls: "bg-red-500/15 text-red-700 dark:text-red-200", dot: "bg-red-500" },
-  alta: { label: "Alta", cls: "bg-orange-500/15 text-orange-700 dark:text-orange-200", dot: "bg-orange-500" },
-  media: { label: "Média", cls: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-200", dot: "bg-yellow-500" },
-  baixa: { label: "Baixa", cls: "bg-green-500/15 text-green-700 dark:text-green-200", dot: "bg-green-500" },
-  inauguracao: { label: "Inauguração", cls: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-200", dot: "bg-zinc-400" },
-};
+// Mesmas cores do quadro de Contas: verde no ideal, laranja acima, vermelho muito acima.
+const COR_CPA = ["text-zinc-500", "text-emerald-600 dark:text-emerald-400", "text-amber-600 dark:text-amber-400", "text-red-600 dark:text-red-400"];
+
 // Etapa 311: contas marcadas como vistas somem da tela até o próximo reset (00h e 12h de Brasília) ou o botão Resetar.
 // Fica no Supabase (user_ui_prefs "cards_vistos"), igual em qualquer navegador.
 function periodoAtual(): string {
@@ -55,15 +43,6 @@ async function salvarVistos(periodo: string, ids: string[]) {
 }
 
 const cpaTxt = (spend: number, res: number) => (spend <= 0 ? "—" : res === 0 ? "sem conversa" : brl(spend / res));
-
-function Num({ label, value, cls = "" }: { label: string; value: string; cls?: string }) {
-  return (
-    <div>
-      <div className="text-xs text-zinc-500 dark:text-zinc-400">{label}</div>
-      <div className={`text-[15px] font-semibold tabular-nums ${cls}`}>{value}</div>
-    </div>
-  );
-}
 
 // Etapa 322: última otimização do gestor (histórico da Meta; o que o Hub faz sozinho não conta)
 function Otimizacao({ acts, agora }: { acts: ActivityItem[] | undefined | null; agora: number }) {
@@ -85,18 +64,52 @@ function Otimizacao({ acts, agora }: { acts: ActivityItem[] | undefined | null; 
   );
 }
 
+// Dez/2026: aba reformulada pra achar TENDÊNCIA (quem está piorando / melhorando), não mais por prioridade.
+// Cada card: Anteontem · Ontem · Hoje · Mês lado a lado, e cada número (CPA, conversas, investido) na mesma linha.
+// Tendência = CPA de ontem + hoje comparado com o CPA do mês (referência mais estável):
+//   piorando  = 15% ou mais acima do mês (ou gastou sem conversa)  ·  melhorando = 15% ou mais abaixo  ·  resto = estável
+// Ordem: piorando (do maior aumento pro menor) → estável (pior CPA primeiro) → melhorando.
+type Tendencia = "piorando" | "estavel" | "melhorando" | "sem";
+const LIMIAR = 0.15;
+const TEND: Record<Tendencia, { label: string; badge: string; borda: string }> = {
+  piorando: { label: "Piorando", badge: "bg-red-500/15 text-red-700 dark:text-red-300", borda: "border-red-500/50 dark:border-red-400/40" },
+  estavel: { label: "Estável", badge: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300", borda: "border-zinc-200 dark:border-white/10" },
+  melhorando: { label: "Melhorando", badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", borda: "border-emerald-500/40 dark:border-emerald-400/30" },
+  sem: { label: "Sem dados", badge: "bg-zinc-500/10 text-zinc-500", borda: "border-zinc-200 dark:border-white/10" },
+};
+const ORDEM_TEND: Record<Tendencia, number> = { piorando: 0, estavel: 1, melhorando: 2, sem: 3 };
+type Sum = { spend: number; results: number };
+const somar = (pts: Sum[]): Sum => pts.reduce((a, p) => ({ spend: a.spend + p.spend, results: a.results + p.results }), { spend: 0, results: 0 });
+const cpaNum = (s: Sum) => (s.results > 0 ? s.spend / s.results : s.spend > 0 ? Infinity : null);
+const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+function IconChat() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+    </svg>
+  );
+}
+function IconExterno() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+    </svg>
+  );
+}
+
 export function CardsContas({
   linhas,
-  isSens,
   loading,
   activities,
 }: {
   linhas: Linha[];
-  isSens: (id: string) => boolean;
+  isSens?: (id: string) => boolean;
   loading: boolean;
   activities?: Record<string, ActivityItem[]> | null;
 }) {
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<Tendencia | "todos">("todos");
   const cal = calendarSP();
   const router = useRouter();
   const [feedbackDe, setFeedbackDe] = useState<string | null>(null);
@@ -126,103 +139,142 @@ export function CardsContas({
     void salvarVistos(periodo, []);
   };
 
-  const cards = useMemo(() => {
+  // datas das 3 colunas de dia
+  const dias = useMemo(() => {
     const [y, m, d] = cal.today.split("-").map(Number);
-    const ontemYmd = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-    const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-    const q = flat(busca.trim());
-    const list = linhas
+    return [2, 1, 0].map((k) => {
+      const dt = new Date(Date.UTC(y, m - 1, d - k));
+      return { ymd: dt.toISOString().slice(0, 10), rot: `${DIAS[dt.getUTCDay()]} ${String(dt.getUTCDate()).padStart(2, "0")}` };
+    });
+  }, [cal.today]);
+  const inicioMes = `${cal.today.slice(0, 8)}01`;
+
+  const todos = useMemo(() => {
+    return linhas
       .filter((l) => !ocultos.has(l.id))
-      .filter((l) => !q || flat(`${l.name} ${l.responsible ?? ""}`).includes(q))
       .map((l) => {
         const pts = l.daily ?? [];
-        const o = pts.find((p) => p.date === ontemYmd) ?? { spend: 0, results: 0 };
-        const h = pts.find((p) => p.date === cal.today) ?? { spend: 0, results: 0 };
+        const dia = (ymd: string): Sum => pts.find((p) => p.date === ymd) ?? { spend: 0, results: 0 };
+        const [ante, ontem, hoje] = dias.map((x) => dia(x.ymd));
+        const mes = l.nums?.periods?.m ?? somar(pts.filter((p) => p.date >= inicioMes && p.date <= cal.today));
         const ideal = l.cpaTarget && l.cpaTarget > 0 ? l.cpaTarget : null;
-        const tS = o.spend + h.spend;
-        const tR = o.results + h.results;
-        const score = tR > 0 ? tS / tR / (ideal ?? 1000) : tS > 0 ? 99 + tS : -1;
-        return { l, o, h, ideal, tS, tR, score, nt: nivel(tS, tR, ideal), semDados: !l.daily };
-      });
-    return list.sort((a, b) => b.score - a.score);
-  }, [linhas, busca, cal.today, ocultos]);
+        const rec = somar([ontem, hoje]);
+        const cRec = cpaNum(rec);
+        const cMes = cpaNum(mes);
+        let tend: Tendencia = "sem";
+        let delta: number | null = null;
+        if (!l.daily) tend = "sem";
+        else if (cRec === Infinity && rec.spend >= (ideal ?? 0)) {
+          tend = "piorando";
+          delta = Infinity;
+        } else if (cRec != null && cRec !== Infinity && cMes != null && cMes !== Infinity && cMes > 0) {
+          delta = cRec / cMes - 1;
+          tend = delta >= LIMIAR ? "piorando" : delta <= -LIMIAR ? "melhorando" : "estavel";
+        } else if (cRec != null) tend = "estavel";
+        const score = cRec == null ? -1 : cRec === Infinity ? 999 : cRec / (ideal ?? cRec);
+        return { l, ante, ontem, hoje, mes, ideal, rec, tend, delta, score };
+      })
+      .sort(
+        (a, b) =>
+          ORDEM_TEND[a.tend] - ORDEM_TEND[b.tend] ||
+          (a.tend === "piorando" ? (b.delta ?? 0) - (a.delta ?? 0) : a.tend === "melhorando" ? (a.delta ?? 0) - (b.delta ?? 0) : b.score - a.score),
+      );
+  }, [linhas, ocultos, dias, inicioMes, cal.today]);
 
-  // Etapa 314: separado por categoria — Inauguração, Sensíveis, Críticas, Altas, Médias, Baixas, Sem prioridade.
-  // Conta sensível fica em "Sensíveis" (qualquer prioridade); inauguração vem antes de tudo. Dentro de cada uma, pior CPA primeiro.
-  const grupos = useMemo(() => {
-    const ordem = [
-      { k: "inauguracao", t: "Inauguração", dot: "bg-zinc-400" },
-      { k: "sensivel", t: "Sensíveis", dot: "bg-purple-500" },
-      { k: "critica", t: "Críticas", dot: "bg-red-500" },
-      { k: "alta", t: "Altas", dot: "bg-orange-500" },
-      { k: "media", t: "Médias", dot: "bg-yellow-500" },
-      { k: "baixa", t: "Baixas", dot: "bg-green-500" },
-      { k: "sem", t: "Sem prioridade", dot: "bg-zinc-500" },
-    ];
-    const de = (l: Linha) =>
-      l.priority === "inauguracao" ? "inauguracao" : isSens(l.id) ? "sensivel" : l.priority && PRIO[l.priority] ? l.priority : "sem";
-    return ordem.map((g) => ({ ...g, itens: cards.filter((c) => de(c.l) === g.k) })).filter((g) => g.itens.length > 0);
-  }, [cards, isSens]);
+  const conta = (t: Tendencia) => todos.filter((c) => c.tend === t).length;
+  const cards = useMemo(() => {
+    const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const q = flat(busca.trim());
+    return todos.filter((c) => (filtro === "todos" || c.tend === filtro) && (!q || flat(`${c.l.name} ${c.l.responsible ?? ""}`).includes(q)));
+  }, [todos, filtro, busca]);
 
   const semDados = linhas.length > 0 && linhas.every((l) => !l.daily);
+  const chips: Array<{ k: Tendencia | "todos"; label: string; n: number }> = [
+    { k: "todos", label: "Todas", n: todos.length },
+    { k: "piorando", label: "Piorando", n: conta("piorando") },
+    { k: "estavel", label: "Estáveis", n: conta("estavel") },
+    { k: "melhorando", label: "Melhorando", n: conta("melhorando") },
+  ];
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-sm text-zinc-500">
-          Por categoria e, dentro de cada uma, da pior pra melhor (CPA de ontem + hoje ÷ ideal). Ontem vem do backup; hoje e a ordem atualizam ao abrir esta aba ou no Atualizar.
-          {loading ? " Atualizando hoje…" : ""}
-        </p>
-        {ocultos.size > 0 ? (
-          <span className="flex items-center gap-2 text-xs text-zinc-500">
-            {ocultos.size} {ocultos.size === 1 ? "vista" : "vistas"} (voltam às {periodo.endsWith("T12") ? "00h" : "12h"})
-            <button onClick={resetar} className="h-8 rounded-lg border border-zinc-300 px-2.5 text-sm font-medium hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
-              Resetar
-            </button>
-          </span>
-        ) : null}
-        <label htmlFor="cc-busca" className="sr-only">Buscar conta</label>
-        <input
-          id="cc-busca"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Conta ou gestor"
-          className="h-8 w-44 rounded-lg border border-zinc-300 bg-white px-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
-        />
+        <div role="group" aria-label="Tendência" className="flex rounded-lg bg-zinc-100 p-0.5 dark:bg-[#14223F]">
+          {chips.map((c) => {
+            const on = filtro === c.k;
+            return (
+              <button
+                key={c.k}
+                onClick={() => setFiltro(c.k)}
+                aria-pressed={on}
+                className={`h-8 rounded-md px-3 text-sm font-medium transition-colors ${
+                  on ? "bg-white text-zinc-900 shadow-sm dark:bg-[#0D1830] dark:text-white" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                {c.label} <span className="tabular-nums opacity-70">{c.n}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span
+          className="cursor-help text-xs text-zinc-500 underline decoration-dotted underline-offset-2"
+          title={`Tendência = CPA de ontem + hoje comparado com o CPA do mês. Piorando: ${Math.round(LIMIAR * 100)}% ou mais acima do mês (ou gastou sem conversa). Melhorando: ${Math.round(LIMIAR * 100)}% ou mais abaixo. Cores do CPA: verde no ideal, laranja acima, vermelho 3x o ideal.`}
+        >
+          como é calculado?
+        </span>
+        {loading ? <span className="text-xs text-zinc-500">Atualizando hoje…</span> : null}
+        <div className="ml-auto flex items-center gap-2">
+          {ocultos.size > 0 ? (
+            <span className="flex items-center gap-2 text-xs text-zinc-500">
+              {ocultos.size} {ocultos.size === 1 ? "vista" : "vistas"} (voltam às {periodo.endsWith("T12") ? "00h" : "12h"})
+              <button onClick={resetar} className="h-8 rounded-lg border border-zinc-300 px-2.5 text-sm font-medium hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
+                Mostrar de novo
+              </button>
+            </span>
+          ) : null}
+          <label htmlFor="cc-busca" className="sr-only">Buscar conta</label>
+          <input
+            id="cc-busca"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Conta ou gestor"
+            className="h-9 w-48 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]"
+          />
+        </div>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-red-500" />CPA 3x o ideal ou gasto sem conversa</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-orange-500" />CPA acima do ideal</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />CPA dentro do ideal</span>
-      </div>
-      {semDados ? <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">Clique em Atualizar pra carregar os cards.</div> : null}
+      {semDados ? <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">Clique em Atualizar pra carregar os números.</div> : null}
 
-      {grupos.map((g) => (
-      <section key={g.k} className="flex flex-col gap-2">
-        <h3 className="flex items-center gap-2 pt-2 text-sm font-semibold">
-          <span className={`h-2 w-2 rounded-full ${g.dot}`} />
-          {g.t}
-          <span className="text-xs font-normal text-zinc-500">· {g.itens.length}</span>
-        </h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-3">
-        {g.itens.map(({ l, o, h, ideal, tS, tR, nt }, i) => {
-          const pr = l.priority ? PRIO[l.priority] : null;
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(380px,1fr))] gap-3">
+        {cards.map(({ l, ante, ontem, hoje, mes, ideal, tend, delta }) => {
+          const t = TEND[tend];
+          const cols: Array<{ rot: string; sub: string; s: Sum; hoje?: boolean }> = [
+            { rot: "Anteontem", sub: dias[0].rot, s: ante },
+            { rot: "Ontem", sub: dias[1].rot, s: ontem },
+            { rot: "Hoje", sub: "até agora", s: hoje, hoje: true },
+            { rot: "Mês", sub: "acumulado", s: mes },
+          ];
           return (
-            <div key={l.id} className={`flex flex-col gap-3 rounded-xl border bg-white p-3.5 dark:bg-[#0D1830] ${BORDA[nt]}`}>
-              <div className="flex items-start gap-2">
+            <div key={l.id} className={`flex flex-col rounded-2xl border bg-white dark:bg-[#0D1830] ${t.borda}`}>
+              <div className="flex items-start gap-2.5 px-4 pt-3.5 pb-3">
                 <input
                   type="checkbox"
                   checked={false}
                   onChange={() => marcar(l.id)}
                   aria-label={`Marcar ${l.name} como vista`}
-                  title="Marcar como vista (sai da tela até o próximo reset: 00h ou 12h)"
-                  className="mt-0.5 h-[18px] w-[18px] flex-none cursor-pointer accent-blue-600"
+                  title="Marcar como vista (sai da tela até 00h ou 12h)"
+                  className="mt-1 h-4 w-4 flex-none cursor-pointer accent-blue-600"
                 />
-                <span className={`inline-flex h-[22px] min-w-[26px] flex-none items-center justify-center rounded-md text-xs font-bold ${RANK[nt]}`}>{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm leading-snug font-bold break-words" title={l.name}>{l.name}</div>
-                  <div className="text-xs text-zinc-500">
-                    {l.responsible ?? "Sem responsável"} · {ideal ? `CPA ideal ${brl(ideal)}` : "sem CPA ideal"}
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-bold" title={l.name}>{l.name}</span>
+                    <span className={`flex-none rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.badge}`}>
+                      {t.label}
+                      {delta != null && Number.isFinite(delta) ? ` ${delta > 0 ? "+" : "−"}${Math.round(Math.abs(delta) * 100)}%` : ""}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-zinc-500">
+                    {l.responsible ?? "sem responsável"} · {ideal ? `ideal ${brl(ideal)}` : "sem CPA ideal"}
+                    {l.dailyBudget != null ? ` · orçamento ${brl(l.dailyBudget, 0)}/dia` : ""}
                   </div>
                 </div>
                 <button
@@ -230,9 +282,9 @@ export function CardsContas({
                   onClick={() => setFeedbackDe(l.id)}
                   title="Enviar feedback pro cliente"
                   aria-label={`Enviar feedback de ${l.name}`}
-                  className="flex-none rounded-md border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-blue-500 hover:text-blue-600 dark:border-white/15 dark:hover:text-blue-300"
+                  className="flex-none rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/5 dark:hover:text-white"
                 >
-                  💬
+                  <IconChat />
                 </button>
                 <a
                   href={adsManagerUrl(l.id)}
@@ -240,55 +292,64 @@ export function CardsContas({
                   rel="noopener noreferrer"
                   title="Abrir no Gerenciador de Anúncios"
                   aria-label={`Abrir ${l.name} no Gerenciador de Anúncios`}
-                  className="flex-none rounded-md border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-blue-500 hover:text-blue-600 dark:border-white/15 dark:hover:text-blue-300"
+                  className="flex-none rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/5 dark:hover:text-white"
                 >
-                  ↗
+                  <IconExterno />
                 </a>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-2.5 dark:bg-white/[0.03]">
-                  <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Ontem</div>
-                  <Num label="Investimento" value={brl(o.spend)} />
-                  <Num label="Custo por conversa" value={cpaTxt(o.spend, o.results)} cls={`font-bold ${COR_CPA[nivel(o.spend, o.results, ideal)]}`} />
-                  <Num label="Conversas iniciadas" value={String(o.results)} />
-                  <div className="mt-auto flex flex-col gap-1.5 border-t border-zinc-200 pt-2 dark:border-white/[0.06]">
-                    <div className="text-xs text-zinc-500">Prioridade</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {pr ? (
-                        <span className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-semibold ${pr.cls}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${pr.dot}`} />
-                          {pr.label}
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-zinc-500/10 px-1.5 py-0.5 text-xs text-zinc-500">Sem prioridade</span>
-                      )}
-                      {isSens(l.id) ? <span className="rounded-md bg-purple-500/15 px-1.5 py-0.5 text-xs font-semibold text-purple-700 dark:text-purple-200">Sensível</span> : null}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2 rounded-lg border border-blue-500/25 bg-blue-600/[0.06] p-2.5 dark:bg-blue-600/10">
-                  <div className="text-xs font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">Hoje até agora</div>
-                  <Num label="Investimento diário atual" value={l.dailyBudget == null ? (l.dailyBudget === undefined ? "…" : "—") : brl(l.dailyBudget, 0)} />
-                  <Num label="Investido até agora" value={brl(h.spend)} />
-                  <Num label="Custo por conversa" value={cpaTxt(h.spend, h.results)} cls={`font-bold ${COR_CPA[nivel(h.spend, h.results, ideal)]}`} />
-                  <Num label="Conversas iniciadas" value={String(h.results)} />
-                </div>
-              </div>
+              <table className="w-full table-fixed text-sm">
+                <colgroup>
+                  <col className="w-[22%]" />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr className="text-xs text-zinc-500">
+                    <th className="pb-1.5 pl-4" />
+                    {cols.map((c) => (
+                      <th key={c.rot} className={`px-1 pb-1.5 text-right font-medium last:pr-4 ${c.hoje ? "text-blue-700 dark:text-blue-300" : ""}`}>
+                        <div className="font-semibold">{c.rot}</div>
+                        <div className="text-[11px] font-normal opacity-80">{c.sub}</div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  <tr className="border-t border-zinc-100 dark:border-white/[0.06]">
+                    <th scope="row" className="py-2 pl-4 text-left text-xs font-medium text-zinc-500">CPA</th>
+                    {cols.map((c) => (
+                      <td key={c.rot} className={`px-1 py-2 text-right font-bold last:pr-4 ${COR_CPA[nivel(c.s.spend, c.s.results, ideal)]} ${c.hoje ? "bg-blue-600/[0.05] dark:bg-blue-400/[0.06]" : ""}`}>
+                        {c.s.spend > 0 && c.s.results === 0 ? <span className="text-xs">sem conv.</span> : cpaTxt(c.s.spend, c.s.results)}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr className="border-t border-zinc-100 dark:border-white/[0.06]">
+                    <th scope="row" className="py-2 pl-4 text-left text-xs font-medium text-zinc-500">Conversas</th>
+                    {cols.map((c) => (
+                      <td key={c.rot} className={`px-1 py-2 text-right font-semibold last:pr-4 ${c.hoje ? "bg-blue-600/[0.05] dark:bg-blue-400/[0.06]" : ""}`}>{c.s.results}</td>
+                    ))}
+                  </tr>
+                  <tr className="border-t border-zinc-100 dark:border-white/[0.06]">
+                    <th scope="row" className="py-2 pl-4 text-left text-xs font-medium text-zinc-500">Investido</th>
+                    {cols.map((c) => (
+                      <td key={c.rot} className={`px-1 py-2 text-right text-zinc-600 last:pr-4 dark:text-zinc-300 ${c.hoje ? "bg-blue-600/[0.05] dark:bg-blue-400/[0.06]" : ""}`}>
+                        {c.s.spend > 0 ? brl(c.s.spend, 0) : "—"}
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
 
-              <div className="flex justify-between gap-2 border-t border-zinc-200 pt-2 text-xs text-zinc-500 dark:border-white/[0.06]">
+              <div className="mt-auto border-t border-zinc-100 px-4 py-2.5 text-xs dark:border-white/[0.06]">
                 <Otimizacao agora={agora} acts={activities ? (activities[l.id] ?? activities[`act_${l.id}`] ?? null) : undefined} />
-                <span className="tabular-nums">
-                  CPA <strong className={COR_CPA[nt]}>{cpaTxt(tS, tR)}</strong>
-                  {ideal && tR > 0 ? ` · ${(tS / tR / ideal).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x o ideal` : ""}
-                </span>
               </div>
             </div>
           );
         })}
       </div>
-      </section>
-      ))}
       {cards.length === 0 ? <div className="py-8 text-center text-sm text-zinc-500">Nenhuma conta nesse filtro.</div> : null}
       {feedbackDe ? (
         <NovoFeedbackPrint

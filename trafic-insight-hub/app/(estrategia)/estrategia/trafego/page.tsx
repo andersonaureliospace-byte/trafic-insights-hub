@@ -246,7 +246,7 @@ export default function TrafegoPage() {
           {(
             [
               ["acomp", "Contas"],
-              ["graficos", "Ontem × hoje"],
+              ["graficos", "Tendências"],
               ["alertas", "Alertas"],
             ] as const
           ).filter(([k]) => !(isGestor && k === "alertas")).map(([k, label]) => (
