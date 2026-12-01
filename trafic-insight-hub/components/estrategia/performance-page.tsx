@@ -9,6 +9,27 @@ import { calendarSP } from "@/lib/estrategia/calc";
 type Criterion = "carteira" | "operacional" | "evolucao" | "criticas" | "proatividade";
 type Avaliacao = { scores: Partial<Record<Criterion, number>>; errors: { leve: number; medio: number; grave: number; gravissimo: number }; disqualified: boolean; accountResults: Record<string, boolean>; awards: string[] };
 type Store = Record<string, Record<string, Avaliacao>>;
+// Etapa 363: cada mês salvo guarda uma FOTO dos números das contas (store["snap:AAAA-MM"]). Mês com foto mostra a foto;
+// só muda quando você clica em "Gerar nova apuração". Mês sem foto mostra os números ao vivo (mês passado sai do backup diário).
+type Row = { id: string; name: string; responsible: string | null; priority: string | null; cpaTarget: number | null; monthly: number | null; spend: number | null; results: number | null; parcial?: boolean };
+type Snap = { at: string; rows: Row[] };
+const snapKey = (m: string) => `snap:${m}`;
+const getSnap = (s: Store, m: string) => (s as unknown as Record<string, Snap | undefined>)[snapKey(m)] ?? null;
+const prevMonthOf = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
+const monthLabel = (m: string) => new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" }).format(new Date(`${m}-15T12:00:00`));
+function liveRow(l: Linha, m: string, current: string): Row {
+  let spend: number | null = null;
+  let results: number | null = null;
+  let parcial = false;
+  if (m === current) {
+    if (l.nums) { spend = l.nums.month.spend; results = l.nums.month.results; }
+  } else if (l.daily) {
+    const pts = l.daily.filter((p) => p.date.startsWith(m));
+    if (pts.length) { spend = pts.reduce((a, p) => a + p.spend, 0); results = pts.reduce((a, p) => a + p.results, 0); }
+    parcial = !pts.some((p) => p.date === `${m}-01`);
+  }
+  return { id: l.id, name: l.name, responsible: l.responsible ?? null, priority: l.priority ?? null, cpaTarget: l.cpaTarget ?? null, monthly: l.monthly ?? null, spend, results, parcial };
+}
 type Option = { label: string; points: number };
 const CRITERIA: Array<{ id: Criterion; title: string; weight: number; options: Option[] }> = [
   { id: "carteira", title: "Performance da carteira", weight: 40, options: [{ label: "Acima de 80%", points: 40 }, { label: "Entre 70% e 79%", points: 30 }, { label: "Entre 50% e 69%", points: 15 }, { label: "Abaixo de 50%", points: 0 }] },
@@ -26,17 +47,18 @@ function scoreCarteira(perf: number): number {
   if (perf >= 50) return 15;
   return 0;
 }
-const isInauguration = (l: Linha) => l.priority === "inauguracao";
-const actualCpa = (l: Linha) => l.nums?.month.results ? l.nums.month.spend / l.nums.month.results : l.nums?.month.spend ? Infinity : null;
-function accountOnTarget(l: Linha) {
+const isInauguration = (l: Row) => l.priority === "inauguracao";
+const actualCpa = (l: Row) => l.results ? (l.spend ?? 0) / l.results : l.spend ? Infinity : null;
+function accountOnTarget(l: Row) {
   const cpa = actualCpa(l);
-  const spend = l.nums?.month.spend;
+  const spend = l.spend;
   if (cpa == null || spend == null || l.cpaTarget == null || l.monthly == null) return false;
   return cpa < l.cpaTarget + 1.5 && Math.abs(spend - l.monthly) < 100;
 }
 export function PerformancePage() {
   const { linhas, loading, error, at, reload } = useCarteira();
-  const month = calendarSP().monthStart.slice(0, 7);
+  const current = calendarSP().monthStart.slice(0, 7);
+  const [month, setMonth] = useState(current);
   const [store, setStore] = useState<Store>({});
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -49,19 +71,33 @@ export function PerformancePage() {
   useEffect(() => {
     fetch("/api/estrategia/performance", { cache: "no-store" }).then((r) => r.json()).then((d) => {
       if (d.error) throw new Error(d.error);
-      setStore(d.value && typeof d.value === "object" ? d.value as Store : {});
+      const v = d.value && typeof d.value === "object" ? d.value as Store : {};
+      setStore(v);
+      // mês novo ainda sem avaliação → abre no mês anterior salvo
+      const prev = prevMonthOf(current);
+      if (!v[current] && !getSnap(v, current) && (v[prev] || getSnap(v, prev))) setMonth(prev);
     }).catch((e: Error) => setLoadError(e.message));
   }, []);
 
+  const snap = getSnap(store, month);
+  const liveRows = useMemo(() => (linhas ?? []).map((l) => liveRow(l, month, current)), [linhas, month, current]);
+  const rows = snap ? snap.rows : liveRows;
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>([current, prevMonthOf(current)]);
+    for (const k of Object.keys(store)) { const m = k.replace(/^snap:/, ""); if (/^\d{4}-\d{2}$/.test(m)) set.add(m); }
+    return [...set].sort().reverse();
+  }, [store, current]);
+  const parcial = !snap && month !== current && liveRows.some((r) => r.parcial);
+
   const managers = useMemo(() => {
-    const grouped = new Map<string, Linha[]>();
-    for (const l of linhas ?? []) {
+    const grouped = new Map<string, Row[]>();
+    for (const l of rows) {
       if (isInauguration(l)) continue;
       const name = norm(l.responsible);
       grouped.set(name, [...(grouped.get(name) ?? []), l]);
     }
     return [...grouped].map(([name, accounts]) => {
-      const eligible = accounts.filter((l) => l.cpaTarget != null && l.monthly != null && l.nums != null);
+      const eligible = accounts.filter((l) => l.cpaTarget != null && l.monthly != null && l.spend != null);
       const accountResults = store[month]?.[name]?.accountResults ?? {};
       const achieved = eligible.filter((l) => accountResults[l.id] ?? accountOnTarget(l)).length;
       const perf = eligible.length ? achieved / eligible.length * 100 : 0;
@@ -72,10 +108,10 @@ export function PerformancePage() {
       const complete = CRITERIA.every((c) => scores[c.id] != null);
       return { name, accounts, eligible, achieved, perf, value: { ...base, accountResults, scores }, penalties, points, complete };
     }).sort((a, b) => Number(b.complete && !b.value.disqualified) - Number(a.complete && !a.value.disqualified) || b.points - a.points || a.name.localeCompare(b.name, "pt-BR"));
-  }, [linhas, month, store]);
+  }, [rows, month, store]);
   const ranked = managers.filter((m) => m.complete && !m.value.disqualified);
   const visibleManagers = selectedManager === "Todos" ? managers : managers.filter((m) => m.name === selectedManager);
-  const visibleAccounts = (linhas ?? []).filter((l) => !isInauguration(l) && (selectedManager === "Todos" || norm(l.responsible) === selectedManager));
+  const visibleAccounts = rows.filter((l) => !isInauguration(l) && (selectedManager === "Todos" || norm(l.responsible) === selectedManager));
 
   function buildSummary() {
     const list = visibleManagers;
@@ -114,10 +150,18 @@ export function PerformancePage() {
     else accountResults[accountId] = value === "atingida";
     update(manager, { accountResults });
   }
+  // tira uma foto nova dos números de agora (precisa salvar depois)
+  function novaApuracao() {
+    setSaved(false);
+    setStore((s) => ({ ...s, [snapKey(month)]: { at: new Date().toISOString(), rows: liveRows } } as unknown as Store));
+  }
   async function save() {
     setSaving(true); setLoadError(null);
     try {
-      const response = await fetch("/api/estrategia/performance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: store }) });
+      // primeira vez salvando o mês → congela os números junto
+      const value = snap ? store : ({ ...store, [snapKey(month)]: { at: new Date().toISOString(), rows: liveRows } } as unknown as Store);
+      if (!snap) setStore(value);
+      const response = await fetch("/api/estrategia/performance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
       const data = await response.json();
       if (!response.ok || data.error) throw new Error(data.error ?? "Não foi possível salvar.");
       setSaved(true);
@@ -126,8 +170,11 @@ export function PerformancePage() {
   }
 
   return <>
-    <PageHeader title="Análise de performance" sub={`Apuração mensal · ${new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" }).format(new Date(`${month}-15T12:00:00`))}`} noFilter>
-      <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>
+    <PageHeader title="Análise de performance" sub={`Apuração mensal · ${monthLabel(month)}`} noFilter>
+      <select aria-label="Mês da apuração" value={month} onChange={(e) => { setMonth(e.target.value); setSaved(false); }} className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm capitalize dark:border-white/10 dark:bg-[#141924]">
+        {monthOptions.map((m) => <option key={m} value={m}>{monthLabel(m)}{getSnap(store, m) ? " · salva" : ""}</option>)}
+      </select>
+      {snap ? <Btn onClick={novaApuracao} disabled={loading || !linhas}>Gerar nova apuração</Btn> : <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>}
       <Btn onClick={buildSummary}>Gerar resumo</Btn>
       <Btn onClick={() => void save()} primary disabled={saving}>{saving ? "Salvando…" : saved ? "Salvo ✓" : "Salvar avaliação"}</Btn>
     </PageHeader>
@@ -138,13 +185,19 @@ export function PerformancePage() {
         <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Selecionar gestor">
           {["Todos", ...managers.map((m) => m.name)].map((name) => <button key={name} role="tab" aria-selected={selectedManager === name} onClick={() => setSelectedManager(name)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${selectedManager === name ? "bg-blue-600 text-white" : "border border-zinc-300 text-zinc-600 dark:border-white/10 dark:text-zinc-300"}`}>{name}{name !== "Todos" ? ` · ${managers.find((m) => m.name === name)?.eligible.length ?? 0}` : ""}</button>)}
         </div>
-        {loading && !linhas ? <p className="mt-4 text-sm text-zinc-500">Carregando contas e resultados do mês…</p> : null}
+        <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${snap ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200"}`}>
+          {snap
+            ? `Apuração salva em ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(snap.at))} — os números ficam congelados. Clique em "Gerar nova apuração" só se quiser refazer com os dados de agora.`
+            : `Números ao vivo${month !== current ? " (mês fechado, do backup diário; CPA ideal e meta são os de hoje)" : ""}. Ao clicar em "Salvar avaliação", os números ficam congelados.`}
+          {parcial ? " Atenção: o backup não tem o mês inteiro pra algumas contas." : ""}
+        </p>
+        {loading && !linhas && !snap ? <p className="mt-4 text-sm text-zinc-500">Carregando contas e resultados do mês…</p> : null}
         {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[880px] text-left text-xs">
             <thead className="text-zinc-500"><tr>{["Gestor", "Conta", "CPA real / limite", "Investimento / meta", "Resultado"].map((x) => <th key={x} className="border-b border-zinc-200 px-3 py-2 font-medium dark:border-white/10">{x}</th>)}</tr></thead>
             <tbody>{visibleAccounts.map((l) => {
-              const cpa = actualCpa(l); const spend = l.nums?.month.spend ?? null; const configured = l.cpaTarget != null && l.monthly != null;
+              const cpa = actualCpa(l); const spend = l.spend; const configured = l.cpaTarget != null && l.monthly != null;
               const okCpa = cpa != null && l.cpaTarget != null && cpa < l.cpaTarget + 1.5;
               const okSpend = spend != null && l.monthly != null && Math.abs(spend - l.monthly) < 100;
               const manager = norm(l.responsible);
@@ -168,7 +221,7 @@ export function PerformancePage() {
             })}</tbody>
           </table>
         </div>
-        {at ? <p className="mt-2 text-[11px] text-zinc-400">Carteira atualizada às {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(at)}. O percentual é calculado automaticamente: contas que bateram as duas condições ÷ contas com CPA, meta mensal e dados carregados. Contas em inauguração ficam fora.</p> : null}
+        {at && !snap ? <p className="mt-2 text-[11px] text-zinc-400">Carteira atualizada às {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(at)}. O percentual é calculado automaticamente: contas que bateram as duas condições ÷ contas com CPA, meta mensal e dados carregados. Contas em inauguração ficam fora.</p> : null}
       </Card>
 
       <Card className="p-4">
