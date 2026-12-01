@@ -5,9 +5,9 @@ import { isNonLeadResultType } from "./shared";
 // (hoje, ou qualquer dia que falte no backup). Tudo em datas de texto YYYY-MM-DD (fuso de Brasília),
 // sem Date local, pra dar o mesmo resultado em qualquer servidor.
 
-// Janela móvel: guarda os últimos 37 dias fechados (ontem pra trás). Dia 1º de um mês de 31 dias ainda
-// enxerga o mês anterior inteiro + 6 dias do anterior a esse, o suficiente pra "últimos 7 dias".
-export const STORE_DAYS = 37;
+// Janela móvel: guarda os últimos 40 dias fechados (ontem pra trás). Dia 1º de um mês de 31 dias ainda
+// enxerga o mês anterior inteiro + 9 dias do anterior a esse.
+export const STORE_DAYS = 40;
 
 export interface DayRow {
   day: string;
@@ -42,7 +42,7 @@ export function todayBrt(now: Date = new Date()): string {
   }).format(now);
 }
 
-// Primeiro dia que ainda é guardado (hoje - 37).
+// Primeiro dia que ainda é guardado (hoje - 40).
 export function oldestKeptDay(today: string): string {
   return addDaysYmd(today, -STORE_DAYS);
 }

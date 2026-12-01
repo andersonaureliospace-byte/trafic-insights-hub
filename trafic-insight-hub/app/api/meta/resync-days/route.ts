@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, getUserMetaToken } from "@/lib/current-user";
 import { syncAccountDays } from "@/lib/meta/daily-store";
 
-// Etapa 247: refaz o backup diário (dias fechados, últimos 37 dias) de até 5 contas — usado quando a regra de contar
+// Etapa 247: refaz o backup diário (dias fechados, últimos 40 dias) de até 5 contas — usado quando a regra de contar
 // resultado muda (ex.: lead de formulário da Ijuí) e os dias já guardados ficaram com o número antigo.
 export const maxDuration = 60;
 
@@ -17,8 +17,8 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { accountIds?: string[]; days?: number; since?: string; until?: string };
     const ids = (body.accountIds ?? []).map(String).filter(Boolean).slice(0, 5);
     if (!ids.length) throw new Error("Informe as contas.");
-    // Etapa 317: por padrão refaz os últimos 7 dias (37 por conjunto passava do tempo da Vercel); { days: 37 } refaz tudo.
-    const dias = Math.max(1, Math.min(37, Number(body.days) || 7));
+    // Etapa 317: por padrão refaz os últimos 7 dias (37 por conjunto passava do tempo da Vercel); { days: 40 } refaz tudo.
+    const dias = Math.max(1, Math.min(40, Number(body.days) || 7));
     const ontem = ymd(new Date(Date.now() - 86_400_000));
     const isYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
     // Etapa 326: { since, until } refaz um pedaço específico (pra recompor o histórico em partes, sem estourar o tempo)

@@ -248,7 +248,7 @@ export function useCarteira() {
       const cal = calendarSP();
       // Etapa 294: busca o mês atual + o mês passado inteiro (até 62 dias), pra comparar cada período com a mesma fatia
       // anterior (este mês × mesmos dias do mês passado; últimos 7 × 7 antes; semana passada × retrasada).
-      const days = Math.min(62, cal.day + 31);
+      const days = Math.min(62, Math.max(41, cal.day + 31)); // 40 dias fechados no mínimo (backup) + hoje
       const [{ out: daily, failed, oldestAt }, offers, flagsSaved] = await Promise.all([
         dailyFor(
           clientes.map((c) => c.rawId),

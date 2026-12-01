@@ -203,7 +203,7 @@ export function Acompanhamento({
     const [y, m, d] = ymd.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d + k)).toISOString().slice(0, 10);
   };
-  const minDia = addD(cal.today, -(Math.min(62, cal.day + 31) - 1)); // o que a busca da carteira traz
+  const minDia = addD(cal.today, -(Math.min(62, Math.max(41, cal.day + 31)) - 1)); // o que a busca da carteira traz
   const [de, setDe] = useState(() => addD(cal.today, -3));
   const [ate, setAte] = useState(() => addD(cal.today, -1));
   useEffect(() => {

@@ -2,8 +2,8 @@
 // - leitura (readStoredDays/planFromStore): usada por getAccountInsight e pelo CPA diário — dias fechados
 //   vêm daqui, a Meta só responde "hoje" (ou o que faltar). Qualquer falha aqui => devolve null/vazio e o
 //   caminho antigo (Meta direto) continua valendo: o backup nunca derruba a tela.
-// - escrita (syncAccountDays/syncAccounts): rotina noturna (hook metrics-sync-tick) refaz os últimos 37
-//   dias de cada conta (pega conversa atribuída depois) e apaga o que passou de 37 dias — é o "reset" da
+// - escrita (syncAccountDays/syncAccounts): rotina noturna (hook metrics-sync-tick) refaz os últimos 40
+//   dias de cada conta (pega conversa atribuída depois) e apaga o que passou de 40 dias — é o "reset" da
 //   virada do mês: janela móvel, nunca fica sem os últimos dias.
 // Só o servidor usa (service role, RLS sem policy).
 
@@ -212,16 +212,16 @@ const FRESH_HOURS = 6;
 
 // Roda a rotina pra uma lista de contas: pula as que já foram refeitas há pouco (a rotina pode ser chamada
 // 2x na madrugada pra terminar o que sobrou), respeita um prazo (a função da Vercel tem limite de tempo)
-// e no fim apaga o que passou de 37 dias.
+// e no fim apaga o que passou de 40 dias.
 export async function syncAccounts(
   token: string,
   accountIds: string[],
   opts: { force?: boolean; deadlineMs?: number } = {},
 ): Promise<SyncReport> {
   const today = todayBrt();
-  // Etapa 317: a rotina da noite refaz só os últimos 7 dias (conversa atribuída depois cai nessa janela). Refazer os 37
+  // Etapa 317: a rotina da noite refaz só os últimos 7 dias (conversa atribuída depois cai nessa janela). Refazer os 40
   // dias por conjunto não cabia no tempo da Vercel e várias contas ficavam sem o dia de ontem. O resto continua guardado
-  // (e o "Recalcular" / resync-days refaz os 37 quando precisar). Contas sem nada guardado ainda pegam os 37.
+  // (e o "Recalcular" / resync-days refaz os 40 quando precisar). Contas sem nada guardado ainda pegam os 40.
   const range: YmdRange = { since: addDaysYmd(today, -7), until: addDaysYmd(today, -1) };
   const fullRange: YmdRange = { since: oldestKeptDay(today), until: addDaysYmd(today, -1) };
   const report: SyncReport = { synced: [], skipped: [], failed: [], pending: [], pruned: false };
@@ -281,7 +281,7 @@ export async function syncAccounts(
 
   // Poda: nada mais velho que a janela. Só quando não sobrou nada pendente (não apaga no meio do trabalho).
   if (!timedOut && report.pending.length === 0) {
-    // Etapa 326: apaga só o que passou de 37 dias (fullRange). Na Etapa 317 isso ficou com a janela de 7 dias e a rotina
+    // Etapa 326: apaga só o que passou de 40 dias (fullRange). Na Etapa 317 isso ficou com a janela de 7 dias e a rotina
     // apagou o histórico mais velho que 7 dias — corrigido.
     const { error } = await db.from(TABLE).delete().lt("day", fullRange.since);
     report.pruned = !error;

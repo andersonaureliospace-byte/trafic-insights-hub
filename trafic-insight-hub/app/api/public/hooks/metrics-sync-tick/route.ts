@@ -6,8 +6,8 @@ import { withRunLog } from "@/lib/automation-runs";
 
 // Endpoint público chamado pelo n8n de madrugada (Etapa 125, sugerido 03h00 e de novo 03h25 pra terminar o
 // que sobrar) — refaz no Supabase (tabela meta_daily_metrics) o gasto e os resultados de cada conta, dia a dia,
-// dos últimos 37 dias. Refazer tudo (e não só ontem) é de propósito: pega as conversas que a Meta atribui
-// depois. No fim apaga o que ficou mais velho que 37 dias — janela móvel, é o "reset" da virada do mês.
+// dos últimos 40 dias. Refazer tudo (e não só ontem) é de propósito: pega as conversas que a Meta atribui
+// depois. No fim apaga o que ficou mais velho que 40 dias — janela móvel, é o "reset" da virada do mês.
 // As contas são as "Contas exibidas" + as que têm cadastro (account_bindings) de cada usuário com token Meta.
 // Corpo opcional: { "force": true } refaz mesmo as contas já refeitas nas últimas 6 horas.
 // Protegido pelo mesmo segredo compartilhado dos outros hooks internos (WHATSAPP_DISPATCH_SECRET).

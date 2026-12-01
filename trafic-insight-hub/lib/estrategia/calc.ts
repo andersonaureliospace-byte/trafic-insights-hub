@@ -53,9 +53,10 @@ const sum = (list: Array<Sum | undefined>): Sum => list.reduce<Sum>((acc, x) => 
 export function closedDaysIn(period: CpaPeriod, cal = calendarSP()): { wanted: number; got: number } {
   // "Este mês" sempre é o mês inteiro até aqui: não tem o que avisar (no dia 01, "até ontem" fica vazio).
   // Etapa 292: "últimos 7 dias" e "semana passada" podem pegar o mês anterior — não são cortados no dia 01.
-  if (period === "m" || period === "mo" || period === "u7" || period === "sp") return { wanted: 0, got: 0 };
-  const wanted = { h: 0, o: 1, oh: 1, u2: 2, u3: 3, u2h: 2, u3h: 3 }[period];
-  return { wanted, got: Math.min(wanted, cal.day - 1) };
+  // Etapa 361: nenhum período é mais cortado no dia 01 (os dias do mês passado vêm do backup de 40 dias).
+  void period;
+  void cal;
+  return { wanted: 0, got: 0 };
 }
 
 export interface AccountNumbers {
@@ -86,12 +87,14 @@ export const PREV_LABEL: Record<CpaPeriod, string> = {
 
 export function numbersFrom(points: DailyCpaPoint[], cal = calendarSP()): AccountNumbers {
   const today = points.find((p) => p.date === cal.today);
-  // Etapa 242: só o mês atual. No dia 02, "últimos 3 dias" = só o dia 01 (os dias do mês anterior ficam de fora).
-  const closed = points.filter((p) => p.date < cal.today && p.date >= cal.monthStart).sort((a, b) => a.date.localeCompare(b.date));
-  const n = closed.length;
-  const o = closed[n - 1];
-  const o2 = closed[n - 2];
-  const o3 = closed[n - 3];
+  // Etapa 361: ontem / últimos 2 e 3 dias atravessam a virada do mês (no dia 01, "ontem" = último dia do mês passado).
+  // Só o acumulado do mês (até ontem / este mês / ritmo) continua começando no dia 01.
+  const fechados = points.filter((p) => p.date < cal.today).sort((a, b) => a.date.localeCompare(b.date));
+  const closed = fechados.filter((p) => p.date >= cal.monthStart);
+  const n = fechados.length;
+  const o = fechados[n - 1];
+  const o2 = fechados[n - 2];
+  const o3 = fechados[n - 3];
   const untilYesterday = sum(closed);
   // Etapa 292: últimos 7 dias fechados (ontem pra trás) e a semana passada (segunda a domingo) — esses atravessam o mês.
   const addD = (ymd: string, k: number) => {
