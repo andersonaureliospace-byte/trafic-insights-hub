@@ -136,3 +136,10 @@ body {
 .light {
   color-scheme: light;
 }
+
+/* Exportar PDF do POP (/pop/nomenclatura): papel sempre branco, mantendo as cores de destaque. */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; color-scheme: light; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

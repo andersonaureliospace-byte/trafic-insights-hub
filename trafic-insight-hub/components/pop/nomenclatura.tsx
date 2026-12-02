@@ -14,9 +14,9 @@ interface Responsavel {
 
 const muted = "text-zinc-500";
 
-function Section({ n, title, children }: { n: string; title: string; children: ReactNode }) {
+function Section({ n, title, children, className = "" }: { n: string; title: string; children: ReactNode; className?: string }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className={`flex flex-col gap-3 ${className}`}>
       <h2 className="flex items-baseline gap-2 text-base font-semibold">
         <span className="font-mono text-sm text-blue-600 dark:text-blue-400">{n}</span>
         {title}
@@ -27,7 +27,7 @@ function Section({ n, title, children }: { n: string; title: string; children: R
 }
 
 function Box({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-[#121722] ${className}`}>{children}</div>;
+  return <div className={`rounded-xl border border-zinc-200 bg-white p-4 print:break-inside-avoid dark:border-white/10 dark:bg-[#121722] ${className}`}>{children}</div>;
 }
 
 function Name({ children, tone = "ok" }: { children: ReactNode; tone?: "ok" | "bad" }) {
@@ -627,7 +627,7 @@ export function PopNomenclatura() {
         </div>
       </Section>
 
-      <Section n="7" title="Monte o nome">
+      <Section n="7" title="Monte o nome" className="print:hidden">
         <p className={`text-xs ${muted}`}>Preencha e copie. O nome sai no padrão certo.</p>
         <Builder units={units} responsaveis={responsaveis} />
       </Section>
