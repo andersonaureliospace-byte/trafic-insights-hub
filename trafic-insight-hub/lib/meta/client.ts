@@ -3,6 +3,7 @@
 // e paginação.
 
 import { invalidateMetaMemo } from "./memo";
+import { planoRemanejo } from "./campanhas-remanejadas";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -106,7 +107,38 @@ export function metaAppLimitedForMs(): number {
   return Math.max(0, limitedUntil - Date.now());
 }
 
+// Dez/2026: campanha rodando na conta de outro cliente (lib/meta/campanhas-remanejadas.ts) — tira os números dela da
+// conta onde roda e soma na conta do cliente certo. Fora isso, igual à busca crua.
 export async function metaGet<T>(
+  token: string,
+  path: string,
+  params: Record<string, string>,
+): Promise<T> {
+  const plano = planoRemanejo(path, params);
+  if (!plano) return metaGetRaw<T>(token, path, params);
+  const res = await metaGetRaw<T>(token, path, plano.params);
+  if (plano.extras.length === 0) return res;
+  const r = res as unknown as { data?: unknown[]; paging?: unknown };
+  if (!Array.isArray(r?.data)) return res;
+  const extra: unknown[] = [];
+  for (const x of plano.extras) extra.push(...(await metaGetAllRaw<unknown>(token, x.path, x.params)));
+  return { ...r, data: [...r.data, ...extra] } as unknown as T;
+}
+
+export async function metaGetAll<T>(
+  token: string,
+  path: string,
+  params: Record<string, string>,
+  maxPages = 5,
+): Promise<T[]> {
+  const plano = planoRemanejo(path, params);
+  if (!plano) return metaGetAllRaw<T>(token, path, params, maxPages);
+  const out = await metaGetAllRaw<T>(token, path, plano.params, maxPages);
+  for (const x of plano.extras) out.push(...(await metaGetAllRaw<T>(token, x.path, x.params, maxPages)));
+  return out;
+}
+
+async function metaGetRaw<T>(
   token: string,
   path: string,
   params: Record<string, string>,
@@ -153,7 +185,7 @@ export async function metaGet<T>(
   throw lastErr instanceof Error ? lastErr : new Error("Meta API: falha desconhecida");
 }
 
-export async function metaGetAll<T>(
+async function metaGetAllRaw<T>(
   token: string,
   path: string,
   params: Record<string, string>,
