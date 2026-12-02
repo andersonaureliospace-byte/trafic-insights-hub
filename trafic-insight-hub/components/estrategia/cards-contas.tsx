@@ -66,8 +66,9 @@ function Otimizacao({ acts, agora }: { acts: ActivityItem[] | undefined | null; 
 
 // Dez/2026: aba reformulada pra achar TENDÊNCIA (quem está piorando / melhorando), não mais por prioridade.
 // Cada card: Anteontem · Ontem · Hoje · Mês lado a lado, e cada número (CPA, conversas, investido) na mesma linha.
-// Tendência = CPA de ontem + hoje comparado com o CPA do mês (referência mais estável):
-//   piorando  = 15% ou mais acima do mês (ou gastou sem conversa)  ·  melhorando = 15% ou mais abaixo  ·  resto = estável
+// Tendência = CPA de ontem + hoje comparado com o CPA dos 7 dias anteriores (de 8 a 2 dias atrás). Não usa o mês,
+// porque o mês zera no dia 1 e no começo do mês a comparação não diria nada.
+//   piorando  = 15% ou mais acima da semana anterior (ou gastou sem conversa)  ·  melhorando = 15% ou mais abaixo  ·  resto = estável
 // Ordem: piorando (do maior aumento pro menor) → estável (pior CPA primeiro) → melhorando.
 type Tendencia = "piorando" | "estavel" | "melhorando" | "sem";
 const LIMIAR = 0.15;
@@ -148,6 +149,12 @@ export function CardsContas({
     });
   }, [cal.today]);
   const inicioMes = `${cal.today.slice(0, 8)}01`;
+  // referência da tendência: os 7 dias fechados antes de ontem (de 8 a 2 dias atrás)
+  const ref7 = useMemo(() => {
+    const [y, m, d] = cal.today.split("-").map(Number);
+    const ymd = (k: number) => new Date(Date.UTC(y, m - 1, d - k)).toISOString().slice(0, 10);
+    return { de: ymd(8), ate: ymd(2) };
+  }, [cal.today]);
 
   const todos = useMemo(() => {
     return linhas
@@ -160,26 +167,27 @@ export function CardsContas({
         const ideal = l.cpaTarget && l.cpaTarget > 0 ? l.cpaTarget : null;
         const rec = somar([ontem, hoje]);
         const cRec = cpaNum(rec);
-        const cMes = cpaNum(mes);
+        const base = somar(pts.filter((p) => p.date >= ref7.de && p.date <= ref7.ate));
+        const cBase = cpaNum(base);
         let tend: Tendencia = "sem";
         let delta: number | null = null;
         if (!l.daily) tend = "sem";
         else if (cRec === Infinity && rec.spend >= (ideal ?? 0)) {
           tend = "piorando";
           delta = Infinity;
-        } else if (cRec != null && cRec !== Infinity && cMes != null && cMes !== Infinity && cMes > 0) {
-          delta = cRec / cMes - 1;
+        } else if (cRec != null && cRec !== Infinity && cBase != null && cBase !== Infinity && cBase > 0) {
+          delta = cRec / cBase - 1;
           tend = delta >= LIMIAR ? "piorando" : delta <= -LIMIAR ? "melhorando" : "estavel";
         } else if (cRec != null) tend = "estavel";
         const score = cRec == null ? -1 : cRec === Infinity ? 999 : cRec / (ideal ?? cRec);
-        return { l, ante, ontem, hoje, mes, ideal, rec, tend, delta, score };
+        return { l, ante, ontem, hoje, mes, ideal, rec, tend, delta, score, cBase };
       })
       .sort(
         (a, b) =>
           ORDEM_TEND[a.tend] - ORDEM_TEND[b.tend] ||
           (a.tend === "piorando" ? (b.delta ?? 0) - (a.delta ?? 0) : a.tend === "melhorando" ? (a.delta ?? 0) - (b.delta ?? 0) : b.score - a.score),
       );
-  }, [linhas, ocultos, dias, inicioMes, cal.today]);
+  }, [linhas, ocultos, dias, inicioMes, ref7, cal.today]);
 
   const conta = (t: Tendencia) => todos.filter((c) => c.tend === t).length;
   const cards = useMemo(() => {
@@ -218,7 +226,7 @@ export function CardsContas({
         </div>
         <span
           className="cursor-help text-xs text-zinc-500 underline decoration-dotted underline-offset-2"
-          title={`Tendência = CPA de ontem + hoje comparado com o CPA do mês. Piorando: ${Math.round(LIMIAR * 100)}% ou mais acima do mês (ou gastou sem conversa). Melhorando: ${Math.round(LIMIAR * 100)}% ou mais abaixo. Cores do CPA: verde no ideal, laranja acima, vermelho 3x o ideal.`}
+          title={`Tendência = CPA de ontem + hoje comparado com o CPA dos 7 dias anteriores (sem contar ontem e hoje). Piorando: ${Math.round(LIMIAR * 100)}% ou mais acima (ou gastou sem conversa). Melhorando: ${Math.round(LIMIAR * 100)}% ou mais abaixo. Cores do CPA: verde no ideal, laranja acima, vermelho 3x o ideal.`}
         >
           como é calculado?
         </span>
@@ -245,13 +253,13 @@ export function CardsContas({
       {semDados ? <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">Clique em Atualizar pra carregar os números.</div> : null}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(380px,1fr))] gap-3">
-        {cards.map(({ l, ante, ontem, hoje, mes, ideal, tend, delta }) => {
+        {cards.map(({ l, ante, ontem, hoje, mes, ideal, tend, delta, cBase }) => {
           const t = TEND[tend];
           const cols: Array<{ rot: string; sub: string; s: Sum; hoje?: boolean }> = [
             { rot: "Anteontem", sub: dias[0].rot, s: ante },
             { rot: "Ontem", sub: dias[1].rot, s: ontem },
             { rot: "Hoje", sub: "até agora", s: hoje, hoje: true },
-            { rot: "Mês", sub: "acumulado", s: mes },
+            { rot: "Mês", sub: "desde o dia 1", s: mes },
           ];
           return (
             <div key={l.id} className={`flex flex-col rounded-2xl border bg-white dark:bg-[#0D1830] ${t.borda}`}>
@@ -267,7 +275,10 @@ export function CardsContas({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-sm font-bold" title={l.name}>{l.name}</span>
-                    <span className={`flex-none rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.badge}`}>
+                    <span
+                      className={`flex-none rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.badge}`}
+                      title={cBase != null && Number.isFinite(cBase) ? `CPA de ontem + hoje × CPA dos 7 dias anteriores (${brl(cBase)})` : undefined}
+                    >
                       {t.label}
                       {delta != null && Number.isFinite(delta) ? ` ${delta > 0 ? "+" : "−"}${Math.round(Math.abs(delta) * 100)}%` : ""}
                     </span>
