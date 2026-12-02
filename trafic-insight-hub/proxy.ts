@@ -12,6 +12,7 @@ const isPublicApi = (pathname: string) =>
   pathname.startsWith("/c/") ||
   pathname.startsWith("/p/") || // Etapa 370: prévias públicas da HYPE
   pathname.startsWith("/oferta/") || // Etapa 374: página de oferta da HYPE
+  pathname.startsWith("/pop/") || // POP 01 público (nomenclatura) restaurado
   pathname.startsWith("/api/public") ||
   pathname.startsWith("/auth/callback");
 
