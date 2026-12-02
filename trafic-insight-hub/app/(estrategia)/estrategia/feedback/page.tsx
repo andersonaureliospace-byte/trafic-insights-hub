@@ -29,7 +29,7 @@ interface Board {
   hoje: string;
   segunda: string;
   clientes: Cli[];
-  enviados: Array<{ id: string; ad_account_id: string; sent_at: string }>;
+  enviados: Array<{ id: string; ad_account_id: string; sent_at: string; manual?: boolean }>;
   programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean; prints?: Array<{ path: string; url: string }> }>;
 }
 type Prog = Board["programados"][number];
@@ -307,7 +307,11 @@ export default function FeedbackPage() {
   const itens = (() => {
     if (!board) return [];
     const enviadosPor = new Map<string, string[]>();
-    for (const e of board.enviados) enviadosPor.set(e.ad_account_id, [...(enviadosPor.get(e.ad_account_id) ?? []), e.sent_at]);
+    const manualEm = new Set<string>(); // sent_at dos enviados na mão (botão "Enviei manualmente")
+    for (const e of board.enviados) {
+      enviadosPor.set(e.ad_account_id, [...(enviadosPor.get(e.ad_account_id) ?? []), e.sent_at]);
+      if (e.manual) manualEm.add(`${e.ad_account_id}|${e.sent_at}`);
+    }
     const progPor = new Map<string, Prog>();
     for (const p of board.programados) {
       const cur = progPor.get(p.ad_account_id);
@@ -321,7 +325,8 @@ export default function FeedbackPage() {
         const feitos = Math.min(envios.length, meta);
         const prog = progPor.get(c.id) ?? null;
         const coluna: Coluna = prog ? "programado" : envios.length < liberados(meta, diaDaSemana) ? "pendente" : "enviado";
-        return { c, meta, feitos, ultimo: envios[envios.length - 1] ?? null, prog, coluna };
+        const ultimo = envios[envios.length - 1] ?? null;
+        return { c, meta, feitos, ultimo, ultimoManual: !!ultimo && manualEm.has(`${c.id}|${ultimo}`), prog, coluna };
       });
   })();
 
@@ -420,6 +425,24 @@ export default function FeedbackPage() {
     setLote((l) => (l ? { ...l, total: l.feitos } : l));
     if (erros.length) setErro(`Não foram: ${erros.join(" · ")}`);
     setTimeout(() => setLote(null), 6000);
+  }
+
+  // Dez/2026: "Enviei manualmente" — o feedback saiu por fora do Hub; só registra como enviado (não manda nada).
+  const [marcando, setMarcando] = useState<string | null>(null);
+  async function enviadoManual(c: Cli, progId?: string) {
+    setMarcando(c.id);
+    try {
+      const d = await fetch("/api/feedbacks/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(progId ? { id: progId } : { ad_account_id: c.id, client_name: c.name }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      await carregar();
+    } catch (e) {
+      setErro(`${c.name}: ${(e as Error).message}`);
+    }
+    setMarcando(null);
   }
 
   async function cancelar(id: string) {
@@ -655,9 +678,24 @@ export default function FeedbackPage() {
                             </span>
                           ) : null}
                         </div>
+                        {col.k === "pendente" ? (
+                          <div className="mt-2 flex justify-end">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void enviadoManual(x.c);
+                              }}
+                              disabled={marcando === x.c.id}
+                              title="Já mandei esse feedback por fora do Hub — só marcar como enviado (não manda nada pro cliente)"
+                              className="rounded-md border border-emerald-600/60 px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-50 dark:text-emerald-300"
+                            >
+                              {marcando === x.c.id ? "Marcando…" : "✓ Enviei manualmente"}
+                            </button>
+                          </div>
+                        ) : null}
                         {col.k === "enviado" && x.ultimo ? (
                           <div className="mt-1.5 text-xs text-zinc-500">
-                            ✓ enviado {fmtQuando(x.ultimo)}
+                            ✓ {x.ultimoManual ? "enviado manualmente" : "enviado"} {fmtQuando(x.ultimo)}
                             {x.feitos < x.meta ? <b className="ml-1 text-amber-600 dark:text-amber-400">· {voltaEm(x.feitos)}</b> : null}
                           </div>
                         ) : null}
@@ -695,9 +733,17 @@ export default function FeedbackPage() {
                               </button>
                             ) : null}
                             <button
+                              onClick={() => void enviadoManual(x.c, x.prog!.id)}
+                              disabled={marcando === x.c.id}
+                              title="Já mandei essa mensagem por fora do Hub — tira da fila e marca como enviado (não manda nada pro cliente)"
+                              className={`${x.prog.rotina ? "" : "ml-auto "}rounded border border-emerald-600/60 px-2 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-50 dark:text-emerald-300`}
+                            >
+                              {marcando === x.c.id ? "Marcando…" : "Enviei manualmente"}
+                            </button>
+                            <button
                               onClick={() => void cancelar(x.prog!.id)}
                               disabled={cancelando === x.prog.id}
-                              className={`${x.prog.rotina ? "" : "ml-auto "}text-zinc-500 hover:text-red-600 hover:underline disabled:opacity-50`}
+                              className={`text-zinc-500 hover:text-red-600 hover:underline disabled:opacity-50`}
                             >
                               {cancelando === x.prog.id ? "cancelando…" : "cancelar"}
                             </button>

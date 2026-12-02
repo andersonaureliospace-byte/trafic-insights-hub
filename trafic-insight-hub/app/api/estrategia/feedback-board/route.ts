@@ -23,7 +23,7 @@ export async function GET() {
     const [carteira, sensRow, enviados, agendados] = await Promise.all([
       loadCarteira(supabase, user.id),
       supabase.from("user_ui_prefs").select("pref_value").eq("user_id", user.id).eq("pref_key", "contas_sensiveis").maybeSingle(),
-      supabase.from("client_feedbacks").select("id, ad_account_id, sent_at").eq("user_id", user.id).eq("status", "enviado").gte("sent_at", desde).limit(3000),
+      supabase.from("client_feedbacks").select("id, ad_account_id, sent_at, tipo").eq("user_id", user.id).eq("status", "enviado").gte("sent_at", desde).limit(3000),
       lerAgendados(supabase as never, user.id),
     ]);
     if (enviados.error) throw enviados.error;
@@ -61,7 +61,7 @@ export async function GET() {
         priority: a.priority,
         sensivel: !!(sens[a.id] || sens[`act_${a.id}`]),
       })),
-      enviados: (enviados.data ?? []).map((f) => ({ id: f.id as string, ad_account_id: norm(f.ad_account_id as string), sent_at: f.sent_at as string })),
+      enviados: (enviados.data ?? []).map((f) => ({ id: f.id as string, ad_account_id: norm(f.ad_account_id as string), sent_at: f.sent_at as string, manual: f.tipo === "manual" })),
       programados,
     });
   } catch (e) {

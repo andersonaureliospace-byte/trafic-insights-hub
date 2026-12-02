@@ -34,7 +34,7 @@ export async function enviarFeedback(
   }
 }
 
-async function fecharTarefaFeedback(
+export async function fecharTarefaFeedback(
   supabase: SupabaseClient,
   userId: string,
   row: FeedbackRow,

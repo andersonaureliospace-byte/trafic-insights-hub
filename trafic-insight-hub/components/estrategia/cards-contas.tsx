@@ -84,6 +84,36 @@ const somar = (pts: Sum[]): Sum => pts.reduce((a, p) => ({ spend: a.spend + p.sp
 const cpaNum = (s: Sum) => (s.results > 0 ? s.spend / s.results : s.spend > 0 ? Infinity : null);
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+// Dez/2026: a mesma regra de tendência, solta, pra o cartão "Tendências" do topo do Acompanhamento contar sem abrir a aba.
+function ref7De(today: string) {
+  const [y, m, d] = today.split("-").map(Number);
+  const ymd = (k: number) => new Date(Date.UTC(y, m - 1, d - k)).toISOString().slice(0, 10);
+  return { de: ymd(8), ate: ymd(2), ontem: ymd(1) };
+}
+function tendenciaDe(l: Linha, ref: { de: string; ate: string; ontem: string }, today: string): { tend: Tendencia; delta: number | null; rec: Sum; cBase: number | null } {
+  const pts = l.daily ?? [];
+  const dia = (ymd: string): Sum => pts.find((p) => p.date === ymd) ?? { spend: 0, results: 0 };
+  const ideal = l.cpaTarget && l.cpaTarget > 0 ? l.cpaTarget : null;
+  const rec = somar([dia(ref.ontem), dia(today)]);
+  const cRec = cpaNum(rec);
+  const cBase = cpaNum(somar(pts.filter((p) => p.date >= ref.de && p.date <= ref.ate)));
+  if (!l.daily) return { tend: "sem", delta: null, rec, cBase };
+  if (cRec === Infinity && rec.spend >= (ideal ?? 0)) return { tend: "piorando", delta: Infinity, rec, cBase };
+  if (cRec != null && cRec !== Infinity && cBase != null && cBase !== Infinity && cBase > 0) {
+    const delta = cRec / cBase - 1;
+    return { tend: delta >= LIMIAR ? "piorando" : delta <= -LIMIAR ? "melhorando" : "estavel", delta, rec, cBase };
+  }
+  return { tend: cRec != null ? "estavel" : "sem", delta: null, rec, cBase };
+}
+export function contarTendencias(linhas: Linha[]): { piorando: number; estavel: number; melhorando: number; sem: number } {
+  const today = calendarSP().today;
+  const ref = ref7De(today);
+  const n = { piorando: 0, estavel: 0, melhorando: 0, sem: 0 };
+  for (const l of linhas) n[tendenciaDe(l, ref, today).tend]++;
+  return n;
+}
+export type FiltroTendencia = Tendencia | "todos";
+
 function IconChat() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -103,14 +133,16 @@ export function CardsContas({
   linhas,
   loading,
   activities,
+  filtroInicial = "todos",
 }: {
   linhas: Linha[];
   isSens?: (id: string) => boolean;
   loading: boolean;
   activities?: Record<string, ActivityItem[]> | null;
+  filtroInicial?: FiltroTendencia;
 }) {
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<Tendencia | "todos">("todos");
+  const [filtro, setFiltro] = useState<Tendencia | "todos">(filtroInicial);
   const cal = calendarSP();
   const router = useRouter();
   const [feedbackDe, setFeedbackDe] = useState<string | null>(null);
@@ -150,11 +182,7 @@ export function CardsContas({
   }, [cal.today]);
   const inicioMes = `${cal.today.slice(0, 8)}01`;
   // referência da tendência: os 7 dias fechados antes de ontem (de 8 a 2 dias atrás)
-  const ref7 = useMemo(() => {
-    const [y, m, d] = cal.today.split("-").map(Number);
-    const ymd = (k: number) => new Date(Date.UTC(y, m - 1, d - k)).toISOString().slice(0, 10);
-    return { de: ymd(8), ate: ymd(2) };
-  }, [cal.today]);
+  const ref7 = useMemo(() => ref7De(cal.today), [cal.today]);
 
   const todos = useMemo(() => {
     return linhas
@@ -165,20 +193,8 @@ export function CardsContas({
         const [ante, ontem, hoje] = dias.map((x) => dia(x.ymd));
         const mes = l.nums?.periods?.m ?? somar(pts.filter((p) => p.date >= inicioMes && p.date <= cal.today));
         const ideal = l.cpaTarget && l.cpaTarget > 0 ? l.cpaTarget : null;
-        const rec = somar([ontem, hoje]);
+        const { tend, delta, rec, cBase } = tendenciaDe(l, ref7, cal.today);
         const cRec = cpaNum(rec);
-        const base = somar(pts.filter((p) => p.date >= ref7.de && p.date <= ref7.ate));
-        const cBase = cpaNum(base);
-        let tend: Tendencia = "sem";
-        let delta: number | null = null;
-        if (!l.daily) tend = "sem";
-        else if (cRec === Infinity && rec.spend >= (ideal ?? 0)) {
-          tend = "piorando";
-          delta = Infinity;
-        } else if (cRec != null && cRec !== Infinity && cBase != null && cBase !== Infinity && cBase > 0) {
-          delta = cRec / cBase - 1;
-          tend = delta >= LIMIAR ? "piorando" : delta <= -LIMIAR ? "melhorando" : "estavel";
-        } else if (cRec != null) tend = "estavel";
         const score = cRec == null ? -1 : cRec === Infinity ? 999 : cRec / (ideal ?? cRec);
         return { l, ante, ontem, hoje, mes, ideal, rec, tend, delta, score, cBase };
       })

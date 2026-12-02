@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { PageHeader, useEstr } from "@/components/estrategia/shell";
 import { Acompanhamento } from "@/components/estrategia/acompanhamento";
-import { CardsContas } from "@/components/estrategia/cards-contas";
+import { CardsContas, contarTendencias, type FiltroTendencia } from "@/components/estrategia/cards-contas";
+import { useSolicitacoes } from "@/components/estrategia/solicitacoes";
+import { hojeSP, lembreteVencido } from "@/lib/estrategia/solicitacoes";
+import { contarFeedbacksPendentes, type FeedbackBoardResumo } from "@/lib/estrategia/feedback-pendentes";
 import { AlertasQuadro, alertasDe, naGeladeira, useGeladeira } from "@/components/estrategia/alertas-quadro";
 import type { AlertasServer } from "@/components/estrategia/alertas";
 import { matchesResp, readCache, useCarteira, writeCache } from "@/components/estrategia/use-carteira";
@@ -26,10 +30,11 @@ function fmtIdade(ms: number): string {
 }
 
 export default function TrafegoPage() {
-  const { ui, setUi, role } = useEstr();
+  const { ui, role } = useEstr();
   const isGestor = role === "gestor"; // Etapa 352: gestor — sem a aba Alertas (nem a busca de saldo/pagamento)
   const { linhas, loading, error, at, reload, refreshFicha } = useCarteira();
   const [tab, setTab] = useState<"acomp" | "graficos" | "alertas">("acomp");
+  const [filtroTend, setFiltroTend] = useState<FiltroTendencia>("todos"); // cartão Tendências abre a aba já em "Piorando"
   // Contas sensíveis (marcadas na ficha do cliente) e o filtro "Só sensíveis", lembrado neste navegador.
   const [sens, setSens] = useState<Record<string, boolean>>({});
   const [soSens, setSoSens] = useState(false);
@@ -167,33 +172,70 @@ export default function TrafegoPage() {
     [visible, srv, at, geladeira.gel],
   );
   // Dez/2026: cartões de resumo no topo (situação da carteira em 2 segundos).
-  const nPagamento = visible.filter((l) => pagamento[l.id]).length;
-  const nSemOtim = useMemo(() => {
-    const acts = srv?.activities;
-    if (!acts || Object.keys(acts).length === 0) return null;
-    return visible.filter((l) => {
-      const a = acts[l.id];
-      if (!a) return false; // conta ainda sem leitura
-      const last = a.find((x) => x.relevant);
-      return !last || agora - Date.parse(last.time) >= 3 * 86_400_000;
-    }).length;
-  }, [srv, visible, agora]);
-  const resumo: Array<{ label: string; valor: string; dica: string; cor: string; onClick?: () => void }> = [
+  // "Minhas pendências" (substituiu "Sem otimização há 3+ dias"): feedbacks pendentes + lembretes vencidos + solicitações abertas.
+  const { solicitacoes, lembretes, now: solNow } = useSolicitacoes();
+  const [fbBoard, setFbBoard] = useState<FeedbackBoardResumo | null>(null);
+  useEffect(() => {
+    if (isGestor) return; // gestor não tem Feedback / Lembretes / Solicitações
+    const load = () =>
+      fetch("/api/estrategia/feedback-board", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.error) setFbBoard(d as FeedbackBoardResumo);
+        })
+        .catch(() => {});
+    void load();
+    window.addEventListener("feedbacks:changed", load);
+    return () => window.removeEventListener("feedbacks:changed", load);
+  }, [isGestor, at]);
+  const nFb = fbBoard ? contarFeedbacksPendentes(fbBoard, (c) => matchesResp(ui.resp, c.responsible)) : null;
+  const hojeYmd = hojeSP(new Date(solNow));
+  const nLem = lembretes.filter((l) => lembreteVencido(l, hojeYmd)).length;
+  const nSol = solicitacoes.filter((x) => x.etapa !== "enviado").length;
+  const nPend = (nFb ?? 0) + nLem + nSol;
+  // "Tendências" (substituiu "Saldo ou pagamento"): quantas estão piorando — a mesma regra da aba Tendências.
+  const tend = useMemo(() => contarTendencias(visible), [visible]);
+  const abrirTendencias = (f: FiltroTendencia) => {
+    setFiltroTend(f);
+    if (tab !== "graficos" && !loading) {
+      void reload();
+      if (ids) void loadOtim(ids.split(","));
+    }
+    setTab("graficos");
+  };
+  const linkPend = "font-medium text-zinc-600 hover:text-blue-600 hover:underline dark:text-zinc-300 dark:hover:text-blue-400";
+  const resumo: Array<{ label: string; valor: string; dica: ReactNode; cor: string; onClick?: () => void }> = [
     { label: "Contas na carteira", valor: String(visible.length), dica: ui.resp ? "no filtro de responsável" : "todas as contas exibidas", cor: "" },
     ...(isGestor
       ? []
       : [{ label: "Em alerta", valor: String(nAlertas), dica: "ver a aba Alertas", cor: nAlertas ? "text-red-600 dark:text-red-400" : "", onClick: () => setTab("alertas") }]),
-    { label: "Saldo ou pagamento", valor: String(nPagamento), dica: nPagamento ? "linhas em vermelho no quadro" : "tudo certo", cor: nPagamento ? "text-amber-600 dark:text-amber-400" : "" },
     {
-      label: "Sem otimização há 3+ dias",
-      valor: nSemOtim == null ? "…" : String(nSemOtim),
-      dica: "ordenar pelas mais antigas",
-      cor: nSemOtim ? "text-amber-600 dark:text-amber-400" : "",
-      onClick: () => {
-        setTab("acomp");
-        setUi({ sort: "otim" });
-      },
+      label: "Tendências",
+      valor: String(tend.piorando),
+      dica: (
+        <>
+          <b className={tend.piorando ? "text-red-600 dark:text-red-400" : ""}>piorando</b> · {tend.melhorando} melhorando · {tend.estavel} estáveis
+        </>
+      ),
+      cor: tend.piorando ? "text-red-600 dark:text-red-400" : "",
+      onClick: () => abrirTendencias("piorando"),
     },
+    ...(isGestor
+      ? []
+      : [
+          {
+            label: "Minhas pendências",
+            valor: nFb == null ? "…" : String(nPend),
+            dica: (
+              <span className="flex flex-wrap gap-x-1.5">
+                <Link href="/estrategia/feedback" className={linkPend}>{nFb ?? "…"} feedback{nFb === 1 ? "" : "s"}</Link>·
+                <Link href="/estrategia/lembretes" className={linkPend}>{nLem} lembrete{nLem === 1 ? "" : "s"}</Link>·
+                <Link href="/estrategia/solicitacoes" className={linkPend}>{nSol} solicitaç{nSol === 1 ? "ão" : "ões"}</Link>
+              </span>
+            ),
+            cor: nPend ? "text-amber-600 dark:text-amber-400" : "",
+          },
+        ]),
   ];
   const atLabel = at
     ? new Date(at).toDateString() === new Date().toDateString()
@@ -221,7 +263,7 @@ export default function TrafegoPage() {
         </div>
       ) : null}
 
-      <section aria-label="Resumo" className={`grid grid-cols-2 gap-3 px-4 pb-4 lg:px-6 ${resumo.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <section aria-label="Resumo" className={`grid grid-cols-2 gap-3 px-4 pb-4 lg:px-6 ${resumo.length === 4 ? "lg:grid-cols-4" : resumo.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
         {resumo.map((k) => {
           const corpo = (
             <>
@@ -256,6 +298,7 @@ export default function TrafegoPage() {
               aria-selected={tab === k}
               onClick={() => {
                 setTab(k);
+                if (k === "graficos" && tab !== "graficos") setFiltroTend("todos");
                 // Etapa 310: abrir "Ontem × hoje" já puxa as métricas de hoje
                 if (k === "graficos" && tab !== "graficos" && !loading) {
                   void reload();
@@ -294,7 +337,7 @@ export default function TrafegoPage() {
             dataAt={at}
           />
         ) : tab === "graficos" ? (
-          <CardsContas linhas={visible} isSens={isSens} loading={loading} activities={srv?.activities ?? null} />
+          <CardsContas key={filtroTend} filtroInicial={filtroTend} linhas={visible} isSens={isSens} loading={loading} activities={srv?.activities ?? null} />
         ) : (
           <AlertasQuadro linhas={visible} srv={srv} at={at} isSens={isSens} geladeira={geladeira} />
         )}
