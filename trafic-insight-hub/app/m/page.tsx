@@ -1,4 +1,6 @@
-// Etapa 222: o conteúdo das abas fica no MobileShell (app/m/layout.tsx), que não é desmontado ao trocar de aba.
+import { MobileAcompanhamento } from "@/components/mobile/mobile-acompanhamento";
+
+// Dez/2026: o atalho do celular abre aqui ("/" manda o celular pra /m).
 export default function Page() {
-  return null;
+  return <MobileAcompanhamento />;
 }

@@ -1,4 +1,6 @@
-// Etapa 222: o conteúdo das abas fica no MobileShell (app/m/layout.tsx), que não é desmontado ao trocar de aba.
+import { redirect } from "next/navigation";
+
+// Dez/2026: tela antiga do app no celular — agora tudo fica no Acompanhamento (/m).
 export default function Page() {
-  return null;
+  redirect("/m");
 }
