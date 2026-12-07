@@ -68,20 +68,21 @@ export function AtualizacaoCarteira() {
       });
       const d = (await r.json()) as {
         error?: string;
-        results?: Array<{ outcome: string }>;
+        results?: Array<{ outcome: string; clientName?: string; accountId?: string; reason?: string }>;
         asana?: { configured: boolean; updated: string[]; unchanged: number; notFound: string[]; ambiguous: string[]; errors: string[] };
       };
       if (!r.ok || d.error) throw new Error(d.error ?? "Não foi possível recalcular as prioridades.");
       const alteradas = d.results?.filter((x) => x.outcome === "updated").length ?? 0;
-      const semDados = d.results?.filter((x) => x.outcome === "skipped").length ?? 0;
+      const puladas = d.results?.filter((x) => x.outcome === "skipped") ?? [];
       const asana = d.asana;
-      let texto = `Recalculado: ${alteradas} prioridade(s) alterada(s), ${semDados} conta(s) sem dados suficientes ou sem meta.`;
+      let texto = `Recalculado: ${alteradas} prioridade(s) alterada(s), ${puladas.length} conta(s) não recalculada(s).`;
+      if (puladas.length) texto += ` Contas: ${puladas.map((x) => `${x.clientName ?? x.accountId ?? "Conta"} (${x.reason ?? "sem dados suficientes"})`).join("; ")}.`;
       if (!asana) texto += " Nenhuma prioridade calculável foi sincronizada com o Asana nessa rodada.";
       else if (!asana.configured) texto += " Asana não está configurado.";
       else if (asana.errors.length || asana.notFound.length || asana.ambiguous.length) {
         texto += ` Asana: ${asana.updated.length} atualizada(s), ${asana.notFound.length} sem correspondência, ${asana.ambiguous.length} com correspondência ambígua${asana.errors.length ? `; erro: ${asana.errors.join("; ")}` : ""}.`;
       } else texto += ` Asana atualizado: ${asana.updated.length} tarefa(s); ${asana.unchanged} já estavam corretas.`;
-      setAviso({ ok: !asana?.errors.length && !asana?.notFound.length && !asana?.ambiguous.length, texto });
+      setAviso({ ok: !puladas.length && !asana?.errors.length && !asana?.notFound.length && !asana?.ambiguous.length, texto });
     } catch (e) {
       setAviso({ ok: false, texto: (e as Error).message });
     } finally {
