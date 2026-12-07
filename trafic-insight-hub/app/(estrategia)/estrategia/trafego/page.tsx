@@ -74,6 +74,61 @@ export default function TrafegoPage() {
   }, [srv]);
 
   const ids = useMemo(() => (linhas ?? []).map((l) => l.id).join(","), [linhas]);
+  const [historico40, setHistorico40] = useState<{ feito: number; total: number } | null>(null);
+  const [recalculando, setRecalculando] = useState(false);
+  const [acaoResultado, setAcaoResultado] = useState<string | null>(null);
+
+  async function puxarHistorico40() {
+    const contas = [...new Set((linhas ?? []).map((l) => l.id))];
+    if (!contas.length) return;
+    setHistorico40({ feito: 0, total: contas.length });
+    setAcaoResultado(null);
+    const falhas: string[] = [];
+    let atualizadas = 0;
+    for (let i = 0; i < contas.length; i++) {
+      const id = contas[i];
+      setHistorico40({ feito: i, total: contas.length });
+      try {
+        const r = await fetch("/api/meta/resync-days", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountIds: [id], days: 40 }),
+        });
+        const d = (await r.json()) as { error?: string; out?: Array<{ error?: string }> };
+        if (!r.ok || d.error || d.out?.[0]?.error) throw new Error(d.error ?? d.out?.[0]?.error ?? "Falha ao buscar histórico.");
+        atualizadas++;
+      } catch (e) {
+        const nome = linhas?.find((l) => l.id === id)?.name ?? id;
+        falhas.push(`${nome}: ${(e as Error).message}`);
+      }
+      setHistorico40({ feito: i + 1, total: contas.length });
+    }
+    setHistorico40(null);
+    setAcaoResultado(`${atualizadas} conta(s) atualizadas com até 40 dias de histórico.${falhas.length ? ` Falhas: ${falhas.join(" · ")}` : ""}`);
+    void reload(true);
+  }
+
+  async function recalcularPrioridades() {
+    setRecalculando(true);
+    setAcaoResultado(null);
+    try {
+      const r = await fetch("/api/alerts/bulk-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notify: false }),
+      });
+      const d = (await r.json()) as { error?: string; results?: Array<{ outcome: string }> };
+      if (!r.ok || d.error) throw new Error(d.error ?? "Não foi possível recalcular as prioridades.");
+      const atualizadas = d.results?.filter((x) => x.outcome === "updated").length ?? 0;
+      const ignoradas = d.results?.filter((x) => x.outcome === "skipped").length ?? 0;
+      setAcaoResultado(`Prioridades recalculadas: ${atualizadas} alterada(s), ${ignoradas} conta(s) sem dados ou sem meta para cálculo.`);
+      void reload(true);
+    } catch (e) {
+      setAcaoResultado((e as Error).message);
+    } finally {
+      setRecalculando(false);
+    }
+  }
   const loadAlertas = useCallback(async (accountIds: string[]) => {
     try {
       const d = await fetch("/api/estrategia/alertas", {
@@ -246,10 +301,22 @@ export default function TrafegoPage() {
   return (
     <div className="flex flex-col">
       <PageHeader title="Acompanhamento" sub={atLabel ? `● ${atLabel.charAt(0).toUpperCase()}${atLabel.slice(1)} · atualiza sozinho a cada 30 min em horário comercial` : "Visão das contas da carteira"}>
+        {!isGestor ? (
+          <>
+            <Btn onClick={() => void puxarHistorico40()} disabled={!!historico40 || loading || !linhas?.length}>
+              {historico40 ? `Histórico ${historico40.feito}/${historico40.total}` : "Buscar histórico · 40 dias"}
+            </Btn>
+            <Btn onClick={() => void recalcularPrioridades()} disabled={recalculando || loading || !linhas?.length}>
+              {recalculando ? "Recalculando…" : "Recalcular prioridades"}
+            </Btn>
+          </>
+        ) : null}
         <Btn primary onClick={() => refresh(true)} disabled={loading}>
           {loading ? "Atualizando…" : "Atualizar"}
         </Btn>
       </PageHeader>
+
+      {acaoResultado ? <div role="status" className="mx-4 mt-3 rounded-lg bg-blue-500/10 px-3 py-2 text-sm text-blue-800 lg:mx-6 dark:text-blue-200">{acaoResultado}</div> : null}
 
       {desatualizado && at != null ? (
         <div className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 lg:mx-6 dark:text-amber-300">

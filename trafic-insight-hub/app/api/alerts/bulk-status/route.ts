@@ -14,8 +14,13 @@ export async function POST(request: Request) {
     const { supabase, user } = await requireUser();
     const token = await getUserMetaToken(supabase, user.id);
     // Etapa 305: { until: "2026-11-08" } refaz com os 3 dias que terminam nessa data (ex.: rodada de segunda).
-    const body = (await request.json().catch(() => ({}))) as { until?: string };
-    const { results, sendError, asana } = await checkAndUpdateBulkStatus(supabase, user.id, token, { send: true, until: body.until });
+    const body = (await request.json().catch(() => ({}))) as { until?: string; notify?: boolean };
+    const { results, sendError, asana } = await checkAndUpdateBulkStatus(supabase, user.id, token, {
+      // Recalcular também sincroniza prioridades com o Asana; notify=false só silencia o aviso no WhatsApp.
+      send: true,
+      notify: body.notify !== false,
+      until: body.until,
+    });
     return NextResponse.json({ results, sendError, asana });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
