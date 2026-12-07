@@ -1,53 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { loadClientes, type Cliente } from "@/components/estrategia/use-carteira";
 import { Btn, Card } from "@/components/estrategia/ui";
 
 type Aviso = { ok: boolean; texto: string };
 
 export function AtualizacaoCarteira() {
+  const [contas, setContas] = useState<Cliente[]>([]);
+  const [selecionadas, setSelecionadas] = useState<string[]>([]);
   const [historico, setHistorico] = useState<{ feito: number; total: number } | null>(null);
   const [recalculando, setRecalculando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
 
+  useEffect(() => {
+    void loadClientes().then((lista) => {
+      const ativas = lista.filter((c) => c.selected && c.active && !c.archived);
+      setContas(ativas);
+      setSelecionadas(ativas.map((c) => c.id));
+    }).catch((e) => setAviso({ ok: false, texto: (e as Error).message }));
+  }, []);
+
   async function buscarHistorico() {
     setAviso(null);
-    let contas: Cliente[];
-    try {
-      contas = (await loadClientes()).filter((c) => c.selected && c.active && !c.archived);
-    } catch (e) {
-      setAviso({ ok: false, texto: (e as Error).message });
-      return;
-    }
-    if (!contas.length) {
+    const alvo = contas.filter((c) => selecionadas.includes(c.id));
+    if (!alvo.length) {
       setAviso({ ok: false, texto: "Não há contas ativas marcadas em Contas exibidas." });
       return;
     }
 
-    setHistorico({ feito: 0, total: contas.length });
+    setHistorico({ feito: 0, total: alvo.length });
     const falhas: string[] = [];
     let concluidas = 0;
-    for (let i = 0; i < contas.length; i++) {
-      const c = contas[i];
+    for (let i = 0; i < alvo.length; i++) {
+      const c = alvo[i];
       try {
         const r = await fetch("/api/meta/resync-days", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ accountIds: [c.id], days: 40 }),
         });
-        const d = (await r.json()) as { error?: string; out?: Array<{ error?: string }> };
+        const body = await r.text();
+        let d: { error?: string; out?: Array<{ error?: string }> };
+        try { d = JSON.parse(body); } catch { throw new Error(`Servidor respondeu ${r.status}: ${body.slice(0, 160)}`); }
         if (!r.ok || d.error || d.out?.[0]?.error) throw new Error(d.error ?? d.out?.[0]?.error ?? "Falha ao buscar histórico.");
         concluidas++;
       } catch (e) {
         falhas.push(`${c.name}: ${(e as Error).message}`);
       }
-      setHistorico({ feito: i + 1, total: contas.length });
+      setHistorico({ feito: i + 1, total: alvo.length });
     }
     setHistorico(null);
     setAviso({
       ok: falhas.length === 0,
-      texto: `${concluidas} de ${contas.length} contas atualizadas com até 40 dias.${falhas.length ? ` Falhas: ${falhas.join(" · ")}` : ""}`,
+      texto: `${concluidas} de ${alvo.length} contas atualizadas com até 40 dias.${falhas.length ? ` Falhas: ${falhas.join(" · ")}` : ""}`,
     });
   }
 
@@ -89,7 +95,9 @@ export function AtualizacaoCarteira() {
     <div className="flex flex-col gap-4 p-4 lg:p-6">
       <Card className="p-4">
         <h2 className="font-semibold">Atualizar histórico</h2>
-        <p className="mt-1 text-sm text-zinc-500">Busca novamente na Meta os últimos 40 dias das contas ativas marcadas em “Contas exibidas”. Se alguma conta falhar, o resultado mostra qual precisa de nova tentativa.</p>
+        <p className="mt-1 text-sm text-zinc-500">Selecione as contas para buscar novamente na Meta os últimos 40 dias. A busca é feita uma conta por vez para reduzir falhas por volume.</p>
+        <div className="my-3 flex gap-3 text-sm"><button className="text-blue-600 hover:underline" onClick={() => setSelecionadas(contas.map((c) => c.id))}>Selecionar todas</button><button className="text-blue-600 hover:underline" onClick={() => setSelecionadas([])}>Limpar seleção</button><span>{selecionadas.length} selecionada(s)</span></div>
+        <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">{contas.map((c) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selecionadas.includes(c.id)} onChange={(e) => setSelecionadas((s) => e.target.checked ? [...s, c.id] : s.filter((id) => id !== c.id))} />{c.name}</label>)}</div>
         <div className="mt-3"><Btn onClick={() => void buscarHistorico()} disabled={busy}>
           {historico ? `Buscando histórico ${historico.feito}/${historico.total}…` : "Buscar histórico · 40 dias"}
         </Btn></div>
