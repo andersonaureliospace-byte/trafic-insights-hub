@@ -382,7 +382,6 @@ export function CardsContas({
         <NovoFeedbackPrint
           clienteId={feedbackDe}
           enviarAqui
-          periodoInicial="oh"
           onClose={() => setFeedbackDe(null)}
           onCreated={() => {
             setFeedbackDe(null);
