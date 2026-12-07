@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getHubCtx } from "@/lib/hub-context";
+import { createServiceClient } from "@/lib/supabase/server";
+import { cifrar, decifrar } from "@/lib/ssotica/api";
+import { donoDe } from "@/lib/ssotica/sync";
 
 // Dez/2026: "Trocar conta de anúncio" na ficha do cliente. No Hub, o cliente é identificado pelo ID da conta de anúncio,
 // então trocar = levar tudo que é do CLIENTE (ficha, verba, CPA ideal, responsável, prioridade, grupo, pagamento/saldo,
@@ -109,6 +112,25 @@ export async function POST(request: Request) {
         }
         if (data?.length) feito.push(`${t} (${data.length})`);
       }
+    }
+
+    // Aba Conversão: o token e o faturamento são da loja, então vão junto (só o servidor mexe nessas tabelas).
+    // O token é refeito porque a criptografia é presa ao ID da conta.
+    try {
+      const srv = createServiceClient();
+      const { data: loja } = await srv.from("ssotica_lojas").select("token_enc").eq("user_id", ownerId).eq("ad_account_id", de).maybeSingle();
+      if (loja) {
+        const token_enc = cifrar(decifrar(loja.token_enc as string, donoDe(ownerId, de)), donoDe(ownerId, para));
+        for (const t of ["ssotica_mes", "ssotica_lojas"]) {
+          const del = await srv.from(t).delete().eq("user_id", ownerId).eq("ad_account_id", para);
+          if (del.error) throw del.error;
+          const up = await srv.from(t).update({ ad_account_id: para, ...(t === "ssotica_lojas" ? { token_enc } : {}) }).eq("user_id", ownerId).eq("ad_account_id", de);
+          if (up.error) throw up.error;
+        }
+        feito.push("faturamento (ssOtica)");
+      }
+    } catch (e) {
+      avisos.push(`faturamento (ssOtica): ${(e as Error).message}`);
     }
 
     // Grupos do WhatsApp ligados à conta (lista de contas por grupo).

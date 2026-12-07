@@ -267,6 +267,7 @@ export function EstrategiaShell({
                 <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>
               ) : (
                 <>
+                  <Item href="/estrategia/conversao">Conversão</Item>
                   <Grupo
                     label="Relacionamento"
                     itens={[

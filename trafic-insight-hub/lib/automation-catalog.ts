@@ -200,6 +200,14 @@ export const AUTOMATION_CATALOG: AutomationInfo[] = [
     whatsapp: false,
   },
   {
+    id: "ssotica",
+    group: "Retratos e sincronização",
+    name: "Faturamento (ssOtica)",
+    when: "Todo dia, 04h40 a 05h20",
+    what: "Atualiza as vendas do mês atual e do anterior de cada loja com token do ssOtica (aba Conversão).",
+    whatsapp: false,
+  },
+  {
     id: "cpa-90d",
     group: "Retratos e sincronização",
     name: "CPA médio 90 dias",

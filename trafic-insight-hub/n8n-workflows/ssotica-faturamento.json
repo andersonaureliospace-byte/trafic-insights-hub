@@ -1,0 +1,89 @@
+{
+  "name": "Faturamento ssOtica (Trafic Insight Hub)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Faturamento ssOtica\n\nDe madrugada chama o Hub 5 vezes (04h40 a 05h20). Cada chamada continua de onde a anterior parou e atualiza a aba Conversão.\n\nAntes de ativar: troque COLOQUE_AQUI_O_WHATSAPP_DISPATCH_SECRET no nó HTTP (o mesmo segredo dos outros fluxos).",
+        "height": 220,
+        "width": 620,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "id": "f74b5cca-0bd2-4fb3-9c09-e2a1029c25fa",
+      "name": "Leia antes de ativar"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "40,50 4 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0,10,20 5 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8dce9f98-b3db-45af-bd93-8911c9e636c6",
+      "name": "Madrugada"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://trafic-insight-hub.vercel.app/api/public/hooks/ssotica-tick",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "COLOQUE_AQUI_O_WHATSAPP_DISPATCH_SECRET"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "id": "994fc86e-ef10-4adc-9d4f-724423bc066c",
+      "name": "Atualizar faturamento"
+    }
+  ],
+  "connections": {
+    "Madrugada": {
+      "main": [
+        [
+          {
+            "node": "Atualizar faturamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Sao_Paulo",
+    "executionOrder": "v1"
+  },
+  "active": false
+}
