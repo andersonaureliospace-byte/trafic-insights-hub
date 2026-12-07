@@ -155,6 +155,9 @@ export function FeedbackMetricas({ accountId, nome }: { accountId: string; nome:
   const [dias, setDias] = useState<DailyCpaPoint[] | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const conversasPeriodo = (dias ?? []).reduce((total, d) => total + d.results, 0);
+  const investimentoPeriodo = (dias ?? []).reduce((total, d) => total + d.spend, 0);
+  const custoPeriodo = conversasPeriodo > 0 ? investimentoPeriodo / conversasPeriodo : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -183,15 +186,27 @@ export function FeedbackMetricas({ accountId, nome }: { accountId: string; nome:
     <section className="flex flex-col gap-2">
       <div>
         <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">2. Métricas recentes</h3>
-        <p className="mt-0.5 text-xs text-zinc-500">Resultados e custo por resultado · últimos 7 dias + hoje</p>
+        <p className="mt-0.5 text-xs text-zinc-500">Conversas e custo por resultado · últimos 7 dias + hoje</p>
       </div>
       {carregando ? <div className="rounded-lg border border-zinc-200 bg-white px-4 py-8 text-center text-sm text-zinc-500">Carregando gráficos…</div> : null}
       {erro ? <div role="alert" className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">{erro}</div> : null}
       {!carregando && !erro && dias?.length ? (
-        <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
-          <ResultadoPorDia dias={dias} nome={nome} />
-          <CustoPorResultado dias={dias} nome={nome} />
-        </div>
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <section className="rounded-xl border border-[#dce3ec] bg-white px-4 py-3 shadow-[0_3px_7px_rgba(15,23,42,0.12)]">
+              <h3 className="text-sm font-semibold text-[#1c3458]">Conversas no período</h3>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#1c3458]">{new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(conversasPeriodo)}</p>
+            </section>
+            <section className="rounded-xl border border-[#dce3ec] bg-white px-4 py-3 shadow-[0_3px_7px_rgba(15,23,42,0.12)]">
+              <h3 className="text-sm font-semibold text-[#1c3458]">Custo por resultado no período</h3>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#1c3458]">{custoPeriodo == null ? "—" : money(custoPeriodo)}</p>
+            </section>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+            <ResultadoPorDia dias={dias} nome={nome} />
+            <CustoPorResultado dias={dias} nome={nome} />
+          </div>
+        </>
       ) : null}
       {!carregando && !erro && !dias?.length ? <div className="rounded-lg border border-zinc-200 bg-white px-4 py-8 text-center text-sm text-zinc-500">Ainda não há métricas diárias para esta conta.</div> : null}
     </section>
