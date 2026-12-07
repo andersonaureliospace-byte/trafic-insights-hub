@@ -93,6 +93,12 @@ export function leadResultOf(
     const l = leadsFromActions(actions);
     if (l > 0) return { value: l, type: type ?? "lead" };
   }
+  // Algumas campanhas de mensagens mostram conversas no Gerenciador, mas a Graph API não preenche `results`
+  // no nível do conjunto. Nesses casos o número vem em `actions`, mesmo quando `type` está ausente.
+  if (value == null || value === 0) {
+    const m = messagingFromActions(actions);
+    if (m > 0) return { value: m, type: MESSAGING_ACTION };
+  }
   return { value, type };
 }
 
