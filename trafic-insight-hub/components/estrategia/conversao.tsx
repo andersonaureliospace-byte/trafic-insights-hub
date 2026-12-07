@@ -51,6 +51,7 @@ export function ConversaoPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [painel, setPainel] = useState(false);
   const [periodo, setPeriodo] = useState("3m");
+  const [contaSelecionada, setContaSelecionada] = useState("todas");
   const [ord, setOrd] = useState<{ col: Col; desc: boolean }>({ col: "faturamento", desc: true });
   const [aberta, setAberta] = useState<string | null>(null);
   const [fila, setFila] = useState<{ feito: number; total: number; nome: string } | null>(null);
@@ -113,8 +114,13 @@ export function ConversaoPage() {
     return visiveis.filter((c) => s.has(c.id));
   }, [dados, visiveis]);
 
+  const lojasFiltradas = useMemo(
+    () => contaSelecionada === "todas" ? conectadas : conectadas.filter((c) => c.id === contaSelecionada),
+    [conectadas, contaSelecionada],
+  );
+
   const linhas = useMemo(() => {
-    const l = conectadas.map((c) => {
+    const l = lojasFiltradas.map((c) => {
       const meses = (dados?.meses ?? []).filter((m) => m.conta === c.id);
       return { c, meses, r: resumir(meses.filter((m) => mesesSel.includes(m.mes)), marcadas), erro: dados?.lojas.find((x) => x.conta === c.id)?.erro ?? null };
     });
@@ -125,7 +131,7 @@ export function ConversaoPage() {
       if (x == null || y == null) return Number(x == null) - Number(y == null);
       return ord.desc ? y - x : x - y;
     });
-  }, [conectadas, dados, mesesSel, marcadas, ord]);
+  }, [lojasFiltradas, dados, mesesSel, marcadas, ord]);
 
   const doPeriodo = useMemo(() => linhas.flatMap((l) => l.meses.filter((m) => mesesSel.includes(m.mes))), [linhas, mesesSel]);
   const total = useMemo(() => resumir(doPeriodo, marcadas), [doPeriodo, marcadas]);
@@ -162,7 +168,7 @@ export function ConversaoPage() {
     <div className="flex flex-col">
       <PageHeader title="Conversão" sub="Quanto cada loja faturou e quanto veio da rede social">
         <Btn onClick={() => setPainel(true)} disabled={!dados || !!fila}>Tokens</Btn>
-        <Btn primary disabled={!!fila || !conectadas.length} onClick={() => void atualizar(conectadas.map((c) => c.id))}>
+        <Btn primary disabled={!!fila || !lojasFiltradas.length} onClick={() => void atualizar(lojasFiltradas.map((c) => c.id))}>
           {fila ? `Atualizando ${fila.feito + 1} de ${fila.total}` : "Atualizar"}
         </Btn>
       </PageHeader>
@@ -183,6 +189,17 @@ export function ConversaoPage() {
 
         {dados && conectadas.length ? (
           <>
+            <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              Loja
+              <select
+                value={contaSelecionada}
+                onChange={(e) => setContaSelecionada(e.target.value)}
+                className="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-normal dark:border-white/10 dark:bg-zinc-900"
+              >
+                <option value="todas">Todas as lojas</option>
+                {conectadas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
             <div className="flex flex-wrap gap-1" role="group" aria-label="Período">
               {[{ id: "3m", label: "Últimos 3 meses" }, ...todosMeses.map((m) => ({ id: m, label: m === cal.atual ? `${mesNome(m)} até ontem` : mesNome(m) }))].map((p) => (
                 <button

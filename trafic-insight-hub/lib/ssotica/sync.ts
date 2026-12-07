@@ -40,7 +40,7 @@ export async function syncMes(
 
   try {
     const soma = await somarVendas(decifrar(loja.token_enc as string, donoDe(userId, conta)), loja.loja as string, per.since, per.until, opts.deadline);
-    // Meta fora do ar não impede o faturamento: só fica sem conversas (e o que já estava guardado continua).
+    // Meta fora do ar não impede o faturamento; métricas da Meta ficam vazias, sem reaproveitar valores de outro período.
     let meta: { leads: number; investimento: number } | null = null;
     try {
       const ins = await getAccountInsight(await metaToken(), conta, per, { skipBudget: true });
@@ -50,7 +50,18 @@ export async function syncMes(
     }
     const { error: e2 } = await db
       .from("ssotica_mes")
-      .upsert({ user_id: userId, ad_account_id: conta, mes, ate: per.until, ...soma, ...(meta ?? {}), updated_at: new Date().toISOString() }, { onConflict: "user_id,ad_account_id,mes" });
+      .upsert({
+        user_id: userId,
+        ad_account_id: conta,
+        mes,
+        ate: per.until,
+        ...soma,
+        // Se a Meta falhar, não mantenha conversas/investimento de uma consulta anterior
+        // associados ao novo período de vendas do ssOtica.
+        leads: meta?.leads ?? null,
+        investimento: meta?.investimento ?? null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,ad_account_id,mes" });
     if (e2) throw new Error(e2.message);
     await status(null);
     return meta ? "ok" : "sem-meta";
