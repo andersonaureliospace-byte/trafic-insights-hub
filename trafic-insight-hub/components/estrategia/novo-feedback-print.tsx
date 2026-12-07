@@ -5,6 +5,7 @@ import { Btn } from "@/components/estrategia/ui";
 import { loadClientes, type Cliente } from "@/components/estrategia/use-carteira";
 import { NotasCliente } from "./notas-cliente";
 import { FeedbackAutomatico } from "./feedback-automatico";
+import { FeedbackMetricas } from "./feedback-metricas";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Feedback por print: o usuário escreve a mensagem; a IA só revisa o texto enviado por ele.
@@ -306,7 +307,7 @@ export function NovoFeedbackPrint({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center gap-3 bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Feedback por print">
-      <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
+      <div className={`flex max-h-[94vh] w-full ${cliente && !abrirCli ? "max-w-7xl" : "max-w-xl"} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]`}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-white/10">
           <h2 className="text-base font-semibold">📸 Feedback por print</h2>
           <button onClick={onClose} disabled={gerando} aria-label="Fechar" className="rounded px-2 text-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5">×</button>
@@ -356,9 +357,11 @@ export function NovoFeedbackPrint({
             )}
           </div>
 
+          {cliente && !abrirCli ? <FeedbackMetricas key={cliente.id} accountId={cliente.id} nome={cliente.name} /> : null}
+
           {/* prints */}
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">2. Prints para acompanhar a mensagem <span className="font-normal normal-case">(opcional)</span></span>
+            <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">3. Prints para acompanhar a mensagem <span className="font-normal normal-case">(opcional)</span></span>
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {

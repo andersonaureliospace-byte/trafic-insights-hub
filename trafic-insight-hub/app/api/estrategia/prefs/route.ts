@@ -14,13 +14,14 @@ import { GESTOR_ERROS_KEY } from "@/lib/estrategia/gestor-erros";
 //   contas_sensiveis    = por conta: true — conta sensível, otimizar até as 09h (Etapa 261)
 //   gestor_erros        = histórico de erros dos gestores (Etapa 302)
 //   notas_clientes      = notas/rascunhos por cliente { [conta]: [{ id, texto, at }] } (Etapa 320)
+//   feedback_templates  = textos nomeados para reutilizar em Feedback por print
 //   cards_vistos        = contas marcadas como vistas na aba Ontem × hoje { periodo, ids } — zera 00h e 12h (Etapa 311)
 //   feedback_modelos    = texto: feedbacks reais do usuário, modelo de tom pra IA do Feedback por print (Etapa 271)
-const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist"]);
+const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist"]);
 
 // Etapa 352: gestor — preferências dele mesmo (filtros/cards vistos) ficam no login dele; da carteira do estrategista
 // só lê (nunca grava) a lista de gestores (só ele), as contas sensíveis e as ofertas — sempre só das contas dele.
-const GESTOR_PROPRIAS = new Set(["estrategia_ui", "cards_vistos"]);
+const GESTOR_PROPRIAS = new Set(["estrategia_ui", "cards_vistos", "feedback_templates"]);
 const GESTOR_DA_CARTEIRA = new Set(["gestores", "contas_sensiveis", "offer_flags"]);
 
 async function gestorGet(key: string) {
