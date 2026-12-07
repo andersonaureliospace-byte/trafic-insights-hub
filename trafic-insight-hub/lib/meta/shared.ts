@@ -50,13 +50,30 @@ export function resultTypeOf(results: Array<{ indicator?: string }> | undefined)
   return ind.includes(":") ? ind.split(":").slice(1).join(":") : ind;
 }
 
-const MESSAGING_ACTION = "onsite_conversion.messaging_conversation_started_7d";
+const MESSAGING_ACTIONS = [
+  "onsite_conversion.messaging_conversation_started_7d",
+  "onsite_conversion.messaging_conversation_started_1d",
+  "messaging_conversation_started_7d",
+  "messaging_conversation_started_1d",
+  "onsite_conversion.messaging_conversation_started",
+];
+const MESSAGING_ACTION = MESSAGING_ACTIONS[0];
 
 // Conversas iniciadas (WhatsApp/Messenger/Direct) dentro de `actions` de uma linha de insights.
 export function messagingFromActions(actions: Array<{ action_type?: string; value?: string }> | undefined): number {
-  let sum = 0;
-  for (const a of actions ?? []) if (a.action_type === MESSAGING_ACTION) sum += Number(a.value) || 0;
-  return sum;
+  // A Graph API pode devolver nomes diferentes conforme a janela de atribuição. Escolhe uma janela
+  // presente em vez de somar 1d + 7d, que contaria as mesmas conversas duas vezes.
+  for (const type of MESSAGING_ACTIONS) {
+    const value = (actions ?? []).filter((a) => a.action_type === type).reduce((sum, a) => sum + (Number(a.value) || 0), 0);
+    if (value > 0) return value;
+  }
+  // Fallback para nomes de ação novos da família de conversa iniciada, sem somar ações de resposta.
+  const extraTypes = [...new Set((actions ?? []).map((a) => a.action_type ?? "").filter((type) => /messaging.*conversation_started/i.test(type)))];
+  for (const type of extraTypes) {
+    const value = (actions ?? []).filter((a) => a.action_type === type).reduce((sum, a) => sum + (Number(a.value) || 0), 0);
+    if (value > 0) return value;
+  }
+  return 0;
 }
 
 // Resultado "de lead" de uma linha de campanha. Caso especial (Guaratinguetá): campanha de Engajamento cujo CONJUNTO otimiza pra conversas
