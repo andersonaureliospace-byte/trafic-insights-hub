@@ -57,6 +57,7 @@ export function NovoClienteDialog({
   const [verba, setVerba] = useState("");
   const [cpa, setCpa] = useState("");
   const [pay, setPay] = useState("");
+  const [alertThreshold, setAlertThreshold] = useState("");
   const [since, setSince] = useState(() => new Date().toISOString().slice(0, 7));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -159,7 +160,13 @@ export function NovoClienteDialog({
       if (sel.error) throw new Error(sel.error);
       const ids = (sel.accountIds ?? []).map(String);
       if (!ids.some((x) => normId(x) === id)) await send("/api/selected-accounts", "PUT", { accountIds: [...ids, id] });
-      if (pay) await send("/api/pix-accounts", "PATCH", { ad_account_id: id, payment_type: pay });
+      if (pay) {
+        await send("/api/pix-accounts", "PATCH", {
+          ad_account_id: id,
+          payment_type: pay,
+          ...(["pix", "boleto", "hybrid"].includes(pay) ? { alert_threshold: num(alertThreshold) } : {}),
+        });
+      }
       onCreated(id);
     } catch (e) {
       setErr((e as Error).message);
@@ -276,6 +283,19 @@ export function NovoClienteDialog({
                 <input id="nc-since" type="month" value={since} onChange={(e) => setSince(e.target.value)} className={inputCls} />
               </Field>
             </div>
+            {["pix", "boleto", "hybrid"].includes(pay) ? (
+              <Field label="Limite para alerta de saldo (R$)" htmlFor="nc-limite-saldo">
+                <input
+                  id="nc-limite-saldo"
+                  inputMode="decimal"
+                  value={alertThreshold}
+                  onChange={(e) => setAlertThreshold(e.target.value)}
+                  placeholder="Ex.: 250"
+                  className={inputCls}
+                />
+                <span className="text-xs text-zinc-500">Em branco, usa 20% do saldo adicionado, quando configurado.</span>
+              </Field>
+            ) : null}
             <p className="text-xs text-zinc-500">
               O resto (ofertas, grupo do WhatsApp) você completa depois na ficha e no WhatsApp do Hub.
             </p>

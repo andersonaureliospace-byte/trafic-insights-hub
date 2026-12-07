@@ -74,6 +74,7 @@ interface Form {
   monthly: string;
   cpaTarget: string;
   payment: string;
+  alertThreshold: string;
   whatsapp: string;
   whatsapp2: string; // nov/2026: segundo WhatsApp (opcional)
   exame: boolean;
@@ -211,6 +212,7 @@ function TrocarConta({ atual, nome }: { atual: string; nome: string }) {
 interface Dados {
   c: Cliente;
   pay: string | null;
+  alertThreshold: number | null;
   flags: OfferFlags | undefined;
   sens: boolean;
   grupo: string | null;
@@ -226,12 +228,12 @@ async function carregar(id: string): Promise<Dados | null> {
   ]);
   const c = list.find((x) => x.id === normId(id));
   if (!c) return null;
-  const payRow = ((p?.pixAccounts ?? []) as Array<{ ad_account_id: string; payment_type: string | null }>).find((r) => normId(r.ad_account_id) === c.id);
+  const payRow = ((p?.pixAccounts ?? []) as Array<{ ad_account_id: string; payment_type: string | null; alert_threshold: number | null }>).find((r) => normId(r.ad_account_id) === c.id);
   const chat = ((chats?.chats ?? []) as Array<{ chat_jid: string; name: string | null; ad_account_ids: string[] | null }>).find((x) =>
     (x.ad_account_ids ?? []).some((a) => normId(a) === c.id),
   );
   const sensMap = sv?.value && typeof sv.value === "object" ? (sv.value as Record<string, boolean>) : {};
-  return { c, pay: payRow?.payment_type ?? null, flags: f[c.id], sens: !!sensMap[c.id], grupo: chat?.name?.trim() || c.waGroup || null };
+  return { c, pay: payRow?.payment_type ?? null, alertThreshold: payRow?.alert_threshold ?? null, flags: f[c.id], sens: !!sensMap[c.id], grupo: chat?.name?.trim() || c.waGroup || null };
 }
 
 function formOf(d: Dados): Form {
@@ -244,6 +246,7 @@ function formOf(d: Dados): Form {
     monthly: c.monthly != null ? String(c.monthly) : "",
     cpaTarget: c.cpaTarget != null ? String(c.cpaTarget) : "",
     payment: d.pay ?? "",
+    alertThreshold: d.alertThreshold != null ? String(d.alertThreshold).replace(".", ",") : "",
     whatsapp: c.whatsapp ?? "",
     whatsapp2: c.whatsapp2 ?? "",
     exame: !!d.flags?.exame,
@@ -335,11 +338,12 @@ export function FichaCliente({
         const d = await fetch("/api/estrategia/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "contas_sensiveis", value: next }) }).then((r) => r.json());
         if (d.error) throw new Error(d.error);
       }
-      if ((dados.pay ?? "") !== form.payment) {
+      const alertThreshold = num(form.alertThreshold);
+      if ((dados.pay ?? "") !== form.payment || dados.alertThreshold !== alertThreshold) {
         const d = await fetch("/api/pix-accounts", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ad_account_id: cur.rawId, payment_type: form.payment || null }),
+          body: JSON.stringify({ ad_account_id: cur.rawId, payment_type: form.payment || null, alert_threshold: alertThreshold }),
         }).then((r) => r.json());
         if (d.error) throw new Error(d.error);
       }
@@ -507,6 +511,19 @@ export function FichaCliente({
               />
             </Field>
           </div>
+          {["pix", "boleto", "hybrid"].includes(form.payment) ? (
+            <Field label="Limite para alerta de saldo (R$)" htmlFor={`f-limite-saldo-${cur.id}`}>
+              <input
+                id={`f-limite-saldo-${cur.id}`}
+                inputMode="decimal"
+                placeholder="Ex.: 250"
+                value={form.alertThreshold}
+                onChange={(e) => setForm({ ...form, alertThreshold: e.target.value })}
+                className={inputCls}
+              />
+              <span className="text-xs text-zinc-500">Em branco, usa 20% do saldo adicionado, quando configurado.</span>
+            </Field>
+          ) : null}
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.sensivel} onChange={(e) => setForm({ ...form, sensivel: e.target.checked })} className="h-4 w-4 accent-blue-600" />
             Conta sensível <span className="text-xs text-zinc-500">(otimizar até as 09h)</span>
