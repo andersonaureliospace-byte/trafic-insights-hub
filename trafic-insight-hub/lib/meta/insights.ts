@@ -23,7 +23,7 @@
 import { metaGet, metaGetAll, presetParams, type DateRangeInput } from "./client";
 import { memoMeta, tokenTag } from "./memo";
 import { planFromStore } from "./daily-store";
-import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, lifetimeToDailyEquivalent, isNonLeadResultType, leadResultOf } from "./shared";
+import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, lifetimeToDailyEquivalent, isMessagingConversationType, isNonLeadResultType, leadResultOf } from "./shared";
 
 // Ajuste pedido pelo usuário: um conjunto "Programado" (Meta Ads mostra o
 // círculo vazado "○ Programado" em vez da bolinha verde "● Ativo") tem o
@@ -369,12 +369,13 @@ export async function getAccountInsight(
       // — não entra em cpaSpend, resultado nem tipo de resultado.
       spend += rowSpend;
       if (isVaga(row.campaign_name)) continue; // tag de nome (seguidores/tráfego): fora do CPA
-      if (row.campaign_id && excludedIds.has(row.campaign_id)) continue;
-      if (row.objective && EXCLUDED_OBJECTIVES.has(row.objective)) continue;
       // Etapa 184: resultado que não é lead/conversa (interação no post, clique, alcance…) — gasto fica só no Investimento.
       // Se a campanha tem conversas iniciadas em `actions`, elas valem (leadResultOf).
       const lr = leadResultOf(row.results, row.actions);
-      if (isNonLeadResultType(lr.type)) continue;
+      const messaging = isMessagingConversationType(lr.type);
+      if (row.campaign_id && excludedIds.has(row.campaign_id) && !messaging) continue;
+      if (row.objective && EXCLUDED_OBJECTIVES.has(row.objective) && !messaging) continue;
+      if (isNonLeadResultType(lr.type) && !messaging) continue;
       cpaSpend += rowSpend;
       const rowResults = lr.value;
       let rowType: string | null = null;

@@ -7,6 +7,26 @@ export function fmtCurrency(value: number | null | undefined, currency = "BRL"):
   }
 }
 
+// Aceita números digitados em formato brasileiro (2.635,50) ou com ponto decimal (2635.50).
+// Um ponto entre grupos de três dígitos é tratado como separador de milhar.
+export function parseMoneyInput(value: string): number | null {
+  let normalized = value.trim().replace(/[R$\s]/g, "");
+  if (!normalized) return null;
+
+  const comma = normalized.lastIndexOf(",");
+  const dot = normalized.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    normalized = comma > dot ? normalized.replace(/\./g, "").replace(",", ".") : normalized.replace(/,/g, "");
+  } else if (comma >= 0) {
+    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  } else if (dot >= 0 && /^-?\d{1,3}(?:\.\d{3})+$/.test(normalized)) {
+    normalized = normalized.replace(/\./g, "");
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 // Mesmo formato do fmtCurrency, mas sempre com o sinal + ou - na frente —
 // usado nas dicas (title) de diferença, ex.: "Invest. diário − Ritmo" ou
 // "CPA ideal − CPA", pra deixar claro se está acima ou abaixo sem precisar

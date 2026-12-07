@@ -59,6 +59,9 @@ const MESSAGING_ACTIONS = [
 ];
 const MESSAGING_ACTION = MESSAGING_ACTIONS[0];
 
+export const isMessagingConversationType = (type?: string | null): boolean =>
+  !!type && /messaging.*conversation_started/i.test(type);
+
 // Conversas iniciadas (WhatsApp/Messenger/Direct) dentro de `actions` de uma linha de insights.
 export function messagingFromActions(actions: Array<{ action_type?: string; value?: string }> | undefined): number {
   // A Graph API pode devolver nomes diferentes conforme a janela de atribuição. Escolhe uma janela

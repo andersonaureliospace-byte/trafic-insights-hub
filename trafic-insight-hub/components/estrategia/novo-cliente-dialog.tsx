@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn } from "@/components/estrategia/ui";
 import { normId, type Cliente } from "@/components/estrategia/use-carteira";
 import type { AdAccount } from "@/lib/meta/insights";
+import { parseMoneyInput } from "@/lib/format";
 
 // Etapa 253: "+ Novo cliente" no Hub estratégico. Antes, cliente novo só entrava pelo hub operacional (Painel → Contas
 // exibidas + preencher a ficha). Aqui faz as duas coisas de uma vez: escolhe a conta de anúncio da Meta, preenche a ficha
@@ -11,12 +12,7 @@ import type { AdAccount } from "@/lib/meta/insights";
 
 const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const num = (s: string): number | null => {
-  const t = s.trim().replace(/\./g, "").replace(",", ".");
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-};
+const num = parseMoneyInput;
 
 async function send(url: string, method: string, body: unknown) {
   const d = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());

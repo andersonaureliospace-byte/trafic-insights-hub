@@ -9,6 +9,7 @@ import { usePriorityOptions } from "@/lib/priority-context";
 import { NotasCliente } from "./notas-cliente";
 import { calendarSP } from "@/lib/estrategia/calc";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
+import { parseMoneyInput } from "@/lib/format";
 import { GroupPicker } from "./auditorias-config";
 import type { GroupRef } from "@/lib/estrategia/auditorias/config";
 
@@ -82,12 +83,7 @@ interface Form {
   sensivel: boolean;
 }
 
-const num = (s: string): number | null => {
-  const t = s.trim().replace(/\./g, "").replace(",", ".");
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-};
+const num = parseMoneyInput;
 
 const inputCls = "h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
 // Campo obrigatório sem preencher: borda vermelha

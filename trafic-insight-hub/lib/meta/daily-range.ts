@@ -1,4 +1,4 @@
-import { isNonLeadResultType } from "./shared";
+import { isMessagingConversationType, isNonLeadResultType } from "./shared";
 
 // Etapa 125: parte "pura" (sem banco, sem Meta) do backup diário — resolve o período pedido em datas e
 // decide o que vem do backup (dias fechados guardados) e o que ainda precisa ser perguntado à Meta
@@ -144,7 +144,11 @@ export function buildDayRows(
     const s = r.spend ? Number(r.spend) : 0;
     cur.spend += s;
     // Etapa 184: resultado que não é lead/conversa (interação no post, clique, alcance…) não conta no CPA — só no gasto.
-    const counts = !isNonLeadResultType(r.resultType) && !isVagaName(r.campaign_name) && !(r.campaign_id && excludedIds.has(r.campaign_id));
+    const messaging = isMessagingConversationType(r.resultType);
+    const counts =
+      (!isNonLeadResultType(r.resultType) || messaging) &&
+      !isVagaName(r.campaign_name) &&
+      (!(r.campaign_id && excludedIds.has(r.campaign_id)) || messaging);
     if (counts) {
       cur.cpaSpend += s;
       if (r.resultValue != null && r.resultValue > 0) {

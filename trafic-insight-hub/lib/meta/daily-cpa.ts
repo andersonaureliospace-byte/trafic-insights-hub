@@ -4,7 +4,7 @@
 // também de base para eventuais gráficos futuros.
 
 import { metaGet, metaGetAll, spDate } from "./client";
-import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, isNonLeadResultType, leadResultOf } from "./shared";
+import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, isMessagingConversationType, isNonLeadResultType, leadResultOf } from "./shared";
 
 // Etapa 185 (regra da Speed): o CPA usa o investimento TOTAL da conta (tudo menos [VAGA]) ÷ conversas.
 // Campanha "fora do CPA" (objetivo de tráfego/visitas ao perfil/etc., [SEGUIDORES]/[TRÁFEGO] no nome ou resultado que não é lead)
@@ -96,9 +96,10 @@ async function getAccountDailyCpa(
       cur.spend += row.spend ? Number(row.spend) : 0;
       byDate.set(row.date_start, cur);
       if (isVaga(row.campaign_name)) continue;
-      if (row.campaign_id && excluded.has(row.campaign_id)) continue;
       const lr = leadResultOf(row.results, row.actions);
-      if (isNonLeadResultType(lr.type)) continue; // Etapa 184: interação/clique/alcance não é lead (conversas em `actions` valem)
+      const messaging = isMessagingConversationType(lr.type);
+      if (row.campaign_id && excluded.has(row.campaign_id) && !messaging) continue;
+      if (isNonLeadResultType(lr.type) && !messaging) continue; // Conversas explícitas também contam em campanhas de objetivo de tráfego.
       const r = lr.value;
       if (r != null) cur.results += r;
     }
@@ -164,9 +165,10 @@ async function fetchAccountTodayCpa(
       if (isJobCampaign(row.campaign_name)) continue;
       spend += row.spend ? Number(row.spend) : 0;
       if (isVaga(row.campaign_name)) continue;
-      if (row.campaign_id && excluded.has(row.campaign_id)) continue;
       const lr = leadResultOf(row.results, row.actions);
-      if (isNonLeadResultType(lr.type)) continue;
+      const messaging = isMessagingConversationType(lr.type);
+      if (row.campaign_id && excluded.has(row.campaign_id) && !messaging) continue;
+      if (isNonLeadResultType(lr.type) && !messaging) continue;
       const r = lr.value;
       if (r != null) results += r;
     }
@@ -219,9 +221,10 @@ export async function getAccountsMonthCpa(
           if (isJobCampaign(row.campaign_name)) continue;
           spend += row.spend ? Number(row.spend) : 0;
           if (isVaga(row.campaign_name)) continue;
-          if (row.campaign_id && excluded.has(row.campaign_id)) continue;
           const lr = leadResultOf(row.results, row.actions);
-          if (isNonLeadResultType(lr.type)) continue;
+          const messaging = isMessagingConversationType(lr.type);
+          if (row.campaign_id && excluded.has(row.campaign_id) && !messaging) continue;
+          if (isNonLeadResultType(lr.type) && !messaging) continue;
           const r = lr.value;
           if (r != null) results += r;
         }
