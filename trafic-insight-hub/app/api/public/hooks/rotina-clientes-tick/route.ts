@@ -1,14 +1,10 @@
 import { NextResponse, after } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { listOwners } from "@/lib/master";
-import { automationPaused } from "@/lib/automation-switches";
-import { exemplosDeCenarios, gerarRotinaClientes } from "@/lib/estrategia/rotina-clientes/gerar";
 import { enviarRotinaClientes } from "@/lib/estrategia/rotina-clientes/enviar";
 
-// Etapa 355: Rotina da manhã pros grupos dos clientes. O n8n chama (fluxo "Rotina da manhã — clientes"):
-//   { "acao": "gerar" }  ~06h30 seg a sex → escolhe os cenários e deixa as mensagens programadas pras 7h50 (pré-aprovadas)
-//   { "acao": "enviar" } 07h50 seg a sex → manda a fila em ordem; o que não couber continua numa nova chamada sozinha
-// Cada estrategista com a carteira e o WhatsApp dele. Protegido pelo WHATSAPP_DISPATCH_SECRET.
+// Compatibilidade com o n8n antigo: geração automática está desativada; envio continua manual no Hub.
+// A rota é protegida pelo WHATSAPP_DISPATCH_SECRET.
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
@@ -25,36 +21,12 @@ export async function POST(request: Request) {
 
   try {
     if (body.acao === "gerar") {
-      if (await automationPaused("rotina-clientes")) return NextResponse.json({ ok: true, paused: true });
-      // um estrategista por chamada (a IA leva alguns segundos); os outros em chamadas separadas
-      const [primeiro, ...outros] = alvo;
-      if (!primeiro) return NextResponse.json({ ok: true, owners: 0 });
-      if (!body.userId && outros.length) {
-        after(async () => {
-          for (const id of outros) {
-            await fetch(`${origin}/api/public/hooks/rotina-clientes-tick`, {
-              method: "POST",
-              headers: { "x-webhook-secret": secret, "Content-Type": "application/json" },
-              body: JSON.stringify({ acao: "gerar", userId: id }),
-              signal: AbortSignal.timeout(4000),
-            }).catch(() => {});
-          }
-        });
-      }
-      const r = await gerarRotinaClientes(db, primeiro);
-      return NextResponse.json({ ok: true, userId: primeiro, ...r });
+      // Compatibilidade com o fluxo antigo do n8n: a geração automática foi desativada.
+      return NextResponse.json({ ok: true, disabled: true, reason: "manual_text_only" });
     }
 
-    // Modo teste: { "acao": "simular", "diaSemana": 5 } → devolve as mensagens que sairiam, sem gravar nem enviar nada
-    if (body.acao === "simular" && body.exemplos) {
-      const ds = Number(body.diaSemana) >= 1 && Number(body.diaSemana) <= 5 ? Number(body.diaSemana) : 1;
-      return NextResponse.json({ ok: true, simulacao: true, exemplos: await exemplosDeCenarios(ds) });
-    }
     if (body.acao === "simular") {
-      const id = alvo[0];
-      if (!id) return NextResponse.json({ ok: true, owners: 0 });
-      const r = await gerarRotinaClientes(db, id, { simular: true, diaSemana: Number(body.diaSemana) || undefined, avisar: false });
-      return NextResponse.json({ ok: true, simulacao: true, userId: id, ...r });
+      return NextResponse.json({ ok: true, disabled: true, reason: "manual_text_only" });
     }
 
     if (body.acao === "enviar") {

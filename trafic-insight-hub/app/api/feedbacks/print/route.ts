@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/current-user";
 import { createServiceClient } from "@/lib/supabase/server";
-import { FEEDBACK_BUCKET, processFeedback, resolveClientGroup } from "@/lib/feedbacks/core";
+import { FEEDBACK_BUCKET, resolveClientGroup } from "@/lib/feedbacks/core";
 
 // Etapa 271: Feedback por print.
 //   POST { action: "upload", kind: "print"|"audio", mime, bytes, name } → URL assinada (sobe direto pro Storage)
-//   POST { action: "criar", ad_account_id, prints:[{path,mime}], pontos, audio?:{path,mime}, titulo? }
-//        → cria o feedback, a IA escreve a mensagem (leva uns segundos) e devolve o id já "Aguardando revisão".
+//   POST { action: "criar", ad_account_id, prints:[{path,mime}], pontos, semIa:true }
+//        → salva a mensagem escrita pela pessoa e devolve o id em "Aguardando revisão".
 //   POST { action: "pontos", id, pontos } → troca os pontos de atenção (antes de gerar de novo)
 export const maxDuration = 60;
 
@@ -44,10 +44,9 @@ export async function POST(request: Request) {
         .map((p) => ({ path: String(p.path ?? ""), mime: String(p.mime ?? "image/png").split(";")[0] }))
         .filter((p) => own(p.path))
         .slice(0, 8);
-      // Etapa 330: sem print só vale com o texto pronto (feedback automático pelos números / sem IA)
-      if (prints.length === 0 && !(body.semIa === true && String(body.pontos ?? "").trim())) throw new Error("Anexe pelo menos um print do resultado.");
-      const audio = body.audio as { path?: string; mime?: string } | null | undefined;
-      const audioPath = audio?.path && own(String(audio.path)) ? String(audio.path) : null;
+      const texto = String(body.pontos ?? "").trim().slice(0, 4000);
+      if (body.semIa !== true) throw new Error("A geração automática foi removida. Escreva a mensagem antes de salvar.");
+      if (!texto) throw new Error("Escreva a mensagem que deseja enviar.");
 
       const { data: b } = await supabase
         .from("account_bindings")
@@ -58,22 +57,19 @@ export async function POST(request: Request) {
       const clientName = ((b?.[0]?.client_name as string | undefined) ?? "").trim() || adAccountId;
       const group = await resolveClientGroup(supabase, user.id, adAccountId);
       const id = crypto.randomUUID();
-      // Etapa 298: semIa → o texto é o que você escreveu nos pontos de atenção (vai direto pra revisão, sem a IA)
-      const semIa = body.semIa === true;
-      const pontosTxt = String(body.pontos ?? "").slice(0, 4000);
       const { error } = await supabase.from("client_feedbacks").insert({
         id,
         user_id: user.id,
         ad_account_id: adAccountId,
         client_name: clientName,
         titulo: String(body.titulo ?? "").trim().slice(0, 200) || "Feedback de resultado",
-        status: semIa ? "revisao" : "processando",
-        ...(semIa ? { resumo: pontosTxt } : {}),
+        status: "revisao",
+        resumo: texto,
         tipo: "print",
         prints,
-        pontos: pontosTxt,
-        audio_path: audioPath,
-        audio_mime: audioPath ? String(audio?.mime ?? "audio/webm").split(";")[0] : null,
+        pontos: texto,
+        audio_path: null,
+        audio_mime: null,
         wa_group_id: group?.id ?? null,
         wa_group_name: group?.name ?? null,
       });
@@ -81,7 +77,6 @@ export async function POST(request: Request) {
         if (/tipo|prints|pontos/.test(error.message)) throw new Error("Rode o SQL supabase/migrations/0046_feedback_prints.sql no Supabase.");
         throw error;
       }
-      if (!semIa) await processFeedback(supabase, id);
       return NextResponse.json({ ok: true, id });
     }
 

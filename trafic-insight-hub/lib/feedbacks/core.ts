@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { summarizeFeedback, writePrintFeedback } from "@/lib/ai/gemini";
 import { sendMedia, sendText, type WhatsappCreds } from "@/lib/whatsapp/client";
 
 // Etapa 249: Clientes → Feedbacks (vídeos da extensão "Gravador de Tela"). Regras compartilhadas entre as rotas públicas
@@ -70,56 +69,12 @@ export async function resolveClientGroup(
   return hit?.wa_group_id ? { id: hit.wa_group_id, name: hit.wa_group_name || hit.wa_group_id } : null;
 }
 
-// Transcreve + resume com o Gemini e deixa "Aguardando revisão". Se a IA falhar, também vai pra revisão (com o erro
-// guardado), pra você escrever o resumo à mão ou mandar gerar de novo — nunca fica preso.
+// Não gera texto automaticamente. Mantém o registro em revisão para a pessoa escrever a mensagem.
 export async function processFeedback(supabase: SupabaseClient, id: string): Promise<void> {
-  const { data, error } = await supabase.from("client_feedbacks").select(FEEDBACK_COLUMNS).eq("id", id).maybeSingle();
-  if (error || !data) return;
-  const row = data as FeedbackRow;
-  await supabase.from("client_feedbacks").update({ status: "processando", ai_error: null, updated_at: new Date().toISOString() }).eq("id", id);
-  try {
-    // Etapa 271: feedback por print → a IA lê os prints + os pontos de atenção (texto e/ou áudio) e escreve a mensagem.
-    if (row.tipo === "print") {
-      const { data: m } = await supabase.from("user_ui_prefs").select("pref_value").eq("user_id", row.user_id).eq("pref_key", "feedback_modelos").maybeSingle();
-      const accId = String(row.ad_account_id).replace(/^act_/, "");
-      const { data: bind } = await supabase
-        .from("account_bindings")
-        .select("cpa_target, monthly_investment")
-        .eq("user_id", row.user_id)
-        .in("ad_account_id", [accId, `act_${accId}`])
-        .limit(1)
-        .maybeSingle();
-      const result = await writePrintFeedback({
-        cpaMeta: bind?.cpa_target != null ? Number(bind.cpa_target) : null,
-        investMeta: bind?.monthly_investment != null ? Number(bind.monthly_investment) : null,
-        modelos: typeof m?.pref_value === "string" ? m.pref_value : "",
-        cliente: row.client_name,
-        pontos: row.pontos ?? "",
-        prints: (row.prints ?? []).map((p) => ({ url: publicUrl(supabase, p.path) as string, mime: p.mime })),
-        audio: row.audio_path ? { url: publicUrl(supabase, row.audio_path) as string, mime: row.audio_mime || "audio/webm" } : null,
-      });
-      await supabase
-        .from("client_feedbacks")
-        .update({ status: "revisao", transcricao: result.transcricao || null, resumo: result.resumo, ai_error: null, updated_at: new Date().toISOString() })
-        .eq("id", id);
-      return;
-    }
-    const result = await summarizeFeedback({
-      audio: row.audio_path ? { url: publicUrl(supabase, row.audio_path) as string, mime: row.audio_mime || "audio/mp4" } : null,
-      video: row.video_path ? { url: publicUrl(supabase, row.video_path) as string, mime: row.video_mime || "video/mp4" } : null,
-      titulo: row.titulo,
-      cliente: row.client_name,
-    });
-    await supabase
-      .from("client_feedbacks")
-      .update({ status: "revisao", transcricao: result.transcricao, resumo: result.resumo, ai_error: null, updated_at: new Date().toISOString() })
-      .eq("id", id);
-  } catch (e) {
-    await supabase
-      .from("client_feedbacks")
-      .update({ status: "revisao", ai_error: (e as Error).message.slice(0, 1000), updated_at: new Date().toISOString() })
-      .eq("id", id);
-  }
+  await supabase
+    .from("client_feedbacks")
+    .update({ status: "revisao", ai_error: null, updated_at: new Date().toISOString() })
+    .eq("id", id);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

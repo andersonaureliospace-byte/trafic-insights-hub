@@ -239,6 +239,8 @@ export default function FeedbackPage() {
   const { options } = usePriorityOptions();
   const [board, setBoard] = useState<Board | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [limpandoRotina, setLimpandoRotina] = useState(false);
   const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null); // Etapa 347: quando o quadro foi atualizado
   // Etapa 348: há quanto tempo foi a última otimização de cada conta — a mesma do Acompanhamento (guardada neste
   // navegador pelo Atualizar do Acompanhamento; nenhuma busca nova na Meta)
@@ -294,6 +296,23 @@ export default function FeedbackPage() {
       setErro((e as Error).message);
     }
   }, []);
+
+  async function limparMensagensAutomaticas() {
+    setLimpandoRotina(true);
+    setErro(null);
+    setAviso(null);
+    try {
+      const r = await fetch("/api/feedbacks/limpar-rotina", { method: "POST" });
+      const d = (await r.json()) as { error?: string; removidas?: number };
+      if (!r.ok || d.error) throw new Error(d.error ?? "Não foi possível limpar as mensagens automáticas.");
+      await carregar();
+      setAviso(`${d.removidas ?? 0} mensagens automáticas removidas. Os clientes voltaram para Pendentes.`);
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setLimpandoRotina(false);
+    }
+  }
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga do quadro ao abrir
     void carregar();
@@ -472,8 +491,11 @@ export default function FeedbackPage() {
             const dom = new Date(Date.UTC(y, m - 1, d + 6));
             return `${String(dom.getUTCDate()).padStart(2, "0")}/${String(dom.getUTCMonth() + 1).padStart(2, "0")}`;
           })()})` : ""
-        } · ${atualizadoEm ? `atualizado às ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "carregando…"} · clique no cliente pra gerar e enviar`}
+        } · ${atualizadoEm ? `atualizado às ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "carregando…"} · clique no cliente para escrever e enviar`}
       >
+        <Btn onClick={() => void limparMensagensAutomaticas()} disabled={limpandoRotina}>
+          {limpandoRotina ? "Limpando…" : "Remover mensagens automáticas"}
+        </Btn>
         <Btn onClick={() => void carregar()}>↻ Atualizar</Btn>
       </PageHeader>
 
@@ -503,6 +525,7 @@ export default function FeedbackPage() {
         </Card>
 
         <div className="flex flex-wrap items-center gap-2">
+          {aviso ? <span role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{aviso}</span> : null}
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
