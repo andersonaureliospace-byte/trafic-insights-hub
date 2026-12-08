@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Btn } from "@/components/estrategia/ui";
 
 const inputCls = "w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-sm dark:border-white/10 dark:bg-[#14223F]";
@@ -20,6 +20,26 @@ interface DiaAtalho {
 
 const ATALHO_RE = /\b(?:LEAD7D_COMP|CPA7D_COMP|LEAD3D_COMP|CPA3D_COMP|LEAD7D|CPA7D|LEAD3D|CPA3D)\b/i;
 const ATALHO_GLOBAL_RE = /\b(?:LEAD7D_COMP|CPA7D_COMP|LEAD3D_COMP|CPA3D_COMP|LEAD7D|CPA7D|LEAD3D|CPA3D)\b/gi;
+const GRUPOS_ATALHOS = [
+  {
+    titulo: "Últimos 7 dias fechados",
+    itens: [
+      ["LEAD7D", "Quantidade de leads"],
+      ["CPA7D", "Custo por lead"],
+      ["LEAD7D_COMP", "Leads vs. período anterior"],
+      ["CPA7D_COMP", "Custo vs. período anterior"],
+    ],
+  },
+  {
+    titulo: "Últimos 3 dias fechados",
+    itens: [
+      ["LEAD3D", "Quantidade de leads"],
+      ["CPA3D", "Custo por lead"],
+      ["LEAD3D_COMP", "Leads vs. período anterior"],
+      ["CPA3D_COMP", "Custo vs. período anterior"],
+    ],
+  },
+] as const;
 
 function inteiro(value: number) {
   return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(Math.round(value));
@@ -110,6 +130,7 @@ export function FeedbackAutomatico({
   const [carregandoAtalhos, setCarregandoAtalhos] = useState(true);
   const [erroAtalhos, setErroAtalhos] = useState<string | null>(null);
   const [tentativaAtalhos, setTentativaAtalhos] = useState(0);
+  const campoMensagem = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -163,6 +184,24 @@ export function FeedbackAutomatico({
     setErroAtalhos(null);
     setDiasAtalho(null);
     setTentativaAtalhos((n) => n + 1);
+  }
+
+  function inserirAtalho(atalho: string) {
+    const campo = campoMensagem.current;
+    const inicio = campo?.selectionStart ?? texto.length;
+    const fim = campo?.selectionEnd ?? texto.length;
+    const antes = texto.slice(0, inicio);
+    const depois = texto.slice(fim);
+    const espacoAntes = antes && !/\s$/.test(antes) ? " " : "";
+    const espacoDepois = depois && !/^\s/.test(depois) ? " " : "";
+    const inserido = `${espacoAntes}${atalho}${espacoDepois}`;
+    const novoTexto = `${antes}${inserido}${depois}`;
+    const cursor = antes.length + inserido.length;
+    setTexto(novoTexto);
+    requestAnimationFrame(() => {
+      campoMensagem.current?.focus();
+      campoMensagem.current?.setSelectionRange(cursor, cursor);
+    });
   }
 
   function aplicarModelo() {
@@ -259,10 +298,36 @@ export function FeedbackAutomatico({
         <p className="mt-1 text-xs text-zinc-500">
           Escreva os pontos que quer destacar ou a própria mensagem. A IA pode gerar uma sugestão com os dados da conta e até 3 prints, mas só quando você clicar em Gerar mensagem. Revise antes de salvar.
         </p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Atalhos: <code>LEAD7D</code> e <code>CPA7D</code> (7 dias); <code>LEAD3D</code> e <code>CPA3D</code> (3 dias). Use <code>LEAD7D_COMP</code>, <code>CPA7D_COMP</code>, <code>LEAD3D_COMP</code> ou <code>CPA3D_COMP</code> para comparar com o período anterior igual. Considera dias fechados, sem hoje.
-        </p>
       </div>
+      <details className="rounded-md border border-zinc-200 dark:border-white/10">
+        <summary className="cursor-pointer select-none px-2.5 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+          📊 Ver atalhos de métricas
+        </summary>
+        <div className="border-t border-zinc-200 px-2.5 py-2 dark:border-white/10">
+          <p className="mb-2 text-xs text-zinc-500">Clique em um atalho para inserir no cursor. Os comparativos mostram o período atual, o anterior equivalente e a variação. Usa dias fechados, sem hoje.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {GRUPOS_ATALHOS.map((grupo) => (
+              <section key={grupo.titulo}>
+                <h4 className="mb-1 text-xs font-semibold text-zinc-700 dark:text-zinc-200">{grupo.titulo}</h4>
+                <div className="grid gap-1">
+                  {grupo.itens.map(([atalho, descricao]) => (
+                    <button
+                      key={atalho}
+                      type="button"
+                      onClick={() => inserirAtalho(atalho)}
+                      className="flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-blue-50 dark:hover:bg-white/5"
+                      title={`Inserir ${atalho} na mensagem`}
+                    >
+                      <code className="font-semibold text-blue-700 dark:text-blue-300">{atalho}</code>
+                      <span className="text-zinc-500">{descricao}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </div>
+      </details>
       <div className="flex flex-col gap-2 rounded-md border border-zinc-200 p-2 dark:border-white/10">
         <label htmlFor="fa-modelo" className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Modelos salvos</label>
         <div className="flex flex-wrap gap-2">
@@ -283,6 +348,7 @@ export function FeedbackAutomatico({
       </div>
       <label htmlFor="fa-feedback" className="sr-only">Mensagem para o cliente</label>
       <textarea
+        ref={campoMensagem}
         id="fa-feedback"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
