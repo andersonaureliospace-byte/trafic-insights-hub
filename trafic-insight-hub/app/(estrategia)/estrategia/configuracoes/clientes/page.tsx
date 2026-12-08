@@ -24,6 +24,7 @@ export default function ClientesPage() {
   const [novoOpen, setNovoOpen] = useState(false); // Etapa 253
   const [q, setQ] = useState(""); // pesquisa pelo nome do cliente
   const [error, setError] = useState<string | null>(null);
+  const [idsCopiados, setIdsCopiados] = useState(false);
   // Etapa 330: marcar/desmarcar conta sensível direto na tabela (um clique, salva na hora)
   const [sens, setSens] = useState<Record<string, boolean>>({});
   const [salvandoSens, setSalvandoSens] = useState<string | null>(null);
@@ -92,6 +93,19 @@ export default function ClientesPage() {
   );
   const cur = useMemo(() => list.find((c) => c.id === sel) ?? list[0] ?? null, [list, sel]);
 
+  async function copiarIds() {
+    const ids = [...new Set(list.map((c) => `act_${c.id}`))];
+    if (!ids.length) return;
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(ids.join("\n"));
+      setIdsCopiados(true);
+      window.setTimeout(() => setIdsCopiados(false), 2200);
+    } catch {
+      setError("Não foi possível copiar os IDs. Tente novamente pelo navegador.");
+    }
+  }
+
   return (
     <div className="flex flex-col">
       <PageHeader title="Clientes" sub="Ficha de cada cliente da carteira">
@@ -132,6 +146,9 @@ export default function ClientesPage() {
                   </button>
                 ) : null}
               </div>
+              <Btn small onClick={() => void copiarIds()} disabled={clientes == null || list.length === 0} title="Copia os IDs das contas exibidas, um por linha, com o prefixo act_.">
+                {idsCopiados ? "IDs copiados ✓" : `Copiar IDs (${list.length})`}
+              </Btn>
               <span className="ml-auto text-xs text-zinc-500">{clientes == null ? "" : `${list.length} ${list.length === 1 ? "cliente" : "clientes"}`}</span>
             </div>
             <div className="overflow-x-auto">
