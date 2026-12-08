@@ -11,6 +11,67 @@ interface FeedbackTemplate {
   texto: string;
 }
 
+interface DiaAtalho {
+  date: string;
+  spend: number;
+  results: number;
+  cpa: number | null;
+}
+
+const ATALHO_RE = /\b(?:LEAD7D_COMP|CPA7D_COMP|LEAD3D_COMP|CPA3D_COMP|LEAD7D|CPA7D|LEAD3D|CPA3D)\b/i;
+const ATALHO_GLOBAL_RE = /\b(?:LEAD7D_COMP|CPA7D_COMP|LEAD3D_COMP|CPA3D_COMP|LEAD7D|CPA7D|LEAD3D|CPA3D)\b/gi;
+
+function inteiro(value: number) {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(Math.round(value));
+}
+
+function reais(value: number | null) {
+  return value == null
+    ? "sem leads"
+    : `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function textoLeads(value: number) {
+  const total = inteiro(value);
+  return `${total} ${Math.round(value) === 1 ? "lead" : "leads"}`;
+}
+
+function mapaAtalhos(dias: DiaAtalho[]) {
+  const saida: Record<string, string> = {};
+  for (const janela of [3, 7]) {
+    const pontos = dias.slice(-janela * 2);
+    if (pontos.length < janela * 2) continue;
+    const anteriores = pontos.slice(0, janela);
+    const atuais = pontos.slice(janela);
+    const somar = (periodo: DiaAtalho[]) => {
+      const leads = periodo.reduce((total, d) => total + d.results, 0);
+      const gasto = periodo.reduce((total, d) => total + d.spend, 0);
+      return { leads, cpa: leads > 0 ? gasto / leads : null };
+    };
+    const atual = somar(atuais);
+    const anterior = somar(anteriores);
+    const variacao = (valorAtual: number, valorAnterior: number) => {
+      if (valorAnterior === 0) return "";
+      const percentual = ((valorAtual - valorAnterior) / valorAnterior) * 100;
+      if (!Number.isFinite(percentual)) return "";
+      const sinal = percentual > 0 ? "+" : "";
+      return ` (${sinal}${percentual.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`;
+    };
+
+    saida[`LEAD${janela}D`] = inteiro(atual.leads);
+    saida[`CPA${janela}D`] = reais(atual.cpa);
+    saida[`LEAD${janela}D_COMP`] = `${textoLeads(atual.leads)}; período anterior: ${textoLeads(anterior.leads)}${variacao(atual.leads, anterior.leads)}.`;
+    saida[`CPA${janela}D_COMP`] = `${reais(atual.cpa)} por lead; período anterior: ${reais(anterior.cpa)} por lead${atual.cpa != null && anterior.cpa != null ? variacao(atual.cpa, anterior.cpa) : ""}.`;
+  }
+  return saida;
+}
+
+function resolverAtalhos(texto: string, dias: DiaAtalho[] | null) {
+  if (!dias) return texto;
+  const valores = mapaAtalhos(dias);
+  return texto.replace(ATALHO_GLOBAL_RE, (atalho) => valores[atalho.toUpperCase()] ?? atalho);
+}
+
 function parseTemplates(value: unknown): FeedbackTemplate[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is FeedbackTemplate => {
@@ -45,6 +106,10 @@ export function FeedbackAutomatico({
   const [nomeandoModelo, setNomeandoModelo] = useState(false);
   const [salvandoModelo, setSalvandoModelo] = useState(false);
   const [gerando, setGerando] = useState(false);
+  const [diasAtalho, setDiasAtalho] = useState<DiaAtalho[] | null>(null);
+  const [carregandoAtalhos, setCarregandoAtalhos] = useState(true);
+  const [erroAtalhos, setErroAtalhos] = useState<string | null>(null);
+  const [tentativaAtalhos, setTentativaAtalhos] = useState(0);
 
   useEffect(() => {
     let ativo = true;
@@ -62,6 +127,43 @@ export function FeedbackAutomatico({
     })();
     return () => { ativo = false; };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let ativo = true;
+    void (async () => {
+      try {
+        const r = await fetch("/api/meta/daily-cpa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ accountIds: [accountId], days: 14, includeToday: false }),
+        });
+        const d = (await r.json()) as { error?: string; daily?: Record<string, DiaAtalho[]> };
+        if (!r.ok || d.error) throw new Error(d.error ?? "Não foi possível carregar os dados dos atalhos.");
+        const normalizarId = (id: string) => id.replace(/^act_/, "");
+        const pontos = Object.entries(d.daily ?? {}).find(([id]) => normalizarId(id) === normalizarId(accountId))?.[1];
+        if (!pontos || pontos.length < 14) throw new Error("Ainda não há dados suficientes para comparar os períodos.");
+        if (ativo) setDiasAtalho(pontos.slice(-14));
+      } catch (e) {
+        if (ativo && !controller.signal.aborted) setErroAtalhos((e as Error).message);
+      } finally {
+        if (ativo && !controller.signal.aborted) setCarregandoAtalhos(false);
+      }
+    })();
+    return () => { ativo = false; controller.abort(); };
+  }, [accountId, tentativaAtalhos]);
+
+  const temAtalhos = ATALHO_RE.test(texto);
+  const textoComDados = resolverAtalhos(texto, diasAtalho);
+  const aguardandoDadosDosAtalhos = temAtalhos && (carregandoAtalhos || !diasAtalho);
+
+  function tentarNovamenteAtalhos() {
+    setCarregandoAtalhos(true);
+    setErroAtalhos(null);
+    setDiasAtalho(null);
+    setTentativaAtalhos((n) => n + 1);
+  }
 
   function aplicarModelo() {
     const modelo = modelos.find((m) => m.id === modeloSelecionado);
@@ -101,6 +203,7 @@ export function FeedbackAutomatico({
 
   async function ajustarTexto() {
     const escrito = texto.trim();
+    const escritoComDados = resolverAtalhos(escrito, diasAtalho);
     if (!escrito) return;
     setMelhorando(true);
     setErro(null);
@@ -109,7 +212,7 @@ export function FeedbackAutomatico({
       const r = await fetch("/api/feedbacks/melhorar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: escrito }),
+        body: JSON.stringify({ texto: escritoComDados }),
       });
       const d = (await r.json()) as { error?: string; texto?: string };
       if (!r.ok || d.error) throw new Error(d.error ?? "Não consegui ajustar o texto agora.");
@@ -131,7 +234,7 @@ export function FeedbackAutomatico({
       const r = await fetch("/api/feedbacks/gerar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ad_account_id: accountId, pontos: texto.trim(), prints }),
+        body: JSON.stringify({ ad_account_id: accountId, pontos: resolverAtalhos(texto.trim(), diasAtalho), prints }),
       });
       const d = (await r.json().catch(() => ({}))) as { error?: string; feedback?: string };
       if (!r.ok || d.error) throw new Error(d.error ?? "Não consegui gerar a mensagem agora.");
@@ -155,6 +258,9 @@ export function FeedbackAutomatico({
         <h3 className="text-sm font-semibold text-blue-800 dark:text-blue-200">4. Escreva sua mensagem</h3>
         <p className="mt-1 text-xs text-zinc-500">
           Escreva os pontos que quer destacar ou a própria mensagem. A IA pode gerar uma sugestão com os dados da conta e até 3 prints, mas só quando você clicar em Gerar mensagem. Revise antes de salvar.
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Atalhos: <code>LEAD7D</code> e <code>CPA7D</code> (7 dias); <code>LEAD3D</code> e <code>CPA3D</code> (3 dias). Use <code>LEAD7D_COMP</code>, <code>CPA7D_COMP</code>, <code>LEAD3D_COMP</code> ou <code>CPA3D_COMP</code> para comparar com o período anterior igual. Considera dias fechados, sem hoje.
         </p>
       </div>
       <div className="flex flex-col gap-2 rounded-md border border-zinc-200 p-2 dark:border-white/10">
@@ -185,17 +291,30 @@ export function FeedbackAutomatico({
         placeholder="Escreva os pontos que quer destacar ou sua mensagem. Use Gerar mensagem para criar uma sugestão, ou Ajustar meu texto para revisar o que você escreveu."
         className={`${inputCls} py-2 leading-relaxed`}
       />
+      {temAtalhos ? (
+        <div className="rounded-md border border-zinc-200 bg-white/70 px-2.5 py-2 text-xs dark:border-white/10 dark:bg-[#14223F]/60">
+          <p className="font-semibold text-zinc-700 dark:text-zinc-200">Prévia com os dados desta conta</p>
+          {carregandoAtalhos ? <p className="mt-1 text-zinc-500">Buscando leads e custos…</p> : null}
+          {erroAtalhos ? (
+            <p role="alert" className="mt-1 text-amber-700 dark:text-amber-300">
+              {erroAtalhos}{" "}
+              <button type="button" onClick={tentarNovamenteAtalhos} className="font-semibold underline">Tentar novamente</button>
+            </p>
+          ) : null}
+          {!carregandoAtalhos && !erroAtalhos ? <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-300">{textoComDados}</p> : null}
+        </div>
+      ) : null}
       {palavras ? <span className="text-right text-xs text-zinc-500">{palavras} palavras</span> : null}
       {erro ? <div role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{erro}</div> : null}
       {aviso ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{aviso}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Btn small primary onClick={() => onUsar(texto.trim())} disabled={ocupado || gerando || melhorando || !texto.trim()}>
+        <Btn small primary onClick={() => onUsar(textoComDados.trim())} disabled={ocupado || gerando || melhorando || !texto.trim() || aguardandoDadosDosAtalhos}>
           Salvar para revisar e enviar
         </Btn>
-        <Btn small onClick={() => void gerarMensagem()} disabled={ocupado || gerando || melhorando} title="Gera uma sugestão usando os dados da conta, suas observações e até 3 prints.">
+        <Btn small onClick={() => void gerarMensagem()} disabled={ocupado || gerando || melhorando || aguardandoDadosDosAtalhos} title="Gera uma sugestão usando os dados da conta, suas observações e até 3 prints.">
           {gerando ? "Gerando mensagem…" : "✨ Gerar mensagem"}
         </Btn>
-        <Btn small onClick={() => void ajustarTexto()} disabled={ocupado || melhorando || gerando || !texto.trim()}>
+        <Btn small onClick={() => void ajustarTexto()} disabled={ocupado || melhorando || gerando || !texto.trim() || aguardandoDadosDosAtalhos}>
           {melhorando ? "Revisando…" : "✨ Ajustar meu texto"}
         </Btn>
         {original != null && original !== texto.trim() ? (
