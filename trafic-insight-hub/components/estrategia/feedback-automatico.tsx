@@ -25,13 +25,15 @@ export function FeedbackAutomatico({
   ocupado,
   accountId,
   prints,
+  initialText,
 }: {
   onUsar: (texto: string) => void;
   ocupado: boolean;
   accountId: string;
   prints: Array<{ path: string; mime: string }>;
+  initialText?: string;
 }) {
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useState(initialText ?? "");
   const [original, setOriginal] = useState<string | null>(null);
   const [melhorando, setMelhorando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);

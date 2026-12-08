@@ -6,6 +6,7 @@ import { loadClientes, type Cliente } from "@/components/estrategia/use-carteira
 import { NotasCliente } from "./notas-cliente";
 import { FeedbackAutomatico } from "./feedback-automatico";
 import { FeedbackMetricas } from "./feedback-metricas";
+import { FeedbackVideos } from "./feedback-videos";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Feedback por print: a IA pode revisar ou sugerir uma mensagem quando a pessoa pedir; nada é enviado automaticamente.
@@ -67,11 +68,13 @@ export function NovoFeedbackPrint({
   onCreated,
   clienteId,
   enviarAqui = false,
+  initialText,
 }: {
   onClose: () => void;
   onCreated: (id: string) => void;
   clienteId?: string; // Etapa 291: já abre com o cliente escolhido (atalho do Acompanhamento)
   enviarAqui?: boolean; // revisa e envia aqui mesmo, sem ir pra aba Feedbacks
+  initialText?: string;
 }) {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [cliente, setCliente] = useState<Cliente | null>(null);
@@ -357,7 +360,12 @@ export function NovoFeedbackPrint({
             )}
           </div>
 
-          {cliente && !abrirCli ? <FeedbackMetricas key={cliente.id} accountId={cliente.id} nome={cliente.name} /> : null}
+          {cliente && !abrirCli ? (
+            <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+              <FeedbackMetricas key={cliente.id} accountId={cliente.id} nome={cliente.name} />
+              <FeedbackVideos key={`videos-${cliente.id}`} accountId={cliente.id} />
+            </div>
+          ) : null}
 
           {/* prints */}
           <div className="flex flex-col gap-1">
@@ -407,6 +415,7 @@ export function NovoFeedbackPrint({
               ocupado={gerando || subindo}
               accountId={cliente.id}
               prints={prontos.map((a) => ({ path: a.path!, mime: a.mime }))}
+              initialText={initialText}
               onUsar={(t) => void salvarRascunho(t)}
             />
           ) : null}
