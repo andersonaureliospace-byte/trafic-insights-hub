@@ -117,7 +117,7 @@ export function FeedbackVideos({ accountId }: { accountId: string }) {
       {!carregando && !erro && videos.length === 0 ? <p className="py-8 text-center text-sm text-zinc-500">Nenhum vídeo teve conversas nesse período.</p> : null}
 
       {!carregando && videos.length > 0 ? (
-        <div className="mt-3 max-h-[34rem] space-y-2 overflow-y-auto pr-1">
+        <div className="mt-3 max-h-[16rem] space-y-2 overflow-y-auto pr-1">
           {videos.map((video) => (
             <article key={video.adId} className="flex min-w-0 gap-2 rounded-lg border border-zinc-200 p-2 dark:border-white/10 dark:bg-[#14223F]">
               <button

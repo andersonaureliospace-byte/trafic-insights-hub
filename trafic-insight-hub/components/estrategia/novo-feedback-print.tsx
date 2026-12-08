@@ -361,7 +361,7 @@ export function NovoFeedbackPrint({
           </div>
 
           {cliente && !abrirCli ? (
-            <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+            <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
               <FeedbackMetricas key={cliente.id} accountId={cliente.id} nome={cliente.name} />
               <FeedbackVideos key={`videos-${cliente.id}`} accountId={cliente.id} />
             </div>
