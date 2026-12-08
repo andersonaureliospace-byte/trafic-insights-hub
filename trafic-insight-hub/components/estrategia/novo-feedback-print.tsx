@@ -8,7 +8,7 @@ import { FeedbackAutomatico } from "./feedback-automatico";
 import { FeedbackMetricas } from "./feedback-metricas";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
-// Feedback por print: o usuário escreve a mensagem; a IA só revisa o texto enviado por ele.
+// Feedback por print: a IA pode revisar ou sugerir uma mensagem quando a pessoa pedir; nada é enviado automaticamente.
 
 interface Anexo {
   key: string;
@@ -405,6 +405,8 @@ export function NovoFeedbackPrint({
             <FeedbackAutomatico
               key={cliente.id}
               ocupado={gerando || subindo}
+              accountId={cliente.id}
+              prints={prontos.map((a) => ({ path: a.path!, mime: a.mime }))}
               onUsar={(t) => void salvarRascunho(t)}
             />
           ) : null}

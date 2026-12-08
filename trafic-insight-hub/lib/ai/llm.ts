@@ -32,7 +32,7 @@ function visionModel(p: Provider): string {
 }
 
 // Manda o prompt e devolve o JSON que a IA respondeu (o prompt tem que pedir JSON).
-// images: data URLs ("data:image/png;base64,...") — usa o modelo que lê imagem.
+// images: data URLs ou URLs públicas de imagens — usa o modelo que lê imagem.
 export async function llmJson<T>(
   system: string,
   user: string,

@@ -1,4 +1,4 @@
-// Etapa 330: feedback automático pelos números (sem print). Junta tudo o que o Hub sabe da conta — volume do período
+// Sugestão de feedback sob demanda. Junta o que o Hub sabe da conta — volume do período
 // × o período anterior, hoje até agora, se já foi otimizada hoje, temperatura do cliente, conta sensível, prioridade (e
 // se ela subiu ou desceu), últimos feedbacks, plano de ação, dia da semana / feriado — e a IA escreve DUAS coisas:
 //   1. o feedback pro cliente: nada técnico, foco em volume (custo só como retorno nas contas boas), ~60 s;
@@ -25,7 +25,7 @@ export interface GerarInput {
   dias: 2 | 3 | 7;
   pontos?: string;
   personalizacao?: string; // Etapa 334: instrução livre só desta vez (ex.: "última semana do mês")
-  prints?: string[]; // Etapa 334: prints do resultado (data URLs) — a IA lê os números deles
+  prints?: string[]; // Etapa 334: prints do resultado (data/public URLs) — a IA lê os números deles
   hoje?: { spend: number; results: number } | null; // vem do Acompanhamento (última atualização)
   token?: string | null; // Meta, pra ver se já otimizou hoje
 }
@@ -52,17 +52,7 @@ function momento(hoje: string, daysInMonth: number): string {
   const fer = feriadoEm(hoje);
   const prox = proximoFeriado(hoje, 2);
   if (fer) linhas.push(`Hoje é feriado (${fer}).`);
-  if (prox) {
-    linhas.push(
-      `Véspera de feriado (${prox.nome} ${prox.emDias === 1 ? "amanhã" : "depois de amanhã"}): tom de ACELERAR — estamos colocando os testes novos pra rodar agora, pra aproveitar o movimento do feriado.`,
-    );
-  }
-  if (dow === 1) linhas.push("Segunda-feira: o fim de semana costuma ser mais fraco. Tom: já estamos otimizando rápido pra semana render.");
-  else if (dow === 2) linhas.push("Terça-feira: mostrar que estamos acompanhando de perto os ajustes feitos no começo da semana.");
-  else if (dow === 3) linhas.push("Quarta-feira: tom de ACELERAR os testes agora pra chegar no fim de semana com os melhores anúncios rodando.");
-  else if (dow === 4) linhas.push("Quinta-feira: preparando o fim de semana; os testes da semana estão sendo avaliados e o que funciona ganha força.");
-  else if (dow === 5) linhas.push("Sexta-feira: deixar tudo pronto pro fim de semana, com força no que está trazendo mais gente.");
-  else linhas.push("Fim de semana: mensagem leve, mostrando que seguimos acompanhando mesmo no fim de semana.");
+  if (prox) linhas.push(`Véspera de feriado (${prox.nome}, ${prox.emDias === 1 ? "amanhã" : "depois de amanhã"}).`);
   if (dia <= 5) linhas.push("Começo de mês: mês novo, verba renovada e espaço pra testar as promoções do mês.");
   else if (dia >= daysInMonth - 4) linhas.push("Reta final do mês: aproveitar bem os últimos dias.");
   return linhas.join("\n");
@@ -72,25 +62,24 @@ const SYSTEM = `Você é o estrategista de tráfego pago de uma agência e escre
 Responda SOMENTE em JSON: {"feedback": "...", "plano": "..."}.
 
 FEEDBACK — o texto que vai pro grupo do cliente
-Objetivo: mostrar que estamos acompanhando de perto, com cuidado e carinho pelo resultado dele. Tem que soar HUMANO, caloroso,
-próximo, como um parceiro conversando — nunca seco, frio, robótico ou de relatório. Quando a conta está mal: empatia + senso de
-urgência + mostrar que já estamos agindo. Quando está bem: animação e confiança.
+Objetivo: explicar com clareza o que os dados mostram, com cuidado e proximidade. Tem que soar humano, como um parceiro conversando,
+nunca como relatório. Quando a conta está mal: empatia e clareza sobre o próximo passo. Quando está bem: confiança baseada em algo concreto.
 
 Como escrever (siga à risca):
-- Abra com uma saudação calorosa pro grupo, de acordo com o horário e o dia ("Bom dia turma, excelente semana para todos.",
-  "Boa tarde pessoal, tudo certo por aí?"). Pode situar o momento ("Estamos entrando na reta final do mês.").
+- Abra com uma saudação simples pro grupo, de acordo com o horário ("Bom dia, pessoal." ou "Boa tarde, turma."). Pode situar o momento
+  apenas quando a data fornecida indicar começo ou fim do mês.
+- Seja específico, sincero e focado no impacto: use apenas detalhes concretos dos dados, dos prints ou dos pontos informados. Elogios vagos e frases prontas soam automáticos; se não houver algo positivo concreto, não invente elogio.
 - Conte o que você viu de um jeito qualitativo, como gente fala: "tivemos uma queda considerável na semana passada",
   "o movimento deu uma boa melhorada", "a semana começou mais devagar". NÃO despeje números: nada de "caiu de 147 para 67",
   nada de "hoje só 6 até agora", nada de porcentagem. No máximo UM número, e só se for notícia boa (ex.: "já são 40 pessoas chamando essa semana").
-- Diga o que já fizemos, de forma humana e sem contar ajustes: "subimos mais testes no sábado", "hoje cedo o gestor de conta já deu
-  uma boa otimizada". NUNCA diga quantos ajustes foram feitos.
-- Diga o próximo passo em 1 frase simples, por exemplo: "Vamos focar em recuperar o volume rápido, reforçando o que ainda traz conversas e
-  pausando o que não tem resultado."
-- Feche com uma frase de compromisso e cuidado, por exemplo: "Estamos empenhados em agir rápido agora para melhorar o fluxo de mensagens."
+- Só diga o que já fizemos se isso estiver confirmado nos dados, prints ou pontos informados; não invente ações. Fale de forma humana,
+  sem contar ajustes ou quantidades de alterações.
+- Diga o próximo passo em uma frase simples somente quando estiver nos pontos informados ou puder ser proposto sem afirmar que já foi combinado.
+- Feche de forma natural, sem elogio vago ou promessa automática.
 - Português do Brasil, frases curtas, de conversa. NO MÁXIMO 110 palavras (cabe em 60 segundos).
 - FORMATAÇÃO (obrigatória): separe em blocos curtos com UMA LINHA EM BRANCO entre eles (use "\\n\\n" no JSON), nesta ordem:
-  1) a saudação; 2) o que você viu; 3) o que já fizemos; 4) o próximo passo; 5) o fechamento de compromisso.
-  Cada bloco com 1 ou 2 frases. Nunca mande tudo num parágrafo só.
+  1) a saudação; 2) o que os dados mostram; 3) uma ação confirmada ou o próximo passo (não invente ação se não houver);
+  4) um fechamento natural. Cada bloco com 1 ou 2 frases. Nunca mande tudo num parágrafo só.
 - NADA técnico nem de marketing: proibido CPL, CPA, CPM, CTR, ROAS, "lead", "criativo", "conjunto", "campanha", "público",
   "segmentação", "algoritmo", "métricas", "otimização de lance". Use "pessoas chamando no WhatsApp", "conversas", "mensagens",
   "anúncios", "vídeos", "região", "investimento".
@@ -100,18 +89,6 @@ Como escrever (siga à risca):
 - Não repita frases dos últimos feedbacks. Não invente fatos: só o que está nos dados, nos prints ou no que o estrategista disse.
 - Sem títulos, sem listas, sem negrito; no máximo 1 emoji (ou nenhum).
 
-Exemplo do jeito certo (estilo, não copie o conteúdo):
-"""
-Bom dia turma, excelente semana para todos! Estamos entrando na reta final do mês.
-
-Dei uma olhada aqui nos seus anúncios, e tivemos uma queda considerável na semana passada.
-
-Mas subimos mais testes no sábado, e hoje cedo o gestor de conta já deu uma boa otimizada.
-
-Vamos focar em recuperar o volume rápido, reforçando o que ainda traz conversas e pausando o que não tem resultado.
-
-Estamos empenhados em agir rápido agora para melhorar o fluxo de mensagens.
-"""
 Exemplo do jeito ERRADO (seco e técnico — nunca escreva assim):
 """
 Vi que os contatos caíram para 67 nos últimos 7 dias, bem abaixo dos 147 anteriores, e hoje só 6 até agora. Já fizemos 11 ajustes nos anúncios hoje.
