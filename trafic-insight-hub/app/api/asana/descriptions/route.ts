@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/current-user";
+import { getHubCtx, canSee } from "@/lib/hub-context";
 import { withAsanaFor } from "@/lib/asana/scope";
 import { asanaConfigured } from "@/lib/asana/priority-sync";
 import { getLiveHtml, sendDescriptionToAsana, sendHtmlToAsana, syncDescriptionsFromAsana } from "@/lib/asana/descriptions";
@@ -13,10 +14,11 @@ import { getLiveHtml, sendDescriptionToAsana, sendHtmlToAsana, syncDescriptionsF
 //          { action: "send_html", ad_account_id, html, force? } envia o texto com formatação (Foco).
 export async function GET() {
   try {
-    const { supabase, user } = await requireUser();
-    const { data, error } = await supabase.from("client_descriptions").select("*").eq("user_id", user.id);
+    const ctx = await getHubCtx();
+    const { data, error } = await ctx.db.from("client_descriptions").select("*").eq("user_id", ctx.ownerId);
     if (error) throw error;
-    return NextResponse.json({ rows: data ?? [], configured: await withAsanaFor(supabase as never, user.id, async () => asanaConfigured()) });
+    const rows = (data ?? []).filter((row) => canSee(ctx, row.ad_account_id as string));
+    return NextResponse.json({ rows, configured: await withAsanaFor(ctx.db as never, ctx.ownerId, async () => asanaConfigured()) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }
@@ -24,6 +26,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    if ((await getHubCtx()).isGestor) return NextResponse.json({ error: "Só o estrategista pode editar a descrição do cliente." }, { status: 403 });
     const { supabase, user } = await requireUser();
     const body = (await request.json()) as { ad_account_id?: string; draft?: string | null };
     const accountId = String(body.ad_account_id ?? "").trim();
@@ -51,6 +54,7 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if ((await getHubCtx()).isGestor) return NextResponse.json({ error: "Só o estrategista pode atualizar ou enviar descrições ao Asana." }, { status: 403 });
     const { supabase, user } = await requireUser();
     const body = (await request.json()) as { action?: string; ad_account_id?: string; force?: boolean; html?: string };
     if (body.action === "sync") {

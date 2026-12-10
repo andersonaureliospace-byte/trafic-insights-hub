@@ -19,6 +19,9 @@ export async function PATCH(request: Request) {
     const ctx = await getHubCtx();
     const supabase = ctx.db;
     const body = await request.json();
+    if (ctx.isGestor && ("payment_type" in body || "alert_threshold" in body)) {
+      return NextResponse.json({ error: "Tipo de pagamento e limite da ficha só podem ser alterados pelo estrategista." }, { status: 403 });
+    }
     const ad_account_id = String(body.ad_account_id ?? "").trim();
     if (!ad_account_id) throw new Error("ad_account_id é obrigatório.");
     if (!canSee(ctx, ad_account_id)) return NextResponse.json({ error: "Sem permissão pra essa conta." }, { status: 403 });

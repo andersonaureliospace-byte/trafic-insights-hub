@@ -264,7 +264,8 @@ export function FichaCliente({
   titulo?: boolean; // mostra o nome + "Ficha do cliente" no topo
   descricao?: boolean; // mostra o "Descrição do Asana" (buscar/enviar) no fim
 }) {
-  const { gestores } = useEstr();
+  const { gestores, role } = useEstr();
+  const somenteLeitura = role === "gestor";
   const { options } = usePriorityOptions();
   const [dados, setDados] = useState<Dados | null | undefined>(undefined);
   const [form, setForm] = useState<Form | null>(null);
@@ -395,10 +396,15 @@ export function FichaCliente({
           <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Ficha do cliente</div>
         </div>
       ) : null}
+      {somenteLeitura ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-400/20 dark:bg-blue-400/10 dark:text-blue-200">
+          Ficha em modo de visualização. Para alterar os dados, fale com o estrategista.
+        </div>
+      ) : null}
       {cur.archived ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-zinc-500">Cliente arquivado: não aparece nas telas nem entra nas automações. Os dados continuam guardados.</p>
-          <Btn primary onClick={() => void archive(false)} disabled={saving}>Trazer de volta</Btn>
+          {!somenteLeitura ? <Btn primary onClick={() => void archive(false)} disabled={saving}>Trazer de volta</Btn> : null}
         </div>
       ) : (
         <>
@@ -408,11 +414,11 @@ export function FichaCliente({
             </div>
           ) : null}
           <Field label="Nome do cliente" htmlFor={`f-nome-${cur.id}`}>
-            <input id={`f-nome-${cur.id}`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
+            <input id={`f-nome-${cur.id}`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={somenteLeitura} className={inputCls} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Responsável" htmlFor={`f-resp-${cur.id}`} pend={pend.has("Responsável")}>
-              <select id={`f-resp-${cur.id}`} value={form.responsible} onChange={(e) => setForm({ ...form, responsible: e.target.value })} className={cls("Responsável")}>
+              <select id={`f-resp-${cur.id}`} value={form.responsible} onChange={(e) => setForm({ ...form, responsible: e.target.value })} disabled={somenteLeitura} className={cls("Responsável")}>
                 <option value="">Sem responsável</option>
                 {[...new Set([...gestores, ...(form.responsible ? [form.responsible] : [])])].map((g) => (
                   <option key={g} value={g}>{g}</option>
@@ -420,7 +426,7 @@ export function FichaCliente({
               </select>
             </Field>
             <Field label="Status" htmlFor={`f-status-${cur.id}`}>
-              <select id={`f-status-${cur.id}`} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })} className={inputCls}>
+              <select id={`f-status-${cur.id}`} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })} disabled={somenteLeitura} className={inputCls}>
                 {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
                   <option key={s} value={s}>{STATUS_LABEL[s]}</option>
                 ))}
@@ -430,6 +436,7 @@ export function FichaCliente({
               <select
                 id={`f-prio-${cur.id}`}
                 value={form.status === "inauguracao" ? "inauguracao" : form.priority}
+                disabled={somenteLeitura}
                 onChange={(e) => {
                   const v = e.target.value;
                   // Inauguração aqui = Status "Inauguração" (é assim que o Hub guarda); trocar pra outra tira da inauguração
@@ -451,12 +458,12 @@ export function FichaCliente({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Verba mensal (R$)" htmlFor={`f-verba-${cur.id}`} pend={pend.has("Verba mensal")}>
-              <input id={`f-verba-${cur.id}`} inputMode="decimal" value={form.monthly} onChange={(e) => setForm({ ...form, monthly: e.target.value })} className={cls("Verba mensal")} />
+              <input id={`f-verba-${cur.id}`} inputMode="decimal" value={form.monthly} onChange={(e) => setForm({ ...form, monthly: e.target.value })} disabled={somenteLeitura} className={cls("Verba mensal")} />
             </Field>
             {(() => {
               // Etapa 362: CPA ideal diferente do CPA médio de 90 dias (arredondado) → fica vermelho
               const ideal = num(form.cpaTarget);
-              const diverge = !pend.has("CPA ideal") && ideal != null && cur.cpa90d != null && Math.abs(ideal - cur.cpa90d) >= 0.005;
+              const diverge = !somenteLeitura && !pend.has("CPA ideal") && ideal != null && cur.cpa90d != null && Math.abs(ideal - cur.cpa90d) >= 0.005;
               return (
                 <Field label={diverge ? `CPA ideal (R$) · 90 dias = ${fmtBRL(cur.cpa90d as number)}` : "CPA ideal (R$)"} htmlFor={`f-cpa-${cur.id}`} pend={pend.has("CPA ideal")} alerta={diverge}>
                   <input
@@ -464,6 +471,7 @@ export function FichaCliente({
                     inputMode="decimal"
                     value={form.cpaTarget}
                     onChange={(e) => setForm({ ...form, cpaTarget: e.target.value })}
+                    disabled={somenteLeitura}
                     className={diverge ? pendCls : cls("CPA ideal")}
                     title={diverge ? `Diferente do CPA médio dos últimos 90 dias (${fmtBRL(cur.cpa90d as number)})` : undefined}
                   />
@@ -475,10 +483,10 @@ export function FichaCliente({
             <div className="-mt-2 text-xs text-zinc-500">≈ {fmtBRL((num(form.monthly) as number) / calendarSP().daysInMonth)} por dia neste mês</div>
           ) : null}
           {/* Etapa 356: CPA médio dos últimos 90 dias — calculado no dia 1 de cada mês, arredondado pra cima */}
-          <Cpa90d c={cur} />
+          {!somenteLeitura ? <Cpa90d c={cur} /> : null}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Pagamento" htmlFor={`f-pay-${cur.id}`} pend={pend.has("Pagamento")}>
-              <select id={`f-pay-${cur.id}`} value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value })} className={cls("Pagamento")}>
+              <select id={`f-pay-${cur.id}`} value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value })} disabled={somenteLeitura} className={cls("Pagamento")}>
                 <option value="">Não definido</option>
                 {Object.entries(PAY_LABEL).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
@@ -492,6 +500,7 @@ export function FichaCliente({
                 placeholder="(00) 00000-0000"
                 value={form.whatsapp}
                 onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                disabled={somenteLeitura}
                 className={cls("WhatsApp do cliente")}
               />
             </Field>
@@ -503,6 +512,7 @@ export function FichaCliente({
                 placeholder="Só se a conta anuncia com outro número"
                 value={form.whatsapp2}
                 onChange={(e) => setForm({ ...form, whatsapp2: e.target.value })}
+                disabled={somenteLeitura}
                 className={inputCls}
               />
             </Field>
@@ -515,13 +525,14 @@ export function FichaCliente({
                 placeholder="Ex.: 250"
                 value={form.alertThreshold}
                 onChange={(e) => setForm({ ...form, alertThreshold: e.target.value })}
+                disabled={somenteLeitura}
                 className={inputCls}
               />
               <span className="text-xs text-zinc-500">Em branco, usa 20% do saldo adicionado, quando configurado.</span>
             </Field>
           ) : null}
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.sensivel} onChange={(e) => setForm({ ...form, sensivel: e.target.checked })} className="h-4 w-4 accent-blue-600" />
+            <input type="checkbox" checked={form.sensivel} onChange={(e) => setForm({ ...form, sensivel: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
             Conta sensível <span className="text-xs text-zinc-500">(otimizar até as 09h)</span>
           </label>
           <Field label="Ofertas que a conta anuncia">
@@ -530,11 +541,11 @@ export function FichaCliente({
                 <input type="checkbox" checked disabled className="h-4 w-4" /> GERAL (todas)
               </span>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={form.exame} onChange={(e) => setForm({ ...form, exame: e.target.checked })} className="h-4 w-4 accent-blue-600" />
+                <input type="checkbox" checked={form.exame} onChange={(e) => setForm({ ...form, exame: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
                 EXAME
               </label>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={form.promo} onChange={(e) => setForm({ ...form, promo: e.target.checked })} className="h-4 w-4 accent-blue-600" />
+                <input type="checkbox" checked={form.promo} onChange={(e) => setForm({ ...form, promo: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
                 PROMO
               </label>
             </div>
@@ -546,18 +557,18 @@ export function FichaCliente({
               <a href={adsManagerUrl(cur.id)} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" className="text-blue-700 hover:underline dark:text-blue-300">
                 act_{cur.id} ↗
               </a>
-              <TrocarConta atual={cur.id} nome={cur.name} />
+              {!somenteLeitura ? <TrocarConta atual={cur.id} nome={cur.name} /> : null}
             </dd>
             <dt className="text-zinc-500">Prioridade Asana</dt>
             <dd className="font-medium">{prioLabel}</dd>
             <dt className="text-zinc-500">Grupo WhatsApp</dt>
             <dd>
-              <TrocarGrupo accountId={cur.id} atual={dados.grupo} onSaved={() => void load()} />
+              {somenteLeitura ? (dados.grupo ?? <span className="font-semibold text-red-600 dark:text-red-400">sem grupo ligado</span>) : <TrocarGrupo accountId={cur.id} atual={dados.grupo} onSaved={() => void load()} />}
             </dd>
           </dl>
-          <NotasCliente clienteId={cur.id} />
+          <NotasCliente clienteId={cur.id} readOnly={somenteLeitura} />
           {msg ? <div className={`text-sm ${msg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{msg.text}</div> : null}
-          <div className="flex items-center gap-2 border-t border-zinc-200 pt-4 dark:border-white/10">
+          {!somenteLeitura ? <div className="flex items-center gap-2 border-t border-zinc-200 pt-4 dark:border-white/10">
             <div className="flex-1">
               <Btn primary onClick={() => void save()} disabled={saving}>{saving ? "Salvando…" : "Salvar alterações"}</Btn>
             </div>
@@ -577,11 +588,11 @@ export function FichaCliente({
                 🗑 Arquivar
               </Btn>
             )}
-          </div>
-          {confirmArchive ? (
+          </div> : null}
+          {confirmArchive && !somenteLeitura ? (
             <p className="text-xs text-zinc-500">O cliente some das telas e sai das automações. Nada é apagado: dá pra trazer de volta em &quot;Ver arquivados&quot;.</p>
           ) : null}
-          {descricao ? <DescricaoAsana accountId={cur.rawId} clientName={cur.name} /> : null}
+          {descricao ? <DescricaoAsana accountId={cur.rawId} clientName={cur.name} readOnly={somenteLeitura} /> : null}
         </>
       )}
     </div>

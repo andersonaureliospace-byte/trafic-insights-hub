@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/current-user";
+import { getHubCtx } from "@/lib/hub-context";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
 import { loadGestorNumbers } from "@/lib/estrategia/auditorias/gestores";
@@ -7,6 +8,7 @@ import { loadGestorNumbers } from "@/lib/estrategia/auditorias/gestores";
 // Etapa 325: manda uma nota do cliente no WhatsApp pessoal do gestor responsável pela conta (número em Configurações → Gestores).
 export async function POST(request: Request) {
   try {
+    if ((await getHubCtx()).isGestor) return NextResponse.json({ error: "Só o estrategista pode enviar ou alterar planos de ação da ficha." }, { status: 403 });
     const { supabase, user } = await requireUser();
     const b = (await request.json().catch(() => ({}))) as { clienteId?: string; texto?: string };
     const id = String(b.clienteId ?? "").replace(/^act_/, "");

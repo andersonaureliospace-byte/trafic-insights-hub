@@ -27,6 +27,8 @@ export interface Cliente {
   cpa90d: number | null; // arredondado pra cima (real inteiro)
   cpa90dExact: number | null;
   cpa90dPeriod: string | null; // "AAAA-MM-DD..AAAA-MM-DD"
+  tabOptimized: boolean; // marcação diária feita pelo gestor
+  tabOptimizedDate: string | null;
 }
 
 export interface Binding {
@@ -45,6 +47,8 @@ export interface Binding {
   cpa_90d?: number | string | null;
   cpa_90d_exact?: number | string | null;
   cpa_90d_period?: string | null;
+  tab_optimized?: boolean | null;
+  tab_optimized_date?: string | null;
 }
 
 export const normId = (id: string) => id.replace(/^act_/, "");
@@ -69,6 +73,8 @@ export function clienteFrom(b: Binding, selected: Set<string>): Cliente {
     cpa90d: b.cpa_90d != null ? Number(b.cpa_90d) : null,
     cpa90dExact: b.cpa_90d_exact != null ? Number(b.cpa_90d_exact) : null,
     cpa90dPeriod: b.cpa_90d_period ?? null,
+    tabOptimized: !!b.tab_optimized,
+    tabOptimizedDate: b.tab_optimized_date ?? null,
   };
 }
 

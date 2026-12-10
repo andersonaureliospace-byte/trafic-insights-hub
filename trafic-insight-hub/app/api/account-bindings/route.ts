@@ -30,7 +30,10 @@ export async function GET() {
       // Etapa 226: "Otimizar" (não reseta à meia-noite). Se já está Otimizado hoje, vale o Otimizado.
       to_optimize: !!b.to_optimize && !(b.optimized && b.optimized_date === todayBRT),
     }));
-    return NextResponse.json({ bindings });
+    const visibleBindings = ctx.isGestor
+      ? bindings.map(({ cpa_90d: _cpa90d, cpa_90d_exact: _cpa90dExact, cpa_90d_results: _cpa90dResults, cpa_90d_period: _cpa90dPeriod, cpa_90d_at: _cpa90dAt, ...binding }) => binding)
+      : bindings;
+    return NextResponse.json({ bindings: visibleBindings });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }
@@ -39,12 +42,33 @@ export async function GET() {
 // Upsert de um binding (cliente/metas/whatsapp) por conta de anúncio.
 export async function PATCH(request: Request) {
   try {
-    const { supabase, user } = await requireUser();
     const body = await request.json();
+    const ctx = await getHubCtx();
+    const fichaFields = [
+      "client_name", "cpa_target", "monthly_investment", "daily_investment_target", "priority",
+      "wa_group_id", "wa_group_name", "meta_leads", "whatsapp_contact", "whatsapp_contact_2",
+      "address", "responsible", "client_since", "active", "archived",
+    ];
+    if (ctx.isGestor && fichaFields.some((key) => key in body)) {
+      return NextResponse.json({ error: "A ficha é somente para visualização do gestor. Peça ao estrategista para alterar esses dados." }, { status: 403 });
+    }
+    let supabase = ctx.db;
+    let userId = ctx.ownerId;
+    if (ctx.isGestor) {
+      const permittedFields = new Set(["ad_account_id", "tab_optimized"]);
+      if (Object.keys(body).some((key) => !permittedFields.has(key)) || !("tab_optimized" in body)) {
+        return NextResponse.json({ error: "O gestor pode atualizar apenas a marcação diária de otimizado." }, { status: 403 });
+      }
+    } else {
+      const auth = await requireUser();
+      supabase = auth.supabase;
+      userId = auth.user.id;
+    }
     const ad_account_id = String(body.ad_account_id ?? "").trim();
     if (!ad_account_id) throw new Error("ad_account_id é obrigatório.");
+    if (ctx.isGestor && !canSee(ctx, ad_account_id)) return NextResponse.json({ error: "Sem permissão pra essa conta." }, { status: 403 });
 
-    const patch: Record<string, unknown> = { user_id: user.id, ad_account_id, updated_at: new Date().toISOString() };
+    const patch: Record<string, unknown> = { user_id: userId, ad_account_id, updated_at: new Date().toISOString() };
     for (const key of [
       "client_name",
       "cpa_target",
@@ -106,7 +130,7 @@ export async function PATCH(request: Request) {
     let prioAntes: string | null | undefined;
     if ("priority" in body) {
       const bare = ad_account_id.replace(/^act_/, "");
-      const { data: cur } = await supabase.from("account_bindings").select("priority").eq("user_id", user.id).in("ad_account_id", [bare, `act_${bare}`]).limit(1).maybeSingle();
+      const { data: cur } = await supabase.from("account_bindings").select("priority").eq("user_id", userId).in("ad_account_id", [bare, `act_${bare}`]).limit(1).maybeSingle();
       prioAntes = (cur?.priority as string | null | undefined) ?? null;
     }
 
@@ -121,7 +145,7 @@ export async function PATCH(request: Request) {
       throw error;
     }
     if (prioAntes !== undefined) {
-      await registrarPrioridades(supabase, user.id, [{ conta: ad_account_id, de: prioAntes, para: (body.priority as string | null) ?? null }], "manual");
+      await registrarPrioridades(supabase, userId, [{ conta: ad_account_id, de: prioAntes, para: (body.priority as string | null) ?? null }], "manual");
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

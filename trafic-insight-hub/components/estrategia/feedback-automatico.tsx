@@ -26,8 +26,8 @@ const GRUPOS_ATALHOS = [
     itens: [
       ["LEAD7D", "Quantidade de leads"],
       ["CPA7D", "Custo por lead"],
-      ["LEAD7D_COMP", "Leads vs. período anterior"],
-      ["CPA7D_COMP", "Custo vs. período anterior"],
+      ["LEAD7D_COMP", "Variação de leads (%)"],
+      ["CPA7D_COMP", "Variação do custo (%)"],
     ],
   },
   {
@@ -35,8 +35,8 @@ const GRUPOS_ATALHOS = [
     itens: [
       ["LEAD3D", "Quantidade de leads"],
       ["CPA3D", "Custo por lead"],
-      ["LEAD3D_COMP", "Leads vs. período anterior"],
-      ["CPA3D_COMP", "Custo vs. período anterior"],
+      ["LEAD3D_COMP", "Variação de leads (%)"],
+      ["CPA3D_COMP", "Variação do custo (%)"],
     ],
   },
 ] as const;
@@ -49,11 +49,6 @@ function reais(value: number | null) {
   return value == null
     ? "sem leads"
     : `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function textoLeads(value: number) {
-  const total = inteiro(value);
-  return `${total} ${Math.round(value) === 1 ? "lead" : "leads"}`;
 }
 
 function mapaAtalhos(dias: DiaAtalho[]) {
@@ -70,18 +65,20 @@ function mapaAtalhos(dias: DiaAtalho[]) {
     };
     const atual = somar(atuais);
     const anterior = somar(anteriores);
-    const variacao = (valorAtual: number, valorAnterior: number) => {
-      if (valorAnterior === 0) return "";
+    const variacao = (valorAtual: number, valorAnterior: number): string | null => {
+      if (valorAnterior === 0) return null;
       const percentual = ((valorAtual - valorAnterior) / valorAnterior) * 100;
-      if (!Number.isFinite(percentual)) return "";
+      if (!Number.isFinite(percentual)) return null;
       const sinal = percentual > 0 ? "+" : "";
-      return ` (${sinal}${percentual.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`;
+      return `${sinal}${percentual.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
     };
 
     saida[`LEAD${janela}D`] = inteiro(atual.leads);
     saida[`CPA${janela}D`] = reais(atual.cpa);
-    saida[`LEAD${janela}D_COMP`] = `${textoLeads(atual.leads)}; período anterior: ${textoLeads(anterior.leads)}${variacao(atual.leads, anterior.leads)}.`;
-    saida[`CPA${janela}D_COMP`] = `${reais(atual.cpa)} por lead; período anterior: ${reais(anterior.cpa)} por lead${atual.cpa != null && anterior.cpa != null ? variacao(atual.cpa, anterior.cpa) : ""}.`;
+    saida[`LEAD${janela}D_COMP`] = variacao(atual.leads, anterior.leads) ?? "sem base anterior";
+    saida[`CPA${janela}D_COMP`] = atual.cpa != null && anterior.cpa != null
+      ? variacao(atual.cpa, anterior.cpa) ?? "sem base anterior"
+      : "sem base anterior";
   }
   return saida;
 }
@@ -214,6 +211,7 @@ export function FeedbackAutomatico({
 
   async function salvarModelo() {
     const nome = nomeModelo.trim();
+    // Salva o texto original para preservar os atalhos; os valores calculados são apenas prévia/envio.
     const conteudo = texto.trim();
     if (!nome || !conteudo) return;
     setSalvandoModelo(true);
@@ -304,7 +302,7 @@ export function FeedbackAutomatico({
           📊 Ver atalhos de métricas
         </summary>
         <div className="border-t border-zinc-200 px-2.5 py-2 dark:border-white/10">
-          <p className="mb-2 text-xs text-zinc-500">Clique em um atalho para inserir no cursor. Os comparativos mostram o período atual, o anterior equivalente e a variação. Usa dias fechados, sem hoje.</p>
+          <p className="mb-2 text-xs text-zinc-500">Clique em um atalho para inserir no cursor. Os comparativos retornam somente a variação percentual em relação ao período anterior igual (ou “sem base anterior” quando não dá para calcular). Usa dias fechados, sem hoje.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {GRUPOS_ATALHOS.map((grupo) => (
               <section key={grupo.titulo}>
@@ -343,7 +341,7 @@ export function FeedbackAutomatico({
           </select>
           <Btn small onClick={aplicarModelo} disabled={!modeloSelecionado || ocupado || gerando || melhorando}>Adicionar ao texto</Btn>
         </div>
-        <p className="text-xs text-zinc-500">O modelo entra no campo para você adaptar; nada é enviado automaticamente.</p>
+        <p className="text-xs text-zinc-500">O modelo entra no campo para você adaptar; os atalhos são preservados ao salvar e preenchidos com os dados da conta na prévia.</p>
         {modelos.length === 0 && !carregandoModelos ? <p className="text-xs text-zinc-500">Escreva um texto e salve como modelo para reutilizar depois.</p> : null}
       </div>
       <label htmlFor="fa-feedback" className="sr-only">Mensagem para o cliente</label>

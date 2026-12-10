@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SolicitacaoRapida } from "@/components/estrategia/solicitacoes";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { usePriorityOptions } from "@/lib/priority-context";
@@ -33,6 +33,7 @@ import { FichaCliente, pendenciasFicha } from "./ficha-cliente";
 
 
 const OPT_STALE_DAYS = 3;
+const dataHojeBR = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 function PinIcon({ on }: { on: boolean }) {
   return (
@@ -103,7 +104,7 @@ export function Otimizacao({ acts, failed, now }: { acts: ActivityItem[] | undef
 // Balão da descrição (o mesmo quadro do Foco), ao lado do botão.
 // Etapa 296: o botão "Ficha" abre a ficha do cliente num painel lateral à direita (como em Clientes), com a descrição do Asana
 // embaixo. O quadro continua visível e clicável; clicar em "Ficha" de outra linha troca o cliente do painel.
-function FichaLateral({ l, onClose, onSaved }: { l: Linha; onClose: () => void; onSaved?: () => void }) {
+function FichaLateral({ l, onClose, onSaved, readOnly = false }: { l: Linha; onClose: () => void; onSaved?: () => void; readOnly?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -123,13 +124,15 @@ function FichaLateral({ l, onClose, onSaved }: { l: Linha; onClose: () => void; 
         <button onClick={onClose} aria-label="Fechar" className="text-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
-        <FichaCliente key={l.id} id={l.id} titulo={false} descricao={false} onSaved={onSaved} onArchived={() => { onSaved?.(); onClose(); }} />
-        <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-white/10">
-          <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Descrição no Asana</div>
-          <div className="h-72 overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
-            <FocoDescricao key={l.id} accountId={l.id} />
+        <FichaCliente key={l.id} id={l.id} titulo={false} descricao={readOnly} onSaved={onSaved} onArchived={() => { onSaved?.(); onClose(); }} />
+        {!readOnly ? (
+          <div className="mt-5 border-t border-zinc-200 pt-4 dark:border-white/10">
+            <div className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Descrição no Asana</div>
+            <div className="h-72 overflow-hidden rounded-lg border border-zinc-200 dark:border-white/10">
+              <FocoDescricao key={l.id} accountId={l.id} />
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </aside>
   );
@@ -161,9 +164,14 @@ export function Acompanhamento({
   dataAt?: number | null;
 }) {
   const { ui, setUi, role } = useEstr();
-  const isGestor = role === "gestor"; // Etapa 352: gestor — sem ficha, sem "Avisar gestores", sem coluna Responsável
+  const isGestor = role === "gestor"; // Etapa 352: gestor sem "Avisar gestores" ou coluna Responsável; ficha em modo de leitura.
   const { options } = usePriorityOptions();
   const [desc, setDesc] = useState<{ l: Linha } | null>(null);
+  const [filtroOtimizado, setFiltroOtimizado] = useState<"todos" | "otimizado" | "pendente">("todos");
+  const [todaySP, setTodaySP] = useState(dataHojeBR);
+  const [otimizadosLocais, setOtimizadosLocais] = useState<Record<string, { dia: string; valor: boolean }>>({});
+  const [salvandoOtimizados, setSalvandoOtimizados] = useState<Set<string>>(new Set());
+  const [errosOtimizados, setErrosOtimizados] = useState<Record<string, string>>({});
   // Etapa 248: pesquisa (nome, responsável, grupo do WhatsApp, ID) e conta fixada (as outras ficam com os números embaçados).
   const [q, setQ] = useState("");
   // Dez/2026: "/" leva direto pra pesquisa (quando não está digitando em outro campo).
@@ -188,6 +196,39 @@ export function Acompanhamento({
   // tipo de pagamento de cada conta (pra saber se a ficha tem pendência)
   const [pay, setPay] = useState<Record<string, string | null> | null>(null);
   useEffect(() => {
+    const timer = window.setInterval(() => setTodaySP(dataHojeBR()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const otimizadoHoje = useCallback((l: Linha) => {
+    const local = otimizadosLocais[l.id];
+    if (local?.dia === todaySP) return local.valor;
+    return l.tabOptimized && l.tabOptimizedDate === todaySP;
+  }, [otimizadosLocais, todaySP]);
+  async function marcarOtimizado(l: Linha, value: boolean) {
+    const anterior = otimizadoHoje(l);
+    setOtimizadosLocais((cur) => ({ ...cur, [l.id]: { dia: todaySP, valor: value } }));
+    setSalvandoOtimizados((cur) => new Set(cur).add(l.id));
+    setErrosOtimizados((cur) => ({ ...cur, [l.id]: "" }));
+    try {
+      const d = await fetch("/api/account-bindings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ad_account_id: l.rawId, tab_optimized: value }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      onClienteSalvo?.();
+    } catch (e) {
+      setOtimizadosLocais((cur) => ({ ...cur, [l.id]: { dia: todaySP, valor: anterior } }));
+      setErrosOtimizados((cur) => ({ ...cur, [l.id]: (e as Error).message || "Não foi possível salvar." }));
+    } finally {
+      setSalvandoOtimizados((cur) => {
+        const next = new Set(cur);
+        next.delete(l.id);
+        return next;
+      });
+    }
+  }
+  useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- filtro lembrado neste navegador
       setPrioFiltro(localStorage.getItem(PRIO_KEY) ?? "");
@@ -195,7 +236,7 @@ export function Acompanhamento({
       /* sem armazenamento */
     }
   }, []);
-  const carregarPay = () =>
+  const carregarPay = useCallback(() =>
     fetch("/api/pix-accounts", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -203,10 +244,10 @@ export function Acompanhamento({
         for (const r of (d.pixAccounts ?? []) as Array<{ ad_account_id: string; payment_type: string | null }>) m[r.ad_account_id.replace(/^act_/, "")] = r.payment_type;
         setPay(m);
       })
-      .catch(() => {});
+      .catch(() => {}), []);
   useEffect(() => {
-    if (!isGestor) void carregarPay();
-  }, [isGestor]);
+    void carregarPay();
+  }, [carregarPay]);
   function trocarPrio(v: string) {
     setPrioFiltro(v);
     try {
@@ -279,7 +320,8 @@ export function Acompanhamento({
   const rows = useMemo(() => {
     const flat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const terms = flat(q).split(/\s+/).filter(Boolean);
-    const porPrio = prioFiltro ? linhas.filter((l) => (prioFiltro === "__none" ? !l.priority : l.priority === prioFiltro)) : linhas;
+    const porStatus = isGestor && filtroOtimizado !== "todos" ? linhas.filter((l) => otimizadoHoje(l) === (filtroOtimizado === "otimizado")) : linhas;
+    const porPrio = prioFiltro ? porStatus.filter((l) => (prioFiltro === "__none" ? !l.priority : l.priority === prioFiltro)) : porStatus;
     const found = terms.length
       ? porPrio.filter((l) => {
           const hay = flat(`${l.name} ${l.responsible ?? ""} ${l.waGroup ?? ""} ${l.id}`);
@@ -325,7 +367,7 @@ export function Acompanhamento({
       if (i > 0) list.unshift(...list.splice(i, 1));
     }
     return list;
-  }, [linhas, period, custom, ini, fim, ui.sort, cal, calDados, activities, q, pinned, prioFiltro]);
+  }, [linhas, period, custom, ini, fim, ui.sort, cal, calDados, activities, q, pinned, prioFiltro, isGestor, filtroOtimizado, otimizadoHoje]);
   const nPrio = (id: string) => linhas.filter((l) => (id === "__none" ? !l.priority : l.priority === id)).length;
   const pinnedVisible = !!pinned && linhas.some((l) => l.id === pinned);
 
@@ -424,6 +466,25 @@ export function Acompanhamento({
             ))}
             <option value="__none">Sem prioridade ({nPrio("__none")})</option>
           </select>
+          {isGestor ? (
+            <div role="group" aria-label="Filtrar por otimização diária" className="flex h-9 items-center gap-0.5 rounded-lg border border-zinc-300 p-0.5 text-sm dark:border-white/10">
+              {([
+                ["todos", `Todos (${linhas.length})`],
+                ["otimizado", `Otimizado (${linhas.filter(otimizadoHoje).length})`],
+                ["pendente", `Pendente (${linhas.length - linhas.filter(otimizadoHoje).length})`],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setFiltroOtimizado(value)}
+                  aria-pressed={filtroOtimizado === value}
+                  className={`h-8 rounded-md px-2.5 font-medium transition-colors ${filtroOtimizado === value ? "bg-blue-600 text-white" : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {onSoSensiveis ? (
             <button
               onClick={() => onSoSensiveis(!soSensiveis)}
@@ -479,11 +540,12 @@ export function Acompanhamento({
 
         <table className="w-full table-fixed text-sm">
           <colgroup>
-            <col className="w-[30%]" />
+            <col className="w-[28%]" />
+            <col className="w-[11%]" />
             <col className="w-[12%]" />
-            <col className="w-[14%]" />
-            <col className="w-[20%]" />
-            <col className="w-[7%]" />
+            <col className="w-[18%]" />
+            <col className="w-[6%]" />
+            <col className="w-[8%]" />
             <col className="w-[9%]" />
             <col className="w-[8%]" />
           </colgroup>
@@ -515,6 +577,7 @@ export function Acompanhamento({
               </th>
               <th className={th} title={`Gasto no período (${periodLabel}) e, embaixo, quanto da verba do mês já foi usado`}>Investimento</th>
               <th className={`${th} text-right`} title="Leads/conversas no período escolhido">Leads</th>
+              <th className={`${th} text-center`} title="Marcação diária do gestor; volta a pendente à meia-noite em Brasília.">Otimizado hoje</th>
               <th className={th}>
                 <ColSort label="Otimização" ativo={ui.sort === "otim"} onClick={() => setUi({ sort: "otim" })} dica="Tempo desde a última mexida do gestor (vermelho = 3 dias ou mais). Clique pra ver primeiro as mais antigas." />
               </th>
@@ -679,6 +742,26 @@ export function Acompanhamento({
                   <td className={`px-2 py-3 text-right font-semibold ${blur}`}>
                     {l.nums && leads != null ? new Intl.NumberFormat("pt-BR").format(Math.round(leads)) : <span className="text-xs font-normal text-zinc-400">—</span>}
                   </td>
+                  <td className="px-2 py-3 text-center">
+                    {isGestor ? (
+                      <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap text-xs font-medium" title="Esta marcação volta a pendente à meia-noite em Brasília.">
+                        <input
+                          type="checkbox"
+                          checked={otimizadoHoje(l)}
+                          disabled={salvandoOtimizados.has(l.id)}
+                          onChange={(e) => void marcarOtimizado(l, e.target.checked)}
+                          aria-label={`Marcar ${l.name} como otimizado hoje`}
+                          className="h-4 w-4 accent-emerald-600 disabled:opacity-50"
+                        />
+                        {salvandoOtimizados.has(l.id) ? "Salvando…" : otimizadoHoje(l) ? "Otimizado" : "Pendente"}
+                      </label>
+                    ) : (
+                      <span className={`whitespace-nowrap text-xs font-semibold ${otimizadoHoje(l) ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}`}>
+                        {otimizadoHoje(l) ? "✓ Otimizado" : "Pendente"}
+                      </span>
+                    )}
+                    {errosOtimizados[l.id] ? <div className="mt-1 max-w-32 text-[10px] leading-tight text-red-600 dark:text-red-400" title={errosOtimizados[l.id]}>Erro ao salvar</div> : null}
+                  </td>
                   <td className={`px-2 py-3 ${blur}`}>
                     <Otimizacao
                       acts={activities ? (activities[l.id] ?? (activitiesFailed.includes(l.id) ? undefined : [])) : undefined}
@@ -687,7 +770,7 @@ export function Acompanhamento({
                     />
                   </td>
                   <td className="py-3 pr-4 pl-2 text-right whitespace-nowrap">
-                    {isGestor ? null : (() => {
+                    {(() => {
                       const falta = pay ? pendenciasFicha(l, pay[l.id] ?? null) : [];
                       const aberto = desc?.l.id === l.id;
                       return (
@@ -748,9 +831,10 @@ export function Acompanhamento({
           onClose={() => setAvisar(false)}
         />
       ) : null}
-      {desc && !isGestor ? (
+      {desc ? (
         <FichaLateral
           l={desc.l}
+          readOnly={isGestor}
           onClose={() => setDesc(null)}
           onSaved={() => {
             void carregarPay();

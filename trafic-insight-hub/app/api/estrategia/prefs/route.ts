@@ -20,9 +20,9 @@ import { GESTOR_ERROS_KEY } from "@/lib/estrategia/gestor-erros";
 const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist"]);
 
 // Etapa 352: gestor — preferências dele mesmo (filtros/cards vistos) ficam no login dele; da carteira do estrategista
-// só lê (nunca grava) a lista de gestores (só ele), as contas sensíveis e as ofertas — sempre só das contas dele.
+// só lê (nunca grava) a lista de gestores, as contas sensíveis, as ofertas e os planos de ação — só das contas dele.
 const GESTOR_PROPRIAS = new Set(["estrategia_ui", "cards_vistos", "feedback_templates"]);
-const GESTOR_DA_CARTEIRA = new Set(["gestores", "contas_sensiveis", "offer_flags"]);
+const GESTOR_DA_CARTEIRA = new Set(["gestores", "contas_sensiveis", "offer_flags", "notas_clientes"]);
 
 async function gestorGet(key: string) {
   const ctx = await getHubCtx();

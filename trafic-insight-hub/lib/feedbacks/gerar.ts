@@ -66,32 +66,32 @@ Objetivo: explicar com clareza o que os dados mostram, com cuidado e proximidade
 nunca como relatório. Quando a conta está mal: empatia e clareza sobre o próximo passo. Quando está bem: confiança baseada em algo concreto.
 
 Como escrever (siga à risca):
-- Abra com uma saudação simples pro grupo, de acordo com o horário ("Bom dia, pessoal." ou "Boa tarde, turma."). Pode situar o momento
-  apenas quando a data fornecida indicar começo ou fim do mês.
-- Seja específico, sincero e focado no impacto: use apenas detalhes concretos dos dados, dos prints ou dos pontos informados. Elogios vagos e frases prontas soam automáticos; se não houver algo positivo concreto, não invente elogio.
-- Conte o que você viu de um jeito qualitativo, como gente fala: "tivemos uma queda considerável na semana passada",
-  "o movimento deu uma boa melhorada", "a semana começou mais devagar". NÃO despeje números: nada de "caiu de 147 para 67",
-  nada de "hoje só 6 até agora", nada de porcentagem. No máximo UM número, e só se for notícia boa (ex.: "já são 40 pessoas chamando essa semana").
-- Só diga o que já fizemos se isso estiver confirmado nos dados, prints ou pontos informados; não invente ações. Fale de forma humana,
-  sem contar ajustes ou quantidades de alterações.
-- Diga o próximo passo em uma frase simples somente quando estiver nos pontos informados ou puder ser proposto sem afirmar que já foi combinado.
-- Feche de forma natural, sem elogio vago ou promessa automática.
-- Português do Brasil, frases curtas, de conversa. NO MÁXIMO 110 palavras (cabe em 60 segundos).
-- FORMATAÇÃO (obrigatória): separe em blocos curtos com UMA LINHA EM BRANCO entre eles (use "\\n\\n" no JSON), nesta ordem:
-  1) a saudação; 2) o que os dados mostram; 3) uma ação confirmada ou o próximo passo (não invente ação se não houver);
-  4) um fechamento natural. Cada bloco com 1 ou 2 frases. Nunca mande tudo num parágrafo só.
+- Seja específico, sincero e focado no impacto. Use somente fatos presentes nos dados, nos prints ou nos pontos informados. Evite elogios genéricos como "excelente semana" se os dados não sustentarem isso.
+- PADRÃO OBRIGATÓRIO: escreva em exatamente quatro blocos, com uma linha em branco entre eles (use "\\n\\n" no JSON), nesta ordem:
+  1) SAUDAÇÃO: cumprimento próximo e natural, de acordo com o horário; pode perguntar se está tudo bem.
+  2) RESULTADO: situe o período e informe a quantidade atual de conversas. Quando os dados estiverem disponíveis, inclua o custo atual por conversa e somente o percentual de variação em relação ao período anterior. Não repita o valor absoluto do custo anterior. Use os números exatamente como recebidos, sem inventar ou recalcular.
+  3) DESTAQUE: cite um ponto concreto que se destacou nos resultados, anúncios ou produtos, somente se estiver confirmado nos dados, prints ou pontos do estrategista. Se não houver item específico nem tendência clara, diga que não houve um destaque isolado. Não invente para preencher o bloco.
+  4) PRÓXIMO PASSO: diga uma ação confirmada ou uma proposta simples, sem afirmar que já foi combinada quando não foi. Não acrescente um bloco de encerramento separado.
+- O bloco de resultado pode ter mais de um número quando isso ajudar: volume atual, custo atual por conversa e percentual de variação. Se a variação recebida for apenas um percentual (por exemplo, -7,2%), cite somente esse percentual; nunca deduza ou inclua o valor anterior.
+- Só diga o que já fizemos se estiver confirmado nos dados, prints ou pontos informados. Não invente ações nem prometa resultado.
+- Português do Brasil, frases curtas e naturais. No máximo 110 palavras. Cada bloco deve ter uma ou duas frases; não envie tudo num parágrafo só.
 - NADA técnico nem de marketing: proibido CPL, CPA, CPM, CTR, ROAS, "lead", "criativo", "conjunto", "campanha", "público",
   "segmentação", "algoritmo", "métricas", "otimização de lance". Use "pessoas chamando no WhatsApp", "conversas", "mensagens",
   "anúncios", "vídeos", "região", "investimento".
-- Foco no VOLUME de conversas. Nunca fale de custo por contato. Só em conta BOA pode falar de retorno, em linguagem simples, e só se o
-  cliente informou o retorno — nunca invente.
+- Fale de custo apenas como "custo por conversa", em linguagem simples, sem usar siglas ou termos técnicos. Não fale de retorno financeiro da loja, a menos que o cliente tenha informado esse dado.
 - Siga o MOMENTO (dia da semana, feriado, mês), o TOM e, acima de tudo, a PERSONALIZAÇÃO e os PONTOS DE ATENÇÃO do estrategista.
 - Não repita frases dos últimos feedbacks. Não invente fatos: só o que está nos dados, nos prints ou no que o estrategista disse.
 - Sem títulos, sem listas, sem negrito; no máximo 1 emoji (ou nenhum).
 
-Exemplo do jeito ERRADO (seco e técnico — nunca escreva assim):
+Exemplo de estrutura (use os números disponíveis, sem copiar os fatos deste exemplo):
 """
-Vi que os contatos caíram para 67 nos últimos 7 dias, bem abaixo dos 147 anteriores, e hoje só 6 até agora. Já fizemos 11 ajustes nos anúncios hoje.
+Boa tarde, turma. Tudo bem com vocês?
+
+Nos últimos sete dias, tivemos 115 conversas, com custo médio de R$ 4,97 por conversa. A variação do custo por conversa foi de -7,2% em relação ao período anterior.
+
+O destaque foi o maior volume de conversas sobre exames.
+
+Como próximo passo, podemos subir novos vídeos e acompanhar o resultado.
 """
 
 PLANO — plano de ação objetivo (pra anotar e, se precisar, mandar pro cliente)
@@ -165,6 +165,11 @@ export async function gerarFeedbackIA(db: SupabaseClient, userId: string, input:
   }
   const varVol = ant.results > 0 ? ((atual.results - ant.results) / ant.results) * 100 : null;
   const cpaAtual = atual.results > 0 ? atual.spend / atual.results : null;
+  const cpaAnterior = ant.results > 0 ? ant.spend / ant.results : null;
+  const varCpa = cpaAtual != null && cpaAnterior != null && cpaAnterior > 0
+    ? ((cpaAtual - cpaAnterior) / cpaAnterior) * 100
+    : null;
+  const percentual = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1).replace(".", ",")}%`;
   let situacao = "sem meta de custo cadastrada (avalie só pelo volume)";
   let boa = false;
   if (ideal != null && cpaAtual != null) {
@@ -211,10 +216,11 @@ export async function gerarFeedbackIA(db: SupabaseClient, userId: string, input:
   const dados = [
     `Cliente: ${cliente}`,
     `Período analisado: últimos ${n} dias fechados (${ddmm(iniAtual)} a ${ddmm(ontem)})${atual.got < n ? ` — só ${atual.got} dia(s) com dado` : ""}.`,
-    `(USO INTERNO — não cite esses números no feedback) Contatos no período: ${Math.round(atual.results)} | ${n} dias anteriores: ${Math.round(ant.results)}${varVol != null ? ` (${varVol > 0 ? "+" : ""}${varVol.toFixed(0)}%)` : ""}.`,
+    `NÚMEROS PARA O RESULTADO: ${Math.round(atual.results)} conversas nos últimos ${n} dias${varVol != null ? ` (${percentual(varVol)} em relação ao período anterior)` : ""}.`,
+    cpaAtual != null ? `CUSTO POR CONVERSA: ${brl(cpaAtual)}${varCpa != null ? ` (${percentual(varCpa)} em relação ao período anterior; cite apenas esse percentual, não o valor anterior)` : ""}.` : "",
     `Dia a dia: ${porDia.join(" · ")}.`,
-    input.hoje ? `Hoje até agora: ${Math.round(input.hoje.results)} contatos.` : "",
-    `Situação da conta (USO INTERNO, não citar custo): ${situacao}${cpaAtual != null && ideal != null ? ` — custo ${brl(cpaAtual)} x meta ${brl(ideal)}` : ""}.`,
+    input.hoje ? `(USO INTERNO; não cite este número no feedback) Hoje até agora: ${Math.round(input.hoje.results)} contatos.` : "",
+    `Situação da conta (USO INTERNO; não cite a meta nem esta classificação): ${situacao}.`,
     `Prioridade atual: ${prio ? (PRIO_LABEL[prio] ?? prio) : "sem prioridade"}${sensivel ? " · conta sensível" : ""}.`,
     `Já otimizamos hoje? ${otimHoje}.`,
     boa && ctx.retorno ? `Retorno informado pelo cliente: ${ctx.retorno}` : "",
@@ -236,7 +242,7 @@ export async function gerarFeedbackIA(db: SupabaseClient, userId: string, input:
     input.personalizacao?.trim() ? `PERSONALIZAÇÃO DESTE FEEDBACK (siga com prioridade máxima):\n"""${input.personalizacao.trim().slice(0, 800)}"""\n` : "",
     input.pontos?.trim() ? `PONTOS DE ATENÇÃO DO ESTRATEGISTA (prioridade máxima):\n"""${input.pontos.trim().slice(0, 1500)}"""\n` : "",
     input.prints?.length
-      ? "PRINTS ANEXOS: são do Gerenciador de Anúncios. Leia neles como está o movimento (pra entender se melhorou ou piorou). Eles valem mais que os DADOS acima se houver diferença. Continue sem citar números técnicos.\n"
+      ? "PRINTS ANEXOS: são do Gerenciador de Anúncios. Use-os para entender o movimento e encontrar um destaque concreto. Se houver diferença, os prints valem mais que os DADOS acima. Não cite termos técnicos nem invente números.\n"
       : "",
     notas.length ? `PLANO DE AÇÃO JÁ ANOTADO (mais recente primeiro):\n${notas.map((x) => `- ${ddmm(calendarSP(new Date(x.at)).today)}: ${x.texto.slice(0, 500)}`).join("\n")}\n` : "",
     (fbs ?? []).length

@@ -32,7 +32,7 @@ async function call(method: string, body?: unknown) {
   return d;
 }
 
-export function DescricaoAsana({ accountId, clientName }: { accountId: string; clientName: string }) {
+export function DescricaoAsana({ accountId, clientName, readOnly = false }: { accountId: string; clientName: string; readOnly?: boolean }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [configured, setConfigured] = useState(true);
   const [text, setText] = useState("");
@@ -118,14 +118,14 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
     <div className="flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-white/10">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Descrição (Asana)</span>
-        <Btn small onClick={() => void buscar()} disabled={busy != null || !configured}>{busy === "buscar" ? "Buscando…" : "↻ Buscar do Asana"}</Btn>
+        {!readOnly ? <Btn small onClick={() => void buscar()} disabled={busy != null || !configured}>{busy === "buscar" ? "Buscando…" : "↻ Buscar do Asana"}</Btn> : null}
       </div>
       {!configured ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">Falta configurar o ASANA_ACCESS_TOKEN na Vercel.</p>
       ) : rows == null ? (
         <p className="text-xs text-zinc-500">Carregando…</p>
       ) : !row ? (
-        <p className="text-xs text-zinc-500">Ainda não buscado. Clique em “Buscar do Asana”.</p>
+        <p className="text-xs text-zinc-500">{readOnly ? "Descrição ainda não carregada do Asana." : "Ainda não buscado. Clique em “Buscar do Asana”."}</p>
       ) : row.match_status !== "ok" ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">
           {row.match_status === "ambiguous"
@@ -134,14 +134,20 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
         </p>
       ) : (
         <>
-          <textarea
-            id={`desc-${norm(accountId)}`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={7}
-            aria-label="Descrição do cliente no Asana"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]"
-          />
+          {readOnly ? (
+            <div className="min-h-24 whitespace-pre-wrap rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-white/[0.03]">
+              {(row.draft ?? row.asana_description) || "Sem descrição."}
+            </div>
+          ) : (
+            <textarea
+              id={`desc-${norm(accountId)}`}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={7}
+              aria-label="Descrição do cliente no Asana"
+              className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-sm leading-relaxed dark:border-white/10 dark:bg-[#14223F]"
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <span>
               {row.synced_at ? `Asana ${ago(row.synced_at)}` : ""}
@@ -157,7 +163,7 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
               Abrir tarefa ↗
             </a>
           </div>
-          {confirm ? (
+          {!readOnly && confirm ? (
             <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
               {confirm}
               <div className="mt-2 flex gap-2">
@@ -166,12 +172,12 @@ export function DescricaoAsana({ accountId, clientName }: { accountId: string; c
               </div>
             </div>
           ) : null}
-          <div className="flex gap-2">
+          {!readOnly ? <div className="flex gap-2">
             <Btn small primary onClick={() => void enviar(false)} disabled={busy != null || (!dirty && !pending)}>
               {busy === "enviar" ? "Enviando…" : "Enviar pro Asana"}
             </Btn>
             {dirty || pending ? <Btn small onClick={() => void descartar()} disabled={busy != null}>Descartar alteração</Btn> : null}
-          </div>
+          </div> : null}
         </>
       )}
       {msg ? <p className={`text-xs ${msg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{msg.text}</p> : null}
