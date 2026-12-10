@@ -194,7 +194,7 @@ export function Acompanhamento({
   // Etapa 340: filtro por prioridade ("" = todas, "__none" = sem prioridade), lembrado neste navegador
   const [prioFiltro, setPrioFiltro] = useState("");
   // tipo de pagamento de cada conta (pra saber se a ficha tem pendência)
-  const [pay, setPay] = useState<Record<string, string | null> | null>(null);
+  const [pay, setPay] = useState<Record<string, { type: string | null; alertThreshold: number | null }> | null>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setTodaySP(dataHojeBR()), 30_000);
     return () => window.clearInterval(timer);
@@ -240,8 +240,10 @@ export function Acompanhamento({
     fetch("/api/pix-accounts", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        const m: Record<string, string | null> = {};
-        for (const r of (d.pixAccounts ?? []) as Array<{ ad_account_id: string; payment_type: string | null }>) m[r.ad_account_id.replace(/^act_/, "")] = r.payment_type;
+        const m: Record<string, { type: string | null; alertThreshold: number | null }> = {};
+        for (const r of (d.pixAccounts ?? []) as Array<{ ad_account_id: string; payment_type: string | null; alert_threshold: number | null }>) {
+          m[r.ad_account_id.replace(/^act_/, "")] = { type: r.payment_type, alertThreshold: r.alert_threshold };
+        }
         setPay(m);
       })
       .catch(() => {}), []);
@@ -771,7 +773,8 @@ export function Acompanhamento({
                   </td>
                   <td className="py-3 pr-4 pl-2 text-right whitespace-nowrap">
                     {(() => {
-                      const falta = pay ? pendenciasFicha(l, pay[l.id] ?? null) : [];
+                      const fichaPay = pay?.[l.id];
+                      const falta = pay ? pendenciasFicha(l, fichaPay?.type ?? null, fichaPay?.alertThreshold ?? null) : [];
                       const aberto = desc?.l.id === l.id;
                       return (
                         <button

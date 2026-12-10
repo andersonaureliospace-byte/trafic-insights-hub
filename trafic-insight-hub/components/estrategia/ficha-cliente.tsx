@@ -94,6 +94,7 @@ const pendCls = "h-9 w-full rounded-lg border border-red-500 bg-red-500/5 px-2.5
 export function pendenciasFicha(
   c: { responsible: string | null; priority: string | null; monthly: number | null; cpaTarget: number | null; whatsapp: string | null },
   pay: string | null | undefined,
+  alertThreshold?: number | null,
 ): string[] {
   const out: string[] = [];
   if (!c.responsible) out.push("Responsável");
@@ -101,6 +102,7 @@ export function pendenciasFicha(
   if (c.monthly == null || c.monthly <= 0) out.push("Verba mensal");
   if (c.cpaTarget == null || c.cpaTarget <= 0) out.push("CPA ideal");
   if (!pay) out.push("Pagamento");
+  if (["pix", "boleto", "hybrid"].includes(pay ?? "") && (alertThreshold == null || alertThreshold <= 0)) out.push("Limite para alerta de saldo");
   if (!c.whatsapp?.trim()) out.push("WhatsApp do cliente");
   return out;
 }
@@ -384,6 +386,7 @@ export function FichaCliente({
         whatsapp: form.whatsapp,
       },
       form.payment || null,
+      num(form.alertThreshold),
     ),
   );
   const cls = (k: string) => (pend.has(k) ? pendCls : inputCls);
@@ -518,7 +521,7 @@ export function FichaCliente({
             </Field>
           </div>
           {["pix", "boleto", "hybrid"].includes(form.payment) ? (
-            <Field label="Limite para alerta de saldo (R$)" htmlFor={`f-limite-saldo-${cur.id}`}>
+            <Field label="Limite para alerta de saldo (R$)" htmlFor={`f-limite-saldo-${cur.id}`} pend={pend.has("Limite para alerta de saldo")}>
               <input
                 id={`f-limite-saldo-${cur.id}`}
                 inputMode="decimal"
@@ -526,9 +529,9 @@ export function FichaCliente({
                 value={form.alertThreshold}
                 onChange={(e) => setForm({ ...form, alertThreshold: e.target.value })}
                 disabled={somenteLeitura}
-                className={inputCls}
+                className={cls("Limite para alerta de saldo")}
               />
-              <span className="text-xs text-zinc-500">Em branco, usa 20% do saldo adicionado, quando configurado.</span>
+              <span className="text-xs text-zinc-500">Obrigatório para contas pré-pagas, boleto e híbridas.</span>
             </Field>
           ) : null}
           <label className="flex items-center gap-2 text-sm">
