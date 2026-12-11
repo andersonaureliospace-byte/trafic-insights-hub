@@ -20,7 +20,7 @@ export type AlertKind =
   | "adsets-paused" // conjuntos pausados
   | "adsets-cut" // orçamento do conjunto reduzido em R$10
   | "adsets-cut-failed" // conjunto que pedia corte, mas não deu pra cortar
-  | "low-budget" // Invest. diário em 55% ou menos do Ritmo
+  | "low-budget" // Invest. diário em 70% ou menos do Ritmo
   | "low-investment" // Investimento baixo (banda de R$10)
   | "cpa-yesterday" // CPA acima da meta ontem (> R$4, 06h)
   | "cpa-today" // CPA de hoje até agora acima da meta (12h > R$20; 18h30 > R$10) — Etapa 202

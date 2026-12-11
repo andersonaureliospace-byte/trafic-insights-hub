@@ -92,9 +92,9 @@ export const AUTOMATION_CATALOG: AutomationInfo[] = [
   {
     id: "low-budget",
     group: "Avisos",
-    name: "Invest. diário ≤ 55% do Ritmo",
+    name: "Invest. diário ≤ 70% do Ritmo",
     when: "07h e 16h",
-    what: "Avisa as contas com orçamento diário em 55% ou menos do Ritmo. Só avisa, não mexe.",
+    what: "Avisa as contas com orçamento diário em 70% ou menos do Ritmo. Só avisa, não mexe.",
     whatsapp: true,
   },
   {

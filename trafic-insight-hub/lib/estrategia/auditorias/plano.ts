@@ -4,12 +4,14 @@
 //     A pausa de criativo a 3x o ideal continua sendo da auditoria de custo alto (07h, 12h, 19h) — não é aviso aqui;
 //   - Investimento abaixo/acima da meta: do dia 01 até ontem, atrasada ou adiantada R$ 100 ou mais (mesma folga do
 //     "Avisar gestores"). Antes era R$ 50 ou 5% da meta (o que fosse maior) — numa conta de R$ 5 mil isso dava R$ 250.
-// Vai no WhatsApp pessoal de cada gestor; gestor sem número vai pro grupo do Plano, marcando o gestor.
+// CPA alto e investimento abaixo da meta vão no privado; investimento acima da meta vai pro grupo do Plano.
+// Gestor sem número tem os avisos privados como fallback no grupo, marcando o gestor.
 // Gestor sem nenhuma conta pra olhar não recebe mensagem.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readStoredDaysMany } from "@/lib/meta/daily-store";
 import { calendarSP, ritmoOf } from "@/lib/estrategia/calc";
+import { fmtCurrency } from "@/lib/format";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
 import { groupFor, isDireto, type AuditConfig } from "./config";
@@ -24,6 +26,7 @@ export const PLANO_REGRAS = {
 interface ContaPlano {
   acc: Acc;
   motivos: string[];
+  motivosGrupo: string[];
 }
 
 function addDays(ymd: string, n: number): string {
@@ -42,6 +45,7 @@ export async function buildPlano(_db: SupabaseClient, _userId: string, accounts:
   const out: ContaPlano[] = [];
   for (const a of accounts) {
     const motivos: string[] = [];
+    const motivosGrupo: string[] = [];
     const ideal = a.cpaTarget && a.cpaTarget > 0 ? a.cpaTarget : null;
 
     if (ideal) {
@@ -52,8 +56,15 @@ export async function buildPlano(_db: SupabaseClient, _userId: string, accounts:
         res += d.results;
       }
       const limite = ideal + PLANO_REGRAS.cpaAcima;
-      const alto = res > 0 ? spend / res > limite : spend > limite;
-      if (alto) motivos.push("CPA alto");
+      const cpa = res > 0 ? spend / res : null;
+      const alto = cpa != null ? cpa > limite : spend > limite;
+      if (alto) {
+        motivos.push(
+          cpa != null
+            ? `CPA alto ontem (${fmtCurrency(cpa)} - meta ${fmtCurrency(ideal)})`
+            : `CPA alto ontem (sem conversas: ${fmtCurrency(spend)} gasto - meta ${fmtCurrency(ideal)})`,
+        );
+      }
     }
 
     if (a.monthly && a.monthly > 0 && cal.day > 1) {
@@ -63,14 +74,14 @@ export async function buildPlano(_db: SupabaseClient, _userId: string, accounts:
         for (const d of days.values()) spent += d.spend;
         const r = ritmoOf(a.monthly, spent, cal);
         if (r.gap != null && r.gap >= PLANO_REGRAS.verbaTol) motivos.push("investimento abaixo da meta");
-        else if (r.gap != null && -r.gap >= PLANO_REGRAS.verbaTol) motivos.push("investimento acima da meta");
+        else if (r.gap != null && -r.gap >= PLANO_REGRAS.verbaTol) motivosGrupo.push("investimento acima da meta");
       }
     }
 
-    if (motivos.length) out.push({ acc: a, motivos });
+    if (motivos.length || motivosGrupo.length) out.push({ acc: a, motivos, motivosGrupo });
   }
-  // As duas coisas juntas primeiro; depois por nome.
-  return out.sort((x, y) => y.motivos.length - x.motivos.length || x.acc.name.localeCompare(y.acc.name, "pt-BR"));
+  // Contas com mais alertas primeiro; depois por nome.
+  return out.sort((x, y) => y.motivos.length + y.motivosGrupo.length - x.motivos.length - x.motivosGrupo.length || x.acc.name.localeCompare(y.acc.name, "pt-BR"));
 }
 
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -82,8 +93,8 @@ function titulo(): string {
   return `${ROBO} *Suas contas para olhar — ${DIAS[wd]}, ${dd}/${mm}*`;
 }
 
-const linha = (c: ContaPlano) => {
-  const m = c.motivos.join(" e ");
+const linha = (c: ContaPlano, motivos = c.motivos) => {
+  const m = motivos.join(" e ");
   return `• ${c.acc.name} — ${m.charAt(0).toUpperCase()}${m.slice(1)}`;
 };
 const respOf = (a: Acc) => a.responsible || "Sem responsável";
@@ -100,28 +111,34 @@ export async function runPlano(db: SupabaseClient, userId: string, cfg: AuditCon
   for (const c of contas) porGestor.set(respOf(c.acc), [...(porGestor.get(respOf(c.acc)) ?? []), c]);
 
   const erros: string[] = [];
-  const paraGrupo: string[] = [];
+  const paraGrupo = new Map<string, string[]>();
+  const addGrupo = (gestor: string, lines: string[]) => {
+    if (!lines.length) return;
+    paraGrupo.set(gestor, [...(paraGrupo.get(gestor) ?? []), ...lines]);
+  };
   for (const [g, lista] of porGestor) {
     const num = g === "Sem responsável" || !isDireto(cfg, "plano") ? "" : (nums.get(g.trim().toLowerCase()) ?? "");
-    if (!num) {
-      paraGrupo.push(g);
-      continue;
+    const linhasPrivadas = lista.filter((c) => c.motivos.length > 0);
+    const linhasGrupo = lista.filter((c) => c.motivosGrupo.length > 0).map((c) => linha(c, c.motivosGrupo));
+    if (num && linhasPrivadas.length) {
+      try {
+        await sendText(creds, num, [titulo(), "", ...linhasPrivadas.map((c) => linha(c))].join("\n"));
+      } catch (e) {
+        erros.push(`${g}: ${(e as Error).message.slice(0, 120)}`);
+      }
     }
-    try {
-      await sendText(creds, num, [titulo(), "", ...lista.map(linha)].join("\n"));
-    } catch (e) {
-      erros.push(`${g}: ${(e as Error).message.slice(0, 120)}`);
-    }
+    // Sem telefone/configuração de privado, preserva o fallback no grupo para CPA e investimento baixo.
+    addGrupo(g, [...(num ? [] : linhasPrivadas.map((c) => linha(c))), ...linhasGrupo]);
   }
 
-  if (paraGrupo.length > 0) {
+  if (paraGrupo.size > 0) {
     const grp = groupFor(cfg, "plano");
-    if (!grp) erros.push(`Sem WhatsApp cadastrado pra: ${paraGrupo.join(", ")} (Configurações → Gestores).`);
+    if (!grp) erros.push(`Sem WhatsApp cadastrado pra: ${[...paraGrupo.keys()].join(", ")} (Configurações → Gestores).`);
     else {
       const mentions: string[] = [];
       const out = [titulo()];
-      for (const g of paraGrupo.sort((a, b) => a.localeCompare(b, "pt-BR"))) {
-        out.push("", gestorHeader(g, nums, mentions), ...(porGestor.get(g) ?? []).map(linha));
+      for (const [g, lines] of [...paraGrupo.entries()].sort(([a], [b]) => a.localeCompare(b, "pt-BR"))) {
+        out.push("", gestorHeader(g, nums, mentions), ...lines);
       }
       try {
         await sendText(creds, grp.id, out.join("\n"), { mentions });

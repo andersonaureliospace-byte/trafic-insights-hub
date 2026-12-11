@@ -7,7 +7,7 @@ export const AUTOMATION_LABELS: Record<string, string> = {
   "creatives-pause-queue": "Pausa de criativos (fila — 2ª etapa)",
   "adsets-pause": "Pausa/corte de conjuntos",
   "pause-backup": "Backup (reativação)",
-  "low-budget": "Invest. diário ≤ 55% do Ritmo",
+  "low-budget": "Invest. diário ≤ 70% do Ritmo",
   "low-investment": "Investimento baixo",
   "cpa-alert": "CPA acima da meta (06h/12h/18h30)",
   "bulk-status": "Prioridade em massa",

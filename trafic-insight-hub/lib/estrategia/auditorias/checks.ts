@@ -488,7 +488,7 @@ export async function runVerbaMensal(accounts: Acc[]): Promise<CheckResult> {
   return { findings, calls: 0, skipped: 0, errors: [] };
 }
 
-// ---------- Investimento diário baixo (orçamento ligado ≤ 55% do Ritmo) ----------
+// ---------- Investimento diário baixo (orçamento ligado ≤ 70% do Ritmo) ----------
 // Etapa 258: versão leve — 2 pedidos por conta (antes 4): os conjuntos ativos já trazem o orçamento deles e o da
 // campanha (CBO) no mesmo pedido, e o gasto do mês vem do backup (até ontem) + 1 pedido com o gasto de hoje.
 // Mesma regra de sempre: conta só conjunto ativo com anúncio ativo, campanha ativa e não encerrada, fora [VAGA].

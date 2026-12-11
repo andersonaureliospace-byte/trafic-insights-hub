@@ -1,8 +1,8 @@
-// Aviso de orçamento diário em 55% (ou menos) do Ritmo (Etapa 106; 50%→80% na Etapa 114; 80%→55% na Etapa 202) — só notifica, nunca mexe
+// Aviso de orçamento diário em 70% (ou menos) do Ritmo — só notifica, nunca mexe
 // em nada. Pensado pra rodar de 3 em 3 horas no n8n (02h/05h/08h/11h/14h/17h/20h/23h), a mesma
 // frequência da pausa automática. Avisa as contas cujo Invest. diário atual (orçamento diário
-// somado das campanhas/conjuntos ativos) é igual ou menor que METADE do Ritmo — ou seja, o
-// orçamento configurado nem chega perto do que precisa ser investido por dia. É um aviso mais
+// somado das campanhas/conjuntos ativos) é igual ou menor que 70% do Ritmo — ou seja, o
+// orçamento configurado está abaixo do necessário para acompanhar o investimento diário. É um aviso mais
 // grave que o de "Investimento baixo" (lib/alerts/low-investment.ts, banda de R$10), que
 // continua existindo. O Ritmo é o mesmo da tela (lib/meta/ritmo.ts) — normal + o que falta pro ideal, sem teto; antes (até a Etapa 116) ele limitava a 2× e só depois das 16h já
 // antecipa o dia seguinte. Universo: contas de "Contas exibidas" (user_selected_accounts) com
@@ -18,10 +18,10 @@ import { fmtCurrency } from "@/lib/format";
 import { inactiveAccountIds } from "@/lib/accounts/inactive";
 type Db = Awaited<ReturnType<typeof createClient>>;
 
-// Orçamento diário igual ou menor que esta fração do Ritmo entra no aviso (0,55 = 55%).
-export const LOW_BUDGET_RATIO = 0.55;
+// Orçamento diário igual ou menor que esta fração do Ritmo entra no aviso (0,70 = 70%).
+export const LOW_BUDGET_RATIO = 0.70;
 
-// Regra pura: o Ritmo precisa ser positivo; orçamento igual ou abaixo de 55% dele avisa.
+// Regra pura: o Ritmo precisa ser positivo; orçamento igual ou abaixo de 70% dele avisa.
 export function isBudgetAtMostRatioOfRitmo(dailyBudget: number, ritmo: number): boolean {
   return ritmo > 0 && dailyBudget <= ritmo * LOW_BUDGET_RATIO;
 }
@@ -104,7 +104,7 @@ export async function checkLowBudget(
       );
       await publishAlert(db, userId, {
         kind: "low-budget",
-        title: `🔴 Invest. diário em 55% ou menos do Ritmo (${low.length} conta${low.length > 1 ? "s" : ""})`,
+        title: `🔴 Invest. diário em 70% ou menos do Ritmo (${low.length} conta${low.length > 1 ? "s" : ""})`,
         body: lines.join("\n"),
         count: low.length,
       });

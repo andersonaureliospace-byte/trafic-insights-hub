@@ -75,7 +75,7 @@ export const CHECKS: CheckInfo[] = [
   {
     id: "verba_diaria",
     name: "Investimento diário baixo",
-    what: "Orçamento diário ligado em 55% ou menos do Ritmo.",
+    what: "Orçamento diário ligado em 70% ou menos do Ritmo.",
     when: "16h–16h30",
     calls: "2 por conta",
   },
@@ -103,7 +103,7 @@ export const CHECKS: CheckInfo[] = [
   {
     id: "plano",
     name: "Plano de ação da manhã",
-    what: "\"Suas contas para olhar\": só o nome da conta e o motivo — CPA alto (CPL de ontem mais de R$ 4 acima do ideal) e/ou investimento abaixo/acima da meta (R$ 100 ou mais de diferença até ontem). Vai no WhatsApp pessoal de cada gestor (Configurações → Gestores); sem número, vai pro grupo desta linha.",
+    what: "\"Suas contas para olhar\": CPA alto de ontem (mostra o valor e a meta) e investimento abaixo/acima da meta (R$ 100 ou mais de diferença até ontem). CPA alto e investimento abaixo vão no WhatsApp pessoal do gestor; investimento acima vai para o grupo desta linha. Sem número cadastrado, os avisos privados também vão para o grupo.",
     when: "08h (com o retrato das ofertas das 05h20, o backup da madrugada e as pausas das 07h)",
     calls: "0 (só o que já está guardado)",
   },
