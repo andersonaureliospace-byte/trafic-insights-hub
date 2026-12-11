@@ -55,6 +55,9 @@ export function OfertasPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(0);
+  const [bulkFailures, setBulkFailures] = useState<Array<{ accountName: string; adsetName: string; error: string }>>([]);
   const [savingExamId, setSavingExamId] = useState<string | null>(null);
 
   const scan = useCallback(async (accountId?: string) => {
@@ -104,6 +107,7 @@ export function OfertasPage() {
     const key = `${accountId}:${adset.id}`;
     setSavingId(key);
     setError(null);
+    setBulkFailures([]);
     try {
       const response = await fetch("/api/estrategia/ofertas/rename", {
         method: "POST",
@@ -119,6 +123,79 @@ export function OfertasPage() {
       setError((cause as Error).message);
     } finally {
       setSavingId(null);
+    }
+  }
+
+  async function applyAllSuggestions() {
+    if (!data || pendingCount === 0) return;
+    const items = data.accounts.flatMap((account) => account.pending.map((adset) => ({
+      accountId: account.id,
+      adsetId: adset.id,
+      expectedName: adset.name,
+      name: adset.suggestedName,
+      accountName: account.name,
+      adsetName: adset.name,
+    })));
+    const confirmed = window.confirm(
+      `Aplicar as sugestões para ${items.length} conjuntos ativos? Os nomes serão alterados diretamente no Gerenciador de Anúncios.`,
+    );
+    if (!confirmed) return;
+
+    setSavingAll(true);
+    setBulkProgress(0);
+    setError(null);
+    setNotice(null);
+    setBulkFailures([]);
+    try {
+      const outcomes: Array<{ accountId: string; adsetId: string; expectedName: string; ok: boolean; error?: string }> = [];
+      for (let start = 0; start < items.length; start += 50) {
+        const batch = items.slice(start, start + 50);
+        try {
+          const response = await fetch("/api/estrategia/ofertas/rename/bulk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items: batch }),
+          });
+          const result = await response.json();
+          if (!response.ok || result.error) throw new Error(result.error || "Não foi possível aplicar este lote.");
+          outcomes.push(...(result.results as typeof outcomes));
+          setBulkProgress(Math.min(start + batch.length, items.length));
+        } catch (cause) {
+          outcomes.push(...batch.map((item) => ({
+            accountId: item.accountId,
+            adsetId: item.adsetId,
+            expectedName: item.expectedName,
+            ok: false,
+            error: `Este lote não foi concluído: ${(cause as Error).message}`,
+          })));
+          break;
+        }
+      }
+      const applied = outcomes.filter((item) => item.ok);
+      const failed = outcomes.filter((item) => !item.ok);
+      const appliedKeys = new Set(applied.map((item) => `${item.accountId}:${item.adsetId}`));
+      const labels = new Map(items.map((item) => [`${item.accountId}:${item.adsetId}`, item] as const));
+
+      setData((current) => current ? {
+        ...current,
+        accounts: current.accounts.map((account) => ({
+          ...account,
+          pending: account.pending.filter((adset) => !appliedKeys.has(`${account.id}:${adset.id}`)),
+        })),
+      } : current);
+      setNotice(
+        applied.length
+          ? `${applied.length} sugestão(ões) aplicada(s) no Gerenciador. Atualize a leitura para recalcular as métricas por oferta.${failed.length ? ` ${failed.length} falharam; veja os detalhes abaixo.` : ""}`
+          : "Nenhuma sugestão foi aplicada. Veja os motivos abaixo.",
+      );
+      setBulkFailures(failed.map((item) => {
+        const label = labels.get(`${item.accountId}:${item.adsetId}`);
+        return { accountName: label?.accountName ?? item.accountId, adsetName: label?.adsetName ?? item.adsetId, error: item.error ?? "Não foi possível renomear o conjunto." };
+      }));
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSavingAll(false);
     }
   }
 
@@ -147,15 +224,31 @@ export function OfertasPage() {
         title="Ofertas ativas"
         sub={data ? `Leitura ao vivo da Meta · CPA e conversas de ${dateLabel(data.range.cpa.since)} a ${dateLabel(data.range.cpa.until)} (últimos 2 dias + hoje) · investimento de hoje${lastRead ? ` · lido às ${lastRead}` : ""}` : "Leitura dos conjuntos ativos e resultados por tipo de oferta"}
       >
-        <Btn primary onClick={() => void scan()} disabled={loading}>
+        {pendingCount > 0 ? (
+          <Btn onClick={() => void applyAllSuggestions()} disabled={loading || savingAll || !!savingId} title="Aplica no Gerenciador todas as sugestões encontradas nesta leitura.">
+            {savingAll ? `Aplicando ${bulkProgress}/${pendingCount}…` : `Aplicar sugestões (${pendingCount})`}
+          </Btn>
+        ) : null}
+        <Btn primary onClick={() => void scan()} disabled={loading || savingAll || !!savingId}>
           {loading ? "Lendo contas…" : "Atualizar leitura"}
         </Btn>
       </PageHeader>
 
       <div className="flex flex-col gap-4 px-4 pb-10 lg:px-6">
         <p className="text-xs text-zinc-500">O CPA usa os últimos 2 dias + hoje. A porcentagem de cada oferta é a parte do investimento total da conta gasta hoje. Sugestão: Exame aparece em qualquer parte do nome; multifocal, armação, boleto, crediário e qualidade são Geral; os demais são Promo. Aplicar sugestão altera o nome na Meta; editar permite revisar antes.</p>
-        {error ? <Card className="p-4 text-sm text-red-700 dark:text-red-300">Não foi possível concluir a leitura: {error}</Card> : null}
+        {error ? <Card className="p-4 text-sm text-red-700 dark:text-red-300">Não foi possível concluir: {error}</Card> : null}
         {notice ? <Card className="p-3 text-sm text-emerald-700 dark:text-emerald-300">{notice}</Card> : null}
+        {bulkFailures.length ? (
+          <Card className="max-h-60 divide-y divide-amber-500/20 overflow-y-auto border-amber-500/30 p-3 text-sm">
+            <div className="pb-2 font-semibold text-amber-800 dark:text-amber-200">Conjuntos que não foram atualizados · {bulkFailures.length}</div>
+            {bulkFailures.map((item, index) => (
+              <div key={`${item.accountName}:${item.adsetName}:${index}`} className="py-2">
+                <div className="font-medium">{item.accountName} · {item.adsetName}</div>
+                <div className="text-xs text-amber-700 dark:text-amber-300">{item.error}</div>
+              </div>
+            ))}
+          </Card>
+        ) : null}
         {!data && loading ? <Card className="p-8 text-center text-sm text-zinc-500">Lendo conjuntos ativos e métricas na Meta…</Card> : null}
         {data ? (
           <>
@@ -234,13 +327,13 @@ export function OfertasPage() {
                           {editingId === `${account.id}:${adset.id}` ? (
                             <div className="mt-2 flex flex-wrap gap-2">
                               <input value={editName} onChange={(event) => setEditName(event.target.value)} aria-label={`Novo nome para ${adset.name}`} className="h-9 min-w-[220px] flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]" />
-                              <Btn primary small onClick={() => void renameAdset(account.id, adset, editName)} disabled={savingId === `${account.id}:${adset.id}`}>{savingId === `${account.id}:${adset.id}` ? "Salvando…" : "Salvar no Gerenciador"}</Btn>
-                              <Btn small onClick={() => setEditingId(null)} disabled={savingId === `${account.id}:${adset.id}`}>Cancelar</Btn>
+                              <Btn primary small onClick={() => void renameAdset(account.id, adset, editName)} disabled={savingId === `${account.id}:${adset.id}` || savingAll}>{savingId === `${account.id}:${adset.id}` ? "Salvando…" : "Salvar no Gerenciador"}</Btn>
+                              <Btn small onClick={() => setEditingId(null)} disabled={savingId === `${account.id}:${adset.id}` || savingAll}>Cancelar</Btn>
                             </div>
                           ) : (
                             <div className="mt-2 flex flex-wrap gap-2">
-                              <Btn primary small onClick={() => void renameAdset(account.id, adset, adset.suggestedName)} disabled={!!savingId}>{savingId === `${account.id}:${adset.id}` ? "Aplicando…" : `Aplicar sugestão ${adset.suggestedKind.toUpperCase()}`}</Btn>
-                              <Btn small onClick={() => { setEditingId(`${account.id}:${adset.id}`); setEditName(adset.suggestedName); }} disabled={!!savingId}>Editar nome</Btn>
+                              <Btn primary small onClick={() => void renameAdset(account.id, adset, adset.suggestedName)} disabled={!!savingId || savingAll}>{savingId === `${account.id}:${adset.id}` ? "Aplicando…" : `Aplicar sugestão ${adset.suggestedKind.toUpperCase()}`}</Btn>
+                              <Btn small onClick={() => { setEditingId(`${account.id}:${adset.id}`); setEditName(adset.suggestedName); }} disabled={!!savingId || savingAll}>Editar nome</Btn>
                             </div>
                           )}
                         </li>
