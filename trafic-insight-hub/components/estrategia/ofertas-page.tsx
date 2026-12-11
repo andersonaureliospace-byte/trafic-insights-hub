@@ -3,22 +3,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/estrategia/shell";
 import { Btn, Card, fmtBRL, fmtInt } from "@/components/estrategia/ui";
+import { loadOfferFlags, saveOfferFlags, type OfferFlags } from "@/components/estrategia/use-carteira";
 
 type OfferKind = "geral" | "promo" | "exame";
-type PendingAdset = { id: string; name: string; campaignName: string | null; managerUrl: string };
-type OfferMetric = { spend: number; conversations: number; cpa: number | null; percentage: number | null };
+type PendingAdset = { id: string; name: string; campaignName: string | null; managerUrl: string; suggestedKind: OfferKind; suggestedName: string };
+type OfferMetric = { spend: number; conversations: number; cpa: number | null; todaySpend: number; investmentPercentage: number | null };
 type OfferAccount = {
   id: string;
   name: string;
   spend: number | null;
   conversations: number | null;
   cpa: number | null;
+  todaySpend: number | null;
   offers: Record<OfferKind, OfferMetric> | null;
   pending: PendingAdset[];
   metricsError: string | null;
+  hasActiveExam: boolean;
+  examExpected: boolean;
 };
 type ScanResult = {
-  range: { since: string; until: string };
+  range: { cpa: { since: string; until: string }; investment: { since: string; until: string } };
   scannedAt: string;
   accounts: OfferAccount[];
   failed: Array<{ id: string; name: string; error: string }>;
@@ -35,7 +39,7 @@ function dateLabel(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
-function percent(value: number | null) {
+function investmentPercent(value: number | null) {
   return value == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 }).format(value);
 }
 
@@ -47,15 +51,40 @@ export function OfertasPage() {
   const [data, setData] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingExamId, setSavingExamId] = useState<string | null>(null);
 
-  const scan = useCallback(async () => {
+  const scan = useCallback(async (accountId?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/estrategia/ofertas", { method: "POST", cache: "no-store" });
+      const response = await fetch("/api/estrategia/ofertas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(accountId ? { accountId } : {}),
+        cache: "no-store",
+      });
       const result = await response.json();
       if (!response.ok || result.error) throw new Error(result.error || "Não foi possível ler as ofertas.");
-      setData(result as ScanResult);
+      if (!accountId) {
+        setData(result as ScanResult);
+      } else {
+        setData((current) => {
+          if (!current) return result as ScanResult;
+          const changedIds = new Set<string>([
+            ...(result.accounts as OfferAccount[]).map((item) => item.id),
+            ...(result.failed as Array<{ id: string }>).map((item) => item.id),
+          ]);
+          return {
+            ...(result as ScanResult),
+            accounts: [...current.accounts.filter((item) => !changedIds.has(item.id)), ...(result.accounts as OfferAccount[])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+            failed: [...current.failed.filter((item) => !changedIds.has(item.id)), ...(result.failed as ScanResult["failed"])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+          };
+        });
+      }
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -71,11 +100,52 @@ export function OfertasPage() {
   const pendingCount = useMemo(() => (data?.accounts ?? []).reduce((sum, account) => sum + account.pending.length, 0), [data]);
   const lastRead = useMemo(() => data?.scannedAt ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date(data.scannedAt)) : null, [data]);
 
+  async function renameAdset(accountId: string, adset: PendingAdset, name: string) {
+    const key = `${accountId}:${adset.id}`;
+    setSavingId(key);
+    setError(null);
+    try {
+      const response = await fetch("/api/estrategia/ofertas/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId, adsetId: adset.id, name }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || "Não foi possível alterar o conjunto.");
+      setEditingId(null);
+      setNotice(`Conjunto atualizado no Gerenciador: ${result.name}`);
+      await scan(accountId);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function setExamExpected(account: OfferAccount, expected: boolean) {
+    setSavingExamId(account.id);
+    setError(null);
+    try {
+      const all = await loadOfferFlags();
+      const current: OfferFlags = all[account.id] ?? { exame: true };
+      await saveOfferFlags({ ...all, [account.id]: { ...current, exame: expected } });
+      setData((currentData) => currentData ? {
+        ...currentData,
+        accounts: currentData.accounts.map((item) => item.id === account.id ? { ...item, examExpected: expected } : item),
+      } : currentData);
+      setNotice(expected ? `A conta ${account.name} voltou a monitorar Exame.` : `A conta ${account.name} foi marcada como sem Exame.`);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSavingExamId(null);
+    }
+  }
+
   return (
     <div className="flex flex-col">
       <PageHeader
         title="Ofertas ativas"
-        sub={data ? `Leitura ao vivo da Meta · ${dateLabel(data.range.since)} a ${dateLabel(data.range.until)} (últimos 7 dias + hoje)${lastRead ? ` · lido às ${lastRead}` : ""}` : "Leitura dos conjuntos ativos e resultados por tipo de oferta"}
+        sub={data ? `Leitura ao vivo da Meta · CPA e conversas de ${dateLabel(data.range.cpa.since)} a ${dateLabel(data.range.cpa.until)} (últimos 2 dias + hoje) · investimento de hoje${lastRead ? ` · lido às ${lastRead}` : ""}` : "Leitura dos conjuntos ativos e resultados por tipo de oferta"}
       >
         <Btn primary onClick={() => void scan()} disabled={loading}>
           {loading ? "Lendo contas…" : "Atualizar leitura"}
@@ -83,13 +153,14 @@ export function OfertasPage() {
       </PageHeader>
 
       <div className="flex flex-col gap-4 px-4 pb-10 lg:px-6">
-        <p className="text-xs text-zinc-500">A leitura identifica Geral, Promo e Exame pelo nome do conjunto. A porcentagem mostra a participação nas conversas da conta; o CPA segue a regra do painel. Conjuntos sem tipo aparecem para você corrigir no Gerenciador.</p>
+        <p className="text-xs text-zinc-500">O CPA usa os últimos 2 dias + hoje. A porcentagem de cada oferta é a parte do investimento total da conta gasta hoje. Sugestão: Exame aparece em qualquer parte do nome; multifocal, armação, boleto, crediário e qualidade são Geral; os demais são Promo. Aplicar sugestão altera o nome na Meta; editar permite revisar antes.</p>
         {error ? <Card className="p-4 text-sm text-red-700 dark:text-red-300">Não foi possível concluir a leitura: {error}</Card> : null}
+        {notice ? <Card className="p-3 text-sm text-emerald-700 dark:text-emerald-300">{notice}</Card> : null}
         {!data && loading ? <Card className="p-8 text-center text-sm text-zinc-500">Lendo conjuntos ativos e métricas na Meta…</Card> : null}
         {data ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-500">
-              <span>{data.accounts.length} contas lidas · {pendingCount} conjuntos precisam de oferta</span>
+              <span>{data.accounts.length} contas lidas · {pendingCount} conjuntos com sugestão de nome</span>
               {data.failed.length ? <span className="text-amber-700 dark:text-amber-300">{data.failed.length} contas com falha na leitura</span> : <span>Leitura concluída</span>}
             </div>
             {data.failed.length ? (
@@ -108,10 +179,10 @@ export function OfertasPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-white/10">
                   <div>
                     <h2 className="font-display font-bold">{account.name}</h2>
-                    <p className="mt-0.5 text-xs text-zinc-500">{account.conversations == null ? "Métricas indisponíveis" : `${fmtInt(account.conversations)} conversas · ${fmtBRL(account.spend ?? 0)} investidos`}</p>
+                    <p className="mt-0.5 text-xs text-zinc-500">{account.conversations == null ? "Métricas indisponíveis" : `${fmtInt(account.conversations)} conversas · ${fmtBRL(account.spend ?? 0)} investidos no período · ${fmtBRL(account.todaySpend ?? 0)} hoje`}</p>
                   </div>
                   <div className="rounded-lg bg-zinc-100 px-3 py-2 text-right dark:bg-white/5">
-                    <div className="text-[11px] text-zinc-500">CPA da conta</div>
+                    <div className="text-[11px] text-zinc-500">CPA da conta · 3 dias</div>
                     <div className="font-display font-bold tabular-nums">{accountCpa(account)}</div>
                   </div>
                 </div>
@@ -123,11 +194,12 @@ export function OfertasPage() {
                       <div key={id} className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
                         <div className="flex items-baseline justify-between gap-2">
                           <h3 className="font-semibold">{label}</h3>
-                          <span className="text-xs text-zinc-500">{percent(metric?.percentage ?? null)} das conversas</span>
+                          <span className="text-xs text-zinc-500">{investmentPercent(metric?.investmentPercentage ?? null)} do investimento hoje</span>
                         </div>
                         <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
-                          <div><div className="text-xs text-zinc-500">Conversas</div><div className="font-semibold tabular-nums">{metric ? fmtInt(metric.conversations) : "—"}</div></div>
-                          <div><div className="text-xs text-zinc-500">CPA da oferta</div><div className="font-semibold tabular-nums">{metric?.cpa == null ? "—" : fmtBRL(metric.cpa)}</div></div>
+                          <div><div className="text-xs text-zinc-500">Investido hoje</div><div className="font-semibold tabular-nums">{metric ? fmtBRL(metric.todaySpend) : "—"}</div></div>
+                          <div><div className="text-xs text-zinc-500">CPA · 3 dias</div><div className="font-semibold tabular-nums">{metric?.cpa == null ? "—" : fmtBRL(metric.cpa)}</div></div>
+                          <div className="col-span-2"><div className="text-xs text-zinc-500">Conversas · 3 dias</div><div className="font-semibold tabular-nums">{metric ? fmtInt(metric.conversations) : "—"}</div></div>
                         </div>
                       </div>
                     );
@@ -135,17 +207,42 @@ export function OfertasPage() {
                 </div>
 
                 {account.metricsError ? <div className="px-4 pb-3 text-xs text-amber-700 dark:text-amber-300">Métricas indisponíveis: {account.metricsError}</div> : null}
+                {!account.hasActiveExam ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-sm dark:border-white/10">
+                    <div className={account.examExpected ? "text-amber-700 dark:text-amber-300" : "text-zinc-500"}>
+                      {account.examExpected ? "Nenhum conjunto de Exame identificado nesta conta." : "Conta marcada como sem Exame."}
+                    </div>
+                    <Btn small onClick={() => void setExamExpected(account, !account.examExpected)} disabled={savingExamId === account.id}>
+                      {savingExamId === account.id ? "Salvando…" : account.examExpected ? "Esta conta não anuncia Exame" : "Voltar a monitorar Exame"}
+                    </Btn>
+                  </div>
+                ) : null}
                 {account.pending.length ? (
                   <div className="border-t border-amber-500/25 bg-amber-500/5 px-4 py-3">
-                    <div className="mb-2 text-sm font-semibold text-amber-800 dark:text-amber-200">Oferta não identificada · {account.pending.length}</div>
+                    <div className="mb-2 text-sm font-semibold text-amber-800 dark:text-amber-200">Sugestões para conjuntos · {account.pending.length}</div>
                     <ul className="space-y-2">
                       {account.pending.map((adset) => (
-                        <li key={adset.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/20 bg-white/50 px-3 py-2 dark:bg-[#0D1830]/70">
-                          <div className="min-w-0">
-                            <div className="break-words text-sm font-medium">{adset.name}</div>
-                            {adset.campaignName ? <div className="mt-0.5 break-words text-xs text-zinc-500">{adset.campaignName}</div> : null}
+                        <li key={adset.id} className="rounded-lg border border-amber-500/20 bg-white/50 px-3 py-2 dark:bg-[#0D1830]/70">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="break-words text-sm font-medium">{adset.name}</div>
+                              {adset.campaignName ? <div className="mt-0.5 break-words text-xs text-zinc-500">{adset.campaignName}</div> : null}
+                              <div className="mt-1 text-xs font-semibold text-blue-700 dark:text-blue-300">Sugestão: {adset.suggestedKind.toUpperCase()}</div>
+                            </div>
+                            <a href={adset.managerUrl} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">Abrir no Gerenciador ↗</a>
                           </div>
-                          <a href={adset.managerUrl} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">Abrir conjunto no Gerenciador ↗</a>
+                          {editingId === `${account.id}:${adset.id}` ? (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <input value={editName} onChange={(event) => setEditName(event.target.value)} aria-label={`Novo nome para ${adset.name}`} className="h-9 min-w-[220px] flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]" />
+                              <Btn primary small onClick={() => void renameAdset(account.id, adset, editName)} disabled={savingId === `${account.id}:${adset.id}`}>{savingId === `${account.id}:${adset.id}` ? "Salvando…" : "Salvar no Gerenciador"}</Btn>
+                              <Btn small onClick={() => setEditingId(null)} disabled={savingId === `${account.id}:${adset.id}`}>Cancelar</Btn>
+                            </div>
+                          ) : (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <Btn primary small onClick={() => void renameAdset(account.id, adset, adset.suggestedName)} disabled={!!savingId}>{savingId === `${account.id}:${adset.id}` ? "Aplicando…" : `Aplicar sugestão ${adset.suggestedKind.toUpperCase()}`}</Btn>
+                              <Btn small onClick={() => { setEditingId(`${account.id}:${adset.id}`); setEditName(adset.suggestedName); }} disabled={!!savingId}>Editar nome</Btn>
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>

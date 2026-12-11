@@ -6,7 +6,7 @@ import { ACTIVE_ISH_STATUSES } from "@/lib/meta/insights";
 import { addDaysYmd, todayBrt } from "@/lib/meta/daily-range";
 import { adsManagerEntityUrl } from "@/lib/meta/ads-manager-link";
 import { EXCLUDED_OBJECTIVES, isJobCampaign, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
-import { offerKindOf } from "@/lib/offers/rule";
+import { offerKindOf, suggestOfferKind, suggestedOfferName } from "@/lib/offers/rule";
 
 export const maxDuration = 60;
 
@@ -20,6 +20,7 @@ type MetaAdset = {
 type MetaInsight = {
   adset_id?: string;
   adset_name?: string;
+  date_start?: string;
   campaign_name?: string;
   objective?: string;
   spend?: string;
@@ -28,11 +29,12 @@ type MetaInsight = {
 };
 
 type OfferKind = "geral" | "promo" | "exame";
-type OfferBreakdown = Record<OfferKind, { spend: number; conversations: number; cpa: number | null; percentage: number | null }>;
+type OfferBreakdown = Record<OfferKind, { spend: number; conversations: number; cpa: number | null; todaySpend: number; investmentPercentage: number | null }>;
 type AccountMetrics = {
   spend: number;
   conversations: number;
   cpa: number | null;
+  todaySpend: number;
   offers: OfferBreakdown;
 };
 const OFFER_KINDS: OfferKind[] = ["geral", "promo", "exame"];
@@ -48,7 +50,13 @@ function emptyMetric() {
   return { spend: 0, conversations: 0 };
 }
 
-async function scanAccount(token: string, account: { ad_account_id: string; client_name: string }, since: string, until: string) {
+async function scanAccount(
+  token: string,
+  account: { ad_account_id: string; client_name: string },
+  sinceCpa: string,
+  today: string,
+  examExpected: boolean,
+) {
   const id = account.ad_account_id.replace(/^act_/, "");
   const act = `act_${id}`;
   const activeFilter = JSON.stringify([{ field: "adset.effective_status", operator: "IN", value: ACTIVE_ISH_STATUSES }]);
@@ -81,31 +89,41 @@ async function scanAccount(token: string, account: { ad_account_id: string; clie
       name: adset.name?.trim() || adset.id,
       campaignName: adset.campaign?.name ?? null,
       managerUrl: adsManagerEntityUrl(id, "adset", adset.id),
+      suggestedKind: suggestOfferKind(adset.name ?? ""),
+      suggestedName: suggestedOfferName(adset.name ?? adset.id, suggestOfferKind(adset.name ?? "")),
     }));
+  const hasActiveExam = active.some((adset) => suggestOfferKind(adset.name ?? "") === "exame");
 
   let accountMetrics: AccountMetrics | null = null;
   let metricsError: string | null = null;
   try {
     const rows = await metaGetAll<MetaInsight>(token, `/${act}/insights`, {
-      fields: "adset_id,adset_name,campaign_name,objective,spend,results,actions",
+      fields: "adset_id,adset_name,date_start,campaign_name,objective,spend,results,actions",
       level: "adset",
-      time_range: JSON.stringify({ since, until }),
+      time_range: JSON.stringify({ since: sinceCpa, until: today }),
+      time_increment: "1",
       use_unified_attribution_setting: "true",
       limit: "500",
     });
 
     let spend = 0;
     let conversations = 0;
+    let todaySpend = 0;
     const offers = Object.fromEntries(OFFER_KINDS.map((kind) => [kind, emptyMetric()])) as Record<OfferKind, ReturnType<typeof emptyMetric>>;
+    const offerTodaySpend = Object.fromEntries(OFFER_KINDS.map((kind) => [kind, 0])) as Record<OfferKind, number>;
     for (const row of rows) {
       const campaignName = row.campaign_name ?? "";
       if (isJobCampaign(campaignName)) continue;
 
       const rowSpend = Number(row.spend) || 0;
       spend += rowSpend;
-      const kind = offerKindOf(row.adset_name ?? "");
-      const offerMetric = kind && OFFER_KINDS.includes(kind as OfferKind) ? offers[kind as OfferKind] : null;
-      if (offerMetric) offerMetric.spend += rowSpend;
+      const kind = suggestOfferKind(row.adset_name ?? "");
+      const offerMetric = offers[kind];
+      offerMetric.spend += rowSpend;
+      if (row.date_start === today) {
+        todaySpend += rowSpend;
+        offerTodaySpend[kind] += rowSpend;
+      }
 
       const result = leadResultOf(row.results, row.actions);
       const messaging = isMessagingConversationType(result.type);
@@ -114,19 +132,21 @@ async function scanAccount(token: string, account: { ad_account_id: string; clie
 
       const rowConversations = Math.max(0, result.value ?? 0);
       conversations += rowConversations;
-      if (offerMetric) offerMetric.conversations += rowConversations;
+      offerMetric.conversations += rowConversations;
     }
 
     accountMetrics = {
       spend,
       conversations,
       cpa: spend > 0 && conversations > 0 ? spend / conversations : null,
+      todaySpend,
       offers: Object.fromEntries(OFFER_KINDS.map((kind) => {
         const metric = offers[kind];
         return [kind, {
           ...metric,
           cpa: metric.conversations > 0 ? metric.spend / metric.conversations : null,
-          percentage: conversations > 0 ? metric.conversations / conversations : null,
+          todaySpend: offerTodaySpend[kind],
+          investmentPercentage: todaySpend > 0 ? offerTodaySpend[kind] / todaySpend : null,
         }];
         })) as OfferBreakdown,
     };
@@ -140,24 +160,40 @@ async function scanAccount(token: string, account: { ad_account_id: string; clie
     spend: accountMetrics?.spend ?? null,
     conversations: accountMetrics?.conversations ?? null,
     cpa: accountMetrics?.cpa ?? null,
+    todaySpend: accountMetrics?.todaySpend ?? null,
     offers: accountMetrics?.offers ?? null,
     pending,
     metricsError,
+    hasActiveExam,
+    examExpected,
   };
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
     if (ctx.isGestor) return NextResponse.json({ error: "Esta tela é exclusiva do estrategista." }, { status: 403 });
+    const body = (await request.json().catch(() => ({}))) as { accountId?: unknown };
+    const requestedAccount = typeof body.accountId === "string" ? body.accountId.replace(/^act_/, "").trim() : "";
 
-    const [token, accounts] = await Promise.all([
+    const [token, accounts, flagsResult] = await Promise.all([
       ctx.token(),
       namingAccounts(ctx.db as never, ctx.ownerId),
+      ctx.db.from("user_ui_prefs").select("pref_value").eq("user_id", ctx.ownerId).eq("pref_key", "offer_flags").maybeSingle(),
     ]);
-    const visible = accounts.filter((account) => canSee(ctx, account.ad_account_id));
+    if (flagsResult.error) throw flagsResult.error;
+    const flags = flagsResult.data?.pref_value && typeof flagsResult.data.pref_value === "object"
+      ? flagsResult.data.pref_value as Record<string, { exame?: boolean }>
+      : {};
+    const visibleAll = accounts.filter((account) => canSee(ctx, account.ad_account_id));
+    if (requestedAccount && !visibleAll.some((account) => account.ad_account_id.replace(/^act_/, "") === requestedAccount)) {
+      return NextResponse.json({ error: "Essa conta não está na sua carteira ativa." }, { status: 403 });
+    }
+    const visible = requestedAccount
+      ? visibleAll.filter((account) => account.ad_account_id.replace(/^act_/, "") === requestedAccount)
+      : visibleAll;
     const today = todayBrt();
-    const since = addDaysYmd(today, -7);
+    const sinceCpa = addDaysYmd(today, -2);
 
     const scanned: Array<Awaited<ReturnType<typeof scanAccount>>> = [];
     const failed: Array<{ id: string; name: string; error: string }> = [];
@@ -166,7 +202,7 @@ export async function POST() {
       while (next < visible.length) {
         const account = visible[next++];
         try {
-          scanned.push(await scanAccount(token, account, since, today));
+          scanned.push(await scanAccount(token, account, sinceCpa, today, flags[account.ad_account_id.replace(/^act_/, "")]?.exame !== false));
         } catch (error) {
           failed.push({
             id: account.ad_account_id.replace(/^act_/, ""),
@@ -181,7 +217,7 @@ export async function POST() {
     scanned.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     failed.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     return NextResponse.json({
-      range: { since, until: today },
+      range: { cpa: { since: sinceCpa, until: today }, investment: { since: today, until: today } },
       scannedAt: new Date().toISOString(),
       accounts: scanned,
       failed,

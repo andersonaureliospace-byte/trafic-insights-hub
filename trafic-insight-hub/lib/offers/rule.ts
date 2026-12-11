@@ -53,6 +53,22 @@ export function offerKindOf(name: string): OfferKind | null {
   return p.type === "GERAL" ? "geral" : p.type === "EXAME" ? "exame" : "promo";
 }
 
+export type TrackedOfferKind = "geral" | "exame" | "promo";
+
+// Sugestão rápida para a tela de ofertas: EXAME em qualquer posição ganha;
+// multifocal/armação/boleto/crediário/qualidade são GERAL; o restante é PROMO.
+export function suggestOfferKind(name: string): TrackedOfferKind {
+  const normalized = normName(name);
+  const has = (words: string) => new RegExp(`(?:^|[^A-Z0-9])(?:${words})(?=$|[^A-Z0-9])`).test(normalized);
+  if (has("EXAMES?")) return "exame";
+  if (has("GERAL|MULTIFOCAL|ARMACOES?|BOLETOS?|CREDIARIOS?|QUALIDADE")) return "geral";
+  return "promo";
+}
+
+export function suggestedOfferName(name: string, kind: TrackedOfferKind): string {
+  return `${kind.toUpperCase()} | ${name.trim()}`;
+}
+
 const AGE_RE = /^\d{2}\s*-\s*\d{2}\+?$/;
 const NOISE_RE = /^(INTERESSES?|AND|ANDERSON)$/;
 const DATE_RE = /^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/;
