@@ -57,13 +57,15 @@ export function offerKindOf(name: string): OfferKind | null {
 export type TrackedOfferKind = "geral" | "exame" | "promo" | "inauguracao";
 
 // Sugestão rápida para a tela de ofertas: EXAME em qualquer posição ganha;
-// multifocal/armação/boleto/crediário/qualidade são GERAL; o restante é PROMO.
+// multifocal/boleto/crediário/qualidade são GERAL; o restante é PROMO.
+// Dez/2026: ARMAÇÃO R$ 49,99 é a oferta padrão → GERAL; qualquer outra armação (ex.: ARMAÇÃO R$ 1,00) é PROMO.
 export function suggestOfferKind(name: string): TrackedOfferKind {
   const normalized = normName(name);
   const has = (words: string) => new RegExp(`(?:^|[^A-Z0-9])(?:${words})(?=$|[^A-Z0-9])`).test(normalized);
   if (has("INAUGURACAO|INAUGURACOES|INAUGURA")) return "inauguracao"; // Dez/2026
   if (has("EXAMES?")) return "exame";
-  if (has("GERAL|MULTIFOCAL|ARMACOES?|BOLETOS?|CREDIARIOS?|QUALIDADE")) return "geral";
+  if (has("GERAL|MULTIFOCAL|BOLETOS?|CREDIARIOS?|QUALIDADE")) return "geral";
+  if (/ARMAC(?:AO|OES)\s*(?:R\$\s*)?49\s*[,.]\s*99/.test(normalized)) return "geral";
   return "promo";
 }
 

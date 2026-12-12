@@ -247,8 +247,8 @@ function formOf(d: Dados): Form {
     alertThreshold: d.alertThreshold != null ? String(d.alertThreshold).replace(".", ",") : "",
     whatsapp: c.whatsapp ?? "",
     whatsapp2: c.whatsapp2 ?? "",
-    exame: !!d.flags?.exame,
-    promo: !!d.flags?.promo,
+    exame: d.flags?.exame !== false, // Dez/2026: Exame obrigatório por padrão (desmarca quem não anuncia)
+    promo: true, // Dez/2026: PROMO é obrigatória pra todas
     sensivel: d.sens,
   };
 }
@@ -325,7 +325,7 @@ export function FichaCliente({
       if (form.status !== "inauguracao" && cur.priority !== "inauguracao" && form.priority !== (cur.priority ?? "")) body.priority = form.priority || null;
       await patchBinding(cur, body);
       const f0 = dados.flags;
-      if (!f0 || f0.exame !== form.exame || !!f0.promo !== form.promo) {
+      if (!f0 || (f0.exame !== false) !== form.exame || !f0.promo) {
         const latest = await loadOfferFlags().catch(() => ({}) as Record<string, OfferFlags>);
         await saveOfferFlags({ ...latest, [cur.id]: { exame: form.exame, promo: form.promo } });
       }
@@ -547,12 +547,10 @@ export function FichaCliente({
                 <input type="checkbox" checked={form.exame} onChange={(e) => setForm({ ...form, exame: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
                 EXAME
               </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={form.promo} onChange={(e) => setForm({ ...form, promo: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
-                PROMO
-              </label>
+              <span className="flex items-center gap-2 text-zinc-500">
+                <input type="checkbox" checked disabled className="h-4 w-4" /> PROMO (todas)
+              </span>
             </div>
-            {!dados.flags ? <p className="text-xs font-semibold text-red-600 dark:text-red-400">Ainda não definido. Marque e salve.</p> : null}
           </Field>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
             <dt className="text-zinc-500">Conta de anúncio</dt>

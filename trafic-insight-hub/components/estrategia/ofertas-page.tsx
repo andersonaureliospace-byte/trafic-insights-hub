@@ -7,6 +7,7 @@ import { cpaTone, type Tone } from "@/lib/estrategia/calc";
 import { loadClientes, loadOfferFlags, matchesResp, type Cliente, type OfferFlags } from "@/components/estrategia/use-carteira";
 import { OfertasNomenclatura, type PendingAdset } from "@/components/estrategia/ofertas-nomenclatura";
 import { OfertasConfig, ofertasDaConta, type CfgKind, type OffersSnap } from "@/components/estrategia/ofertas-config";
+import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Dez/2026: aba Ofertas redesenhada (técnicas de UX/UI) e dividida em 3 telas:
 //   • Visão das ofertas — uma linha por conta, Geral/Promo/Exame/Inauguração lado a lado, CPA colorido pelo ideal da
@@ -280,7 +281,7 @@ export function OfertasPage() {
     [clientesList, ui.resp],
   );
 
-  const wantsOf = useCallback((id: string): Record<CfgKind, boolean | null> | null => {
+  const wantsOf = useCallback((id: string): Record<CfgKind, boolean> | null => {
     const c = clientes.get(id);
     if (!c || !flags) return null;
     return ofertasDaConta(c, flags[id], offersSnap[id]?.summary).wants;
@@ -290,10 +291,7 @@ export function OfertasPage() {
     todas: doResp.length,
     acima: doResp.filter((a) => isAcima(a, targetOf(a.id))).length,
     pendencias: doResp.reduce((s, a) => s + a.pending.length, 0),
-    faltando: flags ? carteiraResp.filter((c) => {
-      const r = ofertasDaConta(c, flags[c.id], offersSnap[c.id]?.summary);
-      return r.missing.length > 0 || r.undefinedFlags;
-    }).length : null,
+    faltando: flags ? carteiraResp.filter((c) => ofertasDaConta(c, flags[c.id], offersSnap[c.id]?.summary).missing.length > 0).length : null,
   }), [doResp, targetOf, carteiraResp, flags, offersSnap]);
 
   const visiveis = useMemo(() => {
@@ -410,7 +408,7 @@ export function OfertasPage() {
         ) : null}
 
         {aba === "config" ? (
-          <OfertasConfig clientes={carteiraResp} flags={flags} setFlags={setFlags} snap={offersSnap} ivsIds={ivsIds} initialSoFaltando={cfgSoFaltando} />
+          <OfertasConfig clientes={carteiraResp} flags={flags} setFlags={setFlags} snap={offersSnap} ivsIds={ivsIds} initialSoFaltando={cfgSoFaltando} onNotice={setNotice} />
         ) : null}
 
         {aba === "visao" ? (
@@ -477,7 +475,7 @@ export function OfertasPage() {
                 </div>
                 <div>
                   <div className="mb-1 font-semibold text-zinc-900 dark:text-white">“Não rodou” em amarelo</div>
-                  A conta anuncia essa oferta (Ofertas de cada conta), mas ela não gastou nada no período.
+                  A oferta é obrigatória nessa conta (Ofertas de cada conta), mas não gastou nada no período.
                 </div>
               </Card>
             ) : null}
@@ -504,7 +502,9 @@ export function OfertasPage() {
                             {isAcima(account, target) ? <span aria-hidden className="absolute inset-y-2 left-0 w-1 rounded-r bg-red-500" /> : null}
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="truncate font-semibold" title={account.name}>{account.name}</span>
+                                <a href={adsManagerUrl(account.id)} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" className="truncate font-semibold hover:text-blue-700 hover:underline dark:hover:text-blue-300">
+                                  {account.name} <span className="text-xs text-zinc-400">↗</span>
+                                </a>
                                 {cli?.priority === "inauguracao" ? <span className="shrink-0 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 uppercase dark:text-orange-300">Inauguração</span> : null}
                                 <button
                                   type="button"

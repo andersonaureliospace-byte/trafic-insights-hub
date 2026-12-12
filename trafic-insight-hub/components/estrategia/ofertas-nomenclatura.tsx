@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Btn, Card } from "@/components/estrategia/ui";
 import type { Cliente } from "@/components/estrategia/use-carteira";
+import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Dez/2026: tela exclusiva de nomenclatura dentro de Ofertas — lista todos os conjuntos ativos que não começam com
 // GERAL, PROMO ou EXAME, agrupados por conta. Pra cada um: escolher a oferta (vem a sugestão marcada), ver como o
@@ -20,6 +21,15 @@ const KINDS: Array<{ id: OfferKind; label: string; on: string }> = [
 ];
 
 const nameWith = (kind: OfferKind, name: string) => `${kind.toUpperCase()} | ${name.trim()}`;
+
+// Dez/2026: erros conhecidos da Meta traduzidos pro que fazer.
+export function explainMetaError(msg: string): string {
+  const tos = /terms haven.t been accepted/i.test(msg) ? msg.match(/https:\/\/www\.facebook\.com\/customaudiences\/[^\s)]+/)?.[0] : null;
+  if (tos) {
+    return `A Meta bloqueou a edição: este conjunto usa público de lista de clientes/semelhante e os termos de Público Personalizado desta conta ainda não foram aceitos. Abra ${tos.replace(/\.$/, "")} logado com o seu perfil, aceite e aplique de novo.`;
+  }
+  return msg;
+}
 
 function IconSearch() {
   return (
@@ -135,7 +145,7 @@ export function OfertasNomenclatura({
       onNotice(`Conjunto renomeado no Gerenciador: ${result.name}`);
       await onRescan(accountId);
     } catch (cause) {
-      onError((cause as Error).message);
+      onError(explainMetaError((cause as Error).message));
     } finally {
       setSavingKey(null);
     }
@@ -185,7 +195,7 @@ export function OfertasNomenclatura({
       const labels = new Map(items.map((i) => [keyOf(i.accountId, i.adsetId), i] as const));
       setFailures(bad.map((o) => {
         const l = labels.get(keyOf(o.accountId, o.adsetId));
-        return { accountName: l?.accountName ?? o.accountId, adsetName: l?.adsetName ?? o.adsetId, error: o.error ?? "Não foi possível renomear." };
+        return { accountName: l?.accountName ?? o.accountId, adsetName: l?.adsetName ?? o.adsetId, error: explainMetaError(o.error ?? "Não foi possível renomear.") };
       }));
       onNotice(ok.length ? `${ok.length} conjunto(s) renomeado(s) no Gerenciador.${bad.length ? ` ${bad.length} falharam (detalhes abaixo).` : ""}` : "Nenhum conjunto foi renomeado. Veja os motivos abaixo.");
     } finally {
@@ -273,7 +283,7 @@ export function OfertasNomenclatura({
         <Card key={acc.id} className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-2.5 dark:border-white/10">
             <div className="min-w-0">
-              <span className="font-display font-bold">{acc.name}</span>
+              <a href={adsManagerUrl(acc.id)} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" className="font-display font-bold hover:text-blue-700 hover:underline dark:hover:text-blue-300">{acc.name} <span className="text-xs font-normal text-zinc-400">↗</span></a>
               <span className="ml-2 text-xs text-zinc-500">{clientes.get(acc.id)?.responsible ?? "Sem responsável"} · {items.length} conjunto(s)</span>
             </div>
             <button

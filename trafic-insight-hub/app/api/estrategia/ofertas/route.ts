@@ -100,7 +100,9 @@ async function scanAccount(
       suggestedKind: suggestOfferKind(adset.name ?? ""),
       suggestedName: suggestedOfferName(adset.name ?? adset.id, suggestOfferKind(adset.name ?? "")),
     }));
-  const hasActiveExam = active.some((adset) => suggestOfferKind(adset.name ?? "") === "exame");
+  // Dez/2026: tipo pelo nome oficial (PROMO | ARMAÇÃO é PROMO, não GERAL); a sugestão só vale pra nome fora da regra.
+  const kindOf = (name: string) => (offerKindOf(name) as OfferKind | null) ?? suggestOfferKind(name);
+  const hasActiveExam = active.some((adset) => kindOf(adset.name ?? "") === "exame");
 
   let accountMetrics: AccountMetrics | null = null;
   let metricsError: string | null = null;
@@ -125,7 +127,7 @@ async function scanAccount(
 
       const rowSpend = Number(row.spend) || 0;
       spend += rowSpend;
-      const kind = suggestOfferKind(row.adset_name ?? "");
+      const kind = kindOf(row.adset_name ?? "");
       const offerMetric = offers[kind];
       offerMetric.spend += rowSpend;
       if (row.date_start === today) {
