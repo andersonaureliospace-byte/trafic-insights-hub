@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { getHubCtx, canSee } from "@/lib/hub-context";
-import { readOffersSnapshot } from "@/lib/offers/snapshot";
-import { linhaFaltando, ofertasFaltando } from "@/lib/offers/obrigatorias";
+import { readOfertasSnapshot } from "@/lib/offers/page-snapshot";
+import { COLUNA_LABEL, faltandoNaLeitura } from "@/lib/offers/obrigatorias";
 import { loadGestorNumbers, ROBO } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
-// Dez/2026: atalho "Avisar gestor" da aba Ofertas → Ofertas de cada conta. Manda NA HORA, no WhatsApp pessoal do
-// responsável da conta (Configurações → Gestores), quais ofertas obrigatórias estão faltando + o link do Gerenciador.
+// Dez/2026: atalho "Avisar gestor" da aba Ofertas. Usa a ÚLTIMA LEITURA da tela (conjuntos ativos agora) e manda NA HORA,
+// no WhatsApp pessoal do responsável da conta (Configurações → Gestores), quais ofertas cobradas estão sem conjunto ativo.
 export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
@@ -25,23 +25,24 @@ export async function POST(request: Request) {
     if (!responsible) return NextResponse.json({ error: "Essa conta está sem responsável na ficha." }, { status: 400 });
 
     const [snap, flagsRow, nums] = await Promise.all([
-      readOffersSnapshot(ctx.db as never, ctx.ownerId),
+      readOfertasSnapshot(ctx.db, ctx.ownerId),
       ctx.db.from("user_ui_prefs").select("pref_value").eq("user_id", ctx.ownerId).eq("pref_key", "offer_flags").maybeSingle(),
       loadGestorNumbers(ctx.db, ctx.ownerId),
     ]);
+    const acc = snap?.accounts.find((a) => a.id === id) as { activeCount?: Record<string, number> } | undefined;
+    if (!acc?.activeCount) return NextResponse.json({ error: "Clique em \"Atualizar leitura\" antes de avisar." }, { status: 400 });
     const flags = (flagsRow.data?.pref_value ?? {}) as Record<string, { exame?: boolean }>;
-    const { status, missing } = ofertasFaltando(snap.accounts[id]?.summary, b.priority as string | null, flags[id]);
-    if (!status) return NextResponse.json({ error: "Essa conta ainda não tem retrato de ofertas." }, { status: 400 });
-    if (!missing.length) return NextResponse.json({ error: "Nenhuma oferta faltando nessa conta agora." }, { status: 400 });
+    const missing = faltandoNaLeitura(acc.activeCount, b.priority as string | null, flags[id]);
+    if (!missing.length) return NextResponse.json({ error: "Nenhuma oferta faltando nessa conta na última leitura." }, { status: 400 });
 
     const numero = nums.get(responsible.toLowerCase());
     if (!numero) return NextResponse.json({ error: `${responsible} está sem WhatsApp cadastrado (Configurações → Gestores).` }, { status: 400 });
 
     const texto = [
-      `${ROBO} *Oferta faltando*`,
+      `${ROBO} *Oferta sem conjunto ativo*`,
       "",
       `*${b.client_name ?? id}*`,
-      `Falta ativar: ${linhaFaltando(missing, status)}`,
+      `Falta ativar: ${missing.map((m) => (m === "geral" && b.priority === "inauguracao" ? "INAUGURACAO" : COLUNA_LABEL[m])).join(", ")}`,
       "",
       `Gerenciador: ${adsManagerUrl(id)}`,
     ].join("\n");

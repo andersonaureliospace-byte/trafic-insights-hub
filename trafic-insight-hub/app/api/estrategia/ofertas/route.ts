@@ -103,6 +103,9 @@ async function scanAccount(
   // Dez/2026: tipo pelo nome oficial (PROMO | ARMAÇÃO é PROMO, não GERAL); a sugestão só vale pra nome fora da regra.
   const kindOf = (name: string) => (offerKindOf(name) as OfferKind | null) ?? suggestOfferKind(name);
   const hasActiveExam = active.some((adset) => kindOf(adset.name ?? "") === "exame");
+  // Dez/2026: quantos conjuntos ATIVOS agora (com anúncio ativo) de cada oferta — é o "ativa / inativa" da tela.
+  const activeCount = Object.fromEntries(OFFER_KINDS.map((k) => [k, 0])) as Record<OfferKind, number>;
+  for (const adset of active) activeCount[kindOf(adset.name ?? "")]++;
 
   let accountMetrics: AccountMetrics | null = null;
   let metricsError: string | null = null;
@@ -176,6 +179,7 @@ async function scanAccount(
     metricsError,
     hasActiveExam,
     examExpected,
+    activeCount,
   };
 }
 
