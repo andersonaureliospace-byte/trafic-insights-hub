@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PageHeader, useEstr } from "@/components/estrategia/shell";
 import { Btn, Card, fmtBRL } from "@/components/estrategia/ui";
 import { cpaTone, type Tone } from "@/lib/estrategia/calc";
@@ -12,7 +12,7 @@ import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 // Dez/2026: aba Ofertas — objetivo é ver quais ofertas estão ATIVAS em cada conta. Duas telas:
 //   • Visão das ofertas: Conta | GERAL (Geral + Inauguração) | PROMO | EXAME (com a chave "cobrar").
 //     Cada célula: "46% · R$ 16,25" (parte do investimento de hoje · CPA dos últimos 2 dias + hoje) quando há conjunto
-//     ativo; "INATIVO · R$ 38,37" quando não há (o CPA é o que rodou no período). Vermelho = oferta cobrada e inativa.
+//     ativo; "✕ Inativa · R$ 38,37" quando não há (o CPA é o que rodou no período). Vermelho = oferta cobrada e inativa.
 //     Filtros: prioridade e contas sem geral / sem promo / sem exame. "Avisar gestor" manda no WhatsApp dele.
 //   • Nomenclatura: ajuste dos nomes dos conjuntos fora da regra (components/estrategia/ofertas-nomenclatura).
 // Abre com a ÚLTIMA LEITURA GUARDADA no banco (instantâneo); a Meta só é lida no botão "Atualizar leitura" ou no ↻.
@@ -52,13 +52,11 @@ const COLS: Array<{ id: ColunaOferta; label: string; dot: string }> = [
   { id: "exame", label: "Exame", dot: "bg-teal-500" },
 ];
 
-const TONE_CLS: Record<Tone, string> = {
-  ok: "text-emerald-700 dark:text-emerald-300",
-  warn: "text-amber-700 dark:text-amber-300",
-  bad: "text-red-700 dark:text-red-300",
-  info: "text-blue-700 dark:text-blue-300",
-  off: "text-zinc-700 dark:text-zinc-300",
-};
+// Leitura antiga (sem activeCount): considera ativa a oferta que gastou hoje, até a próxima leitura.
+function ativa(a: OfferAccount, col: ColunaOferta): boolean {
+  if (a.activeCount) return colunaAtiva(a.activeCount, col);
+  return (metricOf(a, col)?.todaySpend ?? 0) > 0;
+}
 
 function dateLabel(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -94,28 +92,56 @@ function IconSearch() {
   );
 }
 
-function Cell({ active, metric, target, cobrada, inaugTag }: { active: boolean; metric: OfferMetric | null; target: number | null; cobrada: boolean; inaugTag?: boolean }) {
+// Dez/2026: célula colorida — verde = ativa (com a % do dia numa barrinha da cor da oferta e o CPA colorido pelo
+// ideal), vermelha = cobrada e sem conjunto ativo, cinza = sem conjunto ativo mas não cobrada nesta conta.
+const CPA_PILL: Record<Tone, string> = {
+  ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  warn: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  bad: "bg-red-500/15 text-red-700 dark:text-red-300",
+  info: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  off: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300",
+};
+
+function Cell({ active, metric, target, cobrada, inaugTag, bar, children }: {
+  active: boolean;
+  metric: OfferMetric | null;
+  target: number | null;
+  cobrada: boolean;
+  inaugTag?: boolean;
+  bar: string;
+  children?: ReactNode; // a chave do Exame, no fim da célula
+}) {
   const cpa = metric && metric.spend > 0 ? (metric.cpa == null ? "sem conversa" : fmtBRL(metric.cpa)) : null;
+  const share = metric?.investmentPercentage ?? 0;
   if (active) {
     const tone: Tone = !metric || metric.spend <= 0 ? "off" : metric.cpa == null ? (target != null ? "bad" : "off") : cpaTone(metric.cpa, target);
     return (
-      <div className="flex flex-wrap items-center gap-x-1.5 text-sm tabular-nums">
-        <span className="font-semibold">{pct(metric?.investmentPercentage ?? 0)}</span>
-        <span className="text-zinc-400">·</span>
-        <span className={`font-semibold ${TONE_CLS[tone]}`} title="CPA dos últimos 2 dias + hoje">{cpa ?? "sem gasto"}</span>
-        {inaugTag ? <span className="rounded bg-orange-500/15 px-1 text-[10px] font-bold text-orange-700 uppercase dark:text-orange-300">Inaug.</span> : null}
+      <div className="flex items-center gap-2 rounded-lg bg-emerald-500/8 px-2.5 py-1.5 ring-1 ring-emerald-500/25">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+            <span className="text-[10px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">● Ativa</span>
+            <span className="text-sm font-extrabold">{pct(share)}</span>
+            <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${CPA_PILL[tone]}`} title="CPA dos últimos 2 dias + hoje">{cpa ?? "sem gasto"}</span>
+            {inaugTag ? <span className="rounded bg-orange-500/15 px-1 text-[10px] font-bold text-orange-700 uppercase dark:text-orange-300">Inaug.</span> : null}
+          </div>
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/10" title={`${pct(share)} do investimento de hoje`}>
+            <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+          </div>
+        </div>
+        {children}
       </div>
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 text-sm tabular-nums">
-      <span
-        className={`rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide uppercase ${cobrada ? "bg-red-500/12 text-red-700 ring-1 ring-red-600/25 dark:text-red-300" : "bg-zinc-500/10 text-zinc-500"}`}
-        title={cobrada ? "Oferta cobrada sem nenhum conjunto ativo" : "Sem conjunto ativo (não é cobrada nesta conta)"}
-      >
-        Inativo
-      </span>
-      {cpa ? <span className="text-zinc-500" title="CPA do que rodou nos últimos 2 dias + hoje">· {cpa}</span> : null}
+    <div
+      className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ring-1 ${cobrada ? "bg-red-500/10 ring-red-500/30" : "bg-zinc-500/5 ring-zinc-500/15"}`}
+      title={cobrada ? "Oferta cobrada sem nenhum conjunto ativo" : "Sem conjunto ativo (não é cobrada nesta conta)"}
+    >
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 tabular-nums">
+        <span className={`text-[11px] font-extrabold tracking-wide uppercase ${cobrada ? "text-red-700 dark:text-red-300" : "text-zinc-400"}`}>{cobrada ? "✕ Inativa" : "Inativa"}</span>
+        {cpa ? <span className="text-xs text-zinc-500" title="CPA do que rodou nos últimos 2 dias + hoje">· {cpa}</span> : null}
+      </div>
+      {children}
     </div>
   );
 }
@@ -235,7 +261,9 @@ export function OfertasPage() {
         const c = clientes.get(a.id);
         const f = flags?.[a.id];
         const cobradas = new Set(colunasCobradas(c?.priority, f));
-        const missing = a.activeCount ? faltandoNaLeitura(a.activeCount, c?.priority, f) : [];
+        const missing = a.activeCount
+          ? faltandoNaLeitura(a.activeCount, c?.priority, f)
+          : colunasCobradas(c?.priority, f).filter((col) => !ativa(a, col)); // leitura antiga: pelo gasto de hoje
         return { a, c, f, cobradas, missing };
       }),
     [doResp, clientes, flags],
@@ -309,7 +337,7 @@ export function OfertasPage() {
     }
   }
 
-  const GRID = "grid grid-cols-[minmax(230px,1.5fr)_repeat(3,minmax(170px,1fr))] items-center gap-4";
+  const GRID = "grid grid-cols-[minmax(230px,1.4fr)_repeat(3,minmax(200px,1fr))] items-center gap-3";
   const chip = (id: Filtro, label: string, n?: number) => (
     <button
       key={id}
@@ -366,7 +394,7 @@ export function OfertasPage() {
         ) : null}
         {(readIsOld || semAtivos) && !loading ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/30 bg-blue-500/5 px-4 py-2.5 text-sm text-blue-800 dark:text-blue-200">
-            <span>{semAtivos ? "Esta leitura é do formato antigo e não diz quais ofertas estão ativas agora." : `Você está vendo a leitura salva em ${lastRead}. Os números de hoje ainda não foram lidos.`}</span>
+            <span>{semAtivos ? "Leitura do formato antigo: por enquanto \"ativa\" = teve gasto hoje. Clique em Ler agora pra ver os conjuntos ativos de verdade." : `Você está vendo a leitura salva em ${lastRead}. Os números de hoje ainda não foram lidos.`}</span>
             <Btn small primary onClick={() => void scan()} disabled={busy}>Ler agora</Btn>
           </div>
         ) : null}
@@ -431,12 +459,12 @@ export function OfertasPage() {
             {data ? (
               visiveis.length ? (
                 <Card className="overflow-x-auto">
-                  <div className="min-w-[860px]">
+                  <div className="min-w-[920px]">
                     <div className={`${GRID} border-b border-zinc-200 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:border-white/10`}>
                       <span>Conta</span>
                       {COLS.map((c) => (
-                        <span key={c.id} className="inline-flex items-center gap-1.5">
-                          <span className={`h-2 w-2 rounded-sm ${c.dot}`} />{c.label}{c.id === "exame" ? <span className="font-normal normal-case text-zinc-400">· cobrar</span> : null}
+                        <span key={c.id} className="flex items-center gap-1.5 px-2.5">
+                          <span className={`h-2 w-2 rounded-sm ${c.dot}`} />{c.label}{c.id === "exame" ? <span className="ml-auto font-normal normal-case text-zinc-400">cobrar</span> : null}
                         </span>
                       ))}
                     </div>
@@ -483,19 +511,17 @@ export function OfertasPage() {
                               </div>
                               {a.metricsError ? <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">Métricas indisponíveis</div> : null}
                             </div>
-                            {COLS.map((col) => {
-                              const cell = (
-                                <Cell
-                                  active={colunaAtiva(a.activeCount, col.id)}
-                                  metric={metricOf(a, col.id)}
-                                  target={c?.cpaTarget ?? null}
-                                  cobrada={!!a.activeCount && cobradas.has(col.id)}
-                                  inaugTag={col.id === "geral" && (a.activeCount?.inauguracao ?? 0) > 0}
-                                />
-                              );
-                              if (col.id !== "exame") return <div key={col.id}>{cell}</div>;
-                              return (
-                                <div key={col.id} className="flex items-center gap-2">
+                            {COLS.map((col) => (
+                              <Cell
+                                key={col.id}
+                                active={ativa(a, col.id)}
+                                metric={metricOf(a, col.id)}
+                                target={c?.cpaTarget ?? null}
+                                cobrada={cobradas.has(col.id)}
+                                inaugTag={col.id === "geral" && (a.activeCount?.inauguracao ?? 0) > 0}
+                                bar={col.dot}
+                              >
+                                {col.id === "exame" ? (
                                   <button
                                     type="button"
                                     role="switch"
@@ -508,10 +534,9 @@ export function OfertasPage() {
                                   >
                                     <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${exameOn && !inaug ? "translate-x-4" : "translate-x-0.5"}`} />
                                   </button>
-                                  {cell}
-                                </div>
-                              );
-                            })}
+                                ) : null}
+                              </Cell>
+                            ))}
                           </div>
                         );
                       })}
@@ -534,7 +559,7 @@ export function OfertasPage() {
             {data && visiveis.length ? (
               <p className="text-xs text-zinc-500">
                 {visiveis.length} de {doResp.length} conta(s) · <b>46% · R$ 16,25</b> = parte do investimento de hoje · CPA dos últimos 2 dias + hoje (verde no ideal, amarelo até R$ 2 acima, vermelho acima) ·
-                <b> INATIVO</b> em vermelho = oferta cobrada sem conjunto ativo · conta em Inauguração é cobrada só pela Geral/Inauguração · clique no nome pra abrir o Gerenciador.
+                <b> ✕ Inativa</b> em vermelho = oferta cobrada sem conjunto ativo · conta em Inauguração é cobrada só pela Geral/Inauguração · clique no nome pra abrir o Gerenciador.
               </p>
             ) : null}
           </>
