@@ -3,6 +3,7 @@ import { getHubCtx, canSee } from "@/lib/hub-context";
 import { namingAccounts, renameEntity } from "@/lib/naming/scan";
 import { metaGetAll } from "@/lib/meta/client";
 import { ACTIVE_ISH_STATUSES } from "@/lib/meta/insights";
+import { dropPendingFromSnapshot } from "@/lib/offers/page-snapshot";
 
 export const maxDuration = 60;
 
@@ -102,6 +103,8 @@ export async function POST(request: Request) {
       }
     }));
 
+    // Dez/2026: os renomeados saem também da leitura guardada da tela.
+    await dropPendingFromSnapshot(ctx.db, ctx.ownerId, results.filter((r) => r.ok));
     return NextResponse.json({ results });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 });

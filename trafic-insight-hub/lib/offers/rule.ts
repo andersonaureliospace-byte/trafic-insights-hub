@@ -23,11 +23,12 @@ export interface OffersSummary {
   promo: Array<{ offer: string; active: boolean }>;
   promoStatus?: OfferStatus; // Etapa 260: ATIVO / INATIVO / INEXISTENTE da PROMO como um todo
   boleto: OfferStatus;
+  inauguracao?: OfferStatus; // Dez/2026: retratos antigos não têm (= INEXISTENTE)
   // Etapa 238 (Hub estratégico): números por tipo de oferta. Opcional — retratos antigos (de antes da Etapa 238) não têm.
   metrics?: OffersMetrics;
 }
 
-export type OfferKind = "geral" | "exame" | "boleto" | "promo";
+export type OfferKind = "geral" | "exame" | "boleto" | "promo" | "inauguracao";
 export interface OfferMetric {
   spend: number;
   results: number;
@@ -42,24 +43,25 @@ export interface OffersMetrics {
 // Tipo da oferta pelo nome do conjunto. Etapa 260: só 3 ofertas — GERAL, EXAME e PROMO, pela 1ª palavra do nome
 // (combinado com os gestores). BOLETO/CREDIARIO não separa mais: o conjunto conta na oferta da 1ª palavra.
 // Status de cada uma das 3 ofertas (retratos antigos não têm promoStatus: calcula pela lista).
-export function offerStatuses(s: OffersSummary): Record<"geral" | "exame" | "promo", OfferStatus> {
+export function offerStatuses(s: OffersSummary): Record<"geral" | "exame" | "promo" | "inauguracao", OfferStatus> {
   const promo = s.promoStatus ?? (s.promo.length === 0 ? "INEXISTENTE" : s.promo.some((p) => p.active) ? "ATIVO" : "INATIVO");
-  return { geral: s.geral, exame: s.exame.status, promo };
+  return { geral: s.geral, exame: s.exame.status, promo, inauguracao: s.inauguracao ?? "INEXISTENTE" };
 }
 
 export function offerKindOf(name: string): OfferKind | null {
   const p = parseAdsetName(name);
   if (!p) return null;
-  return p.type === "GERAL" ? "geral" : p.type === "EXAME" ? "exame" : "promo";
+  return p.type === "GERAL" ? "geral" : p.type === "EXAME" ? "exame" : p.type === "INAUGURACAO" ? "inauguracao" : "promo";
 }
 
-export type TrackedOfferKind = "geral" | "exame" | "promo";
+export type TrackedOfferKind = "geral" | "exame" | "promo" | "inauguracao";
 
 // Sugestão rápida para a tela de ofertas: EXAME em qualquer posição ganha;
 // multifocal/armação/boleto/crediário/qualidade são GERAL; o restante é PROMO.
 export function suggestOfferKind(name: string): TrackedOfferKind {
   const normalized = normName(name);
   const has = (words: string) => new RegExp(`(?:^|[^A-Z0-9])(?:${words})(?=$|[^A-Z0-9])`).test(normalized);
+  if (has("INAUGURACAO|INAUGURACOES|INAUGURA")) return "inauguracao"; // Dez/2026
   if (has("EXAMES?")) return "exame";
   if (has("GERAL|MULTIFOCAL|ARMACOES?|BOLETOS?|CREDIARIOS?|QUALIDADE")) return "geral";
   return "promo";
@@ -73,7 +75,7 @@ const AGE_RE = /^\d{2}\s*-\s*\d{2}\+?$/;
 const NOISE_RE = /^(INTERESSES?|AND|ANDERSON)$/;
 const DATE_RE = /^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/;
 
-export type ParsedAdset = { type: "GERAL" | "EXAME" | "PROMO"; payment: "CREDIARIO" | "BOLETO" | null; offer: string | null };
+export type ParsedAdset = { type: "GERAL" | "EXAME" | "PROMO" | "INAUGURACAO"; payment: "CREDIARIO" | "BOLETO" | null; offer: string | null };
 
 // Lê o nome do conjunto. null = não é GERAL/EXAME/PROMO (nome fora do padrão).
 export function parseAdsetName(name: string): ParsedAdset | null {
@@ -133,6 +135,7 @@ function statusOf(list: OfferAdset[]): OfferStatus {
 
 export function summarizeOffers(adsets: OfferAdset[]): OffersSummary {
   const geral: OfferAdset[] = [];
+  const inaug: OfferAdset[] = [];
   const boleto: OfferAdset[] = [];
   const exame: Array<OfferAdset & { offer: string | null }> = [];
   const promo = new Map<string, { offer: string; active: boolean }>();
@@ -141,6 +144,7 @@ export function summarizeOffers(adsets: OfferAdset[]): OffersSummary {
     if (!p) continue;
     if (p.payment) boleto.push(a); // Etapa 260: só registra; o conjunto conta também na oferta da 1ª palavra
     if (p.type === "GERAL") geral.push(a);
+    else if (p.type === "INAUGURACAO") inaug.push(a);
     else if (p.type === "EXAME") exame.push({ ...a, offer: p.offer });
     else {
       const label = p.offer ?? "sem oferta no nome";
@@ -173,5 +177,6 @@ export function summarizeOffers(adsets: OfferAdset[]): OffersSummary {
     promo: [...promo.values()].sort((a, b) => Number(b.active) - Number(a.active) || a.offer.localeCompare(b.offer, "pt-BR")),
     promoStatus: promo.size === 0 ? "INEXISTENTE" : [...promo.values()].some((x) => x.active) ? "ATIVO" : "INATIVO",
     boleto: statusOf(boleto),
+    inauguracao: statusOf(inaug),
   };
 }

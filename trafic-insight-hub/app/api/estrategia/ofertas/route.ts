@@ -7,6 +7,7 @@ import { addDaysYmd, todayBrt } from "@/lib/meta/daily-range";
 import { adsManagerEntityUrl } from "@/lib/meta/ads-manager-link";
 import { EXCLUDED_OBJECTIVES, isJobCampaign, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
 import { offerKindOf, suggestOfferKind, suggestedOfferName } from "@/lib/offers/rule";
+import { mergeOfertasSnapshot, readOfertasSnapshot, writeOfertasSnapshot } from "@/lib/offers/page-snapshot";
 
 export const maxDuration = 60;
 
@@ -28,7 +29,7 @@ type MetaInsight = {
   actions?: Array<{ action_type?: string; value?: string }>;
 };
 
-type OfferKind = "geral" | "promo" | "exame";
+type OfferKind = "geral" | "promo" | "exame" | "inauguracao";
 type OfferBreakdown = Record<OfferKind, { spend: number; conversations: number; cpa: number | null; todaySpend: number; investmentPercentage: number | null }>;
 type AccountMetrics = {
   spend: number;
@@ -37,7 +38,7 @@ type AccountMetrics = {
   todaySpend: number;
   offers: OfferBreakdown;
 };
-const OFFER_KINDS: OfferKind[] = ["geral", "promo", "exame"];
+const OFFER_KINDS: OfferKind[] = ["geral", "promo", "exame", "inauguracao"];
 const CONCURRENCY = 2;
 
 function ended(value?: string): boolean {
@@ -169,6 +170,25 @@ async function scanAccount(
   };
 }
 
+// Dez/2026: devolve a última leitura guardada (sem chamar a Meta). snapshot = null quando ainda não houve leitura.
+export async function GET() {
+  try {
+    const ctx = await getHubCtx();
+    if (ctx.isGestor) return NextResponse.json({ error: "Esta tela é exclusiva do estrategista." }, { status: 403 });
+    const [snap, flagsResult] = await Promise.all([
+      readOfertasSnapshot(ctx.db, ctx.ownerId),
+      ctx.db.from("user_ui_prefs").select("pref_value").eq("user_id", ctx.ownerId).eq("pref_key", "offer_flags").maybeSingle(),
+    ]);
+    if (!snap) return NextResponse.json({ snapshot: null });
+    // A marcação "não anuncia Exame" pode ter mudado depois da leitura: vale sempre a atual.
+    const flags = (flagsResult.data?.pref_value ?? {}) as Record<string, { exame?: boolean }>;
+    snap.accounts = snap.accounts.map((a) => ({ ...a, examExpected: flags[a.id]?.exame !== false }));
+    return NextResponse.json({ snapshot: snap });
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
@@ -216,12 +236,16 @@ export async function POST(request: Request) {
 
     scanned.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     failed.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    return NextResponse.json({
+    const result = {
       range: { cpa: { since: sinceCpa, until: today }, investment: { since: today, until: today } },
       scannedAt: new Date().toISOString(),
       accounts: scanned,
       failed,
-    });
+    };
+    // Dez/2026: guarda a leitura pra tela abrir com ela da próxima vez (uma conta só = troca só ela no retrato).
+    const saved = requestedAccount ? mergeOfertasSnapshot(await readOfertasSnapshot(ctx.db, ctx.ownerId), result) : result;
+    await writeOfertasSnapshot(ctx.db, ctx.ownerId, saved);
+    return NextResponse.json(result);
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 });
   }

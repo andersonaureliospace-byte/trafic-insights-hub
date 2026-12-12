@@ -15,7 +15,8 @@
 
 export const CAMPAIGN_TYPES = ["GERAL", "EXAME", "PROMO"] as const;
 export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
-export const ADSET_TYPES = ["GERAL", "EXAME", "PROMO"] as const;
+// Dez/2026: + INAUGURACAO (oferta de inauguração — cobrada só das contas com prioridade Inauguração)
+export const ADSET_TYPES = ["GERAL", "EXAME", "PROMO", "INAUGURACAO"] as const;
 export type AdsetType = (typeof ADSET_TYPES)[number];
 
 // ---------- utilidades ----------
@@ -67,6 +68,7 @@ export function mapAdsetType(raw: string): { type: AdsetType; rest: string } | n
   const rest = raw.trim().split(/\s+/).slice(1).join(" ");
   if (first === "GERAL") return { type: "GERAL", rest };
   if (first === "EXAME" || first === "EXAMES") return { type: "EXAME", rest };
+  if (first === "INAUGURACAO" || first === "INAUGURACOES") return { type: "INAUGURACAO", rest };
   if (["PROMO", "PROMOCAO", "PROMOCOES", "OFERTA", "OFERTAS"].includes(first)) return { type: "PROMO", rest };
   return null;
 }
@@ -416,6 +418,10 @@ export function expectedAdsetParts(facts: AdsetFacts): { parts: Part[]; needsInp
       parts.push({ key: "tipo", text: "EXAME R$ VALOR" });
       notes.push("EXAME precisa do valor ou da oferta junto (EXAME R$ 15,00)");
     }
+  } else if (tipo === "INAUGURACAO") {
+    // Dez/2026: INAUGURACAO | [OFERTA] | … — a oferta é opcional
+    parts.push({ key: "tipo", text: "INAUGURACAO" });
+    if (offer) parts.push({ key: "oferta", text: offer });
   } else {
     parts.push({ key: "tipo", text: "PROMO" });
     if (offer) parts.push({ key: "oferta", text: offer });

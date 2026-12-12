@@ -203,7 +203,7 @@ function Builder({ units, responsaveis }: { units: string[]; responsaveis: Respo
   const conjunto = useMemo(() => {
     const max = Number(idMax);
     const loc = locMode === "km" ? (km.trim() ? `${km.trim()}KM` : "") : locMode === "cidade" ? up(cidade) : cidade.trim() ? `${up(cidade)}+` : "";
-    const offer = tipo === "PROMO" ? money(up(oferta)) : "";
+    const offer = tipo === "PROMO" || tipo === "INAUGURACAO" ? money(up(oferta)) : "";
     const first = tipo === "EXAME" ? (oferta.trim() ? `EXAME ${money(up(oferta))}` : "EXAME") : tipo;
     const parts = [
       first,
@@ -221,7 +221,7 @@ function Builder({ units, responsaveis }: { units: string[]; responsaveis: Respo
     return parts.filter(Boolean).join(" | ");
   }, [tipo, boleto, oferta, vdo, locMode, km, cidade, idMin, idMax, gen, plat, inter, resp, data]);
   const conjMissing = [
-    tipo !== "GERAL" && !oferta.trim() ? (tipo === "EXAME" ? "valor do exame" : "oferta") : "",
+    tipo !== "GERAL" && tipo !== "INAUGURACAO" && !oferta.trim() ? (tipo === "EXAME" ? "valor do exame" : "oferta") : "",
     locMode === "km" ? (km.trim() ? "" : "raio") : cidade.trim() ? "" : "cidade",
     resp.trim() ? "" : "responsável",
     data.trim() ? "" : "data",
@@ -323,6 +323,7 @@ function Builder({ units, responsaveis }: { units: string[]; responsaveis: Respo
                 <option>GERAL</option>
                 <option>EXAME</option>
                 <option>PROMO</option>
+                <option>INAUGURACAO</option>
               </select>
             </div>
             {tipo === "GERAL" ? (
@@ -474,7 +475,7 @@ export function PopNomenclatura() {
           />
           <ul className="flex flex-col gap-1.5 text-sm">
             <li>
-              <b>Tipo:</b> só <code>GERAL</code>, <code>EXAME</code> ou <code>PROMO</code>.
+              <b>Tipo:</b> só <code>GERAL</code>, <code>EXAME</code>, <code>PROMO</code> ou <code>INAUGURACAO</code>.
             </li>
             <li>
               <b>Objetivo:</b> o objetivo escolhido na criação da campanha na Meta: <code>{OBJECTIVES.join(", ")}</code>. Não é o canal (nada de
@@ -528,7 +529,7 @@ export function PopNomenclatura() {
               <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
                 {(
                   [
-                    ["Tipo", <>Só <code>GERAL</code>, <code>EXAME</code> ou <code>PROMO</code>.</>],
+                    ["Tipo", <>Só <code>GERAL</code>, <code>EXAME</code>, <code>PROMO</code> ou <code>INAUGURACAO</code> (só contas em inauguração).</>],
                     [
                       "Oferta",
                       <>
@@ -537,6 +538,8 @@ export function PopNomenclatura() {
                         <b>EXAME:</b> tipo e valor juntos, na mesma parte: <code>EXAME R$ 15,00</code>.
                         <br />
                         <b>PROMO:</b> a oferta vem logo depois, com o valor dentro dela: <code>PROMO | ARMAÇÃO R$ 1,00</code>.
+                        <br />
+                        <b>INAUGURACAO:</b> oferta opcional, logo depois: <code>INAUGURACAO | 50% OFF</code> ou só <code>INAUGURACAO</code>.
                       </>,
                     ],
                     [

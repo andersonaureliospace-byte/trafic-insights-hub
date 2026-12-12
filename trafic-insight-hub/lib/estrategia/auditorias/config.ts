@@ -18,7 +18,8 @@ export type CheckId =
   | "erros"
   | "prioridade"
   | "plano"
-  | "otimizacao";
+  | "otimizacao"
+  | "ofertas";
 
 export interface CheckInfo {
   id: CheckId;
@@ -116,6 +117,15 @@ export const CHECKS: CheckInfo[] = [
   },
 ];
 
+CHECKS.push({
+  id: "ofertas",
+  name: "Oferta faltando",
+  what:
+    "Conta sem uma oferta ATIVA que deveria ter. GERAL vale pra todas; EXAME e PROMO só nas contas marcadas como anunciando (Ofertas → Ofertas de cada conta, ou a ficha). Conta em Inauguração: cobra só a INAUGURACAO.",
+  when: "08h e 13h (com o retrato das ofertas das 05h20 e 12h)",
+  calls: "0 (só o retrato guardado)",
+});
+
 export const CHECK_BY_ID: Record<CheckId, CheckInfo> = Object.fromEntries(CHECKS.map((c) => [c.id, c])) as Record<CheckId, CheckInfo>;
 
 // ---------- Agenda (minutos desde 00h00 de Brasília, sempre múltiplo de 15) ----------
@@ -167,7 +177,9 @@ const AGENDA: Array<[number, Job]> = [
   ...round("erros", 19, 0, 4),
   ...round("expansao", 20, 0, 4),
   [hm(4, 15), { check: "prioridade", lot: 0, lots: 1, days: [1, 4] }], // segunda e quinta
-  [hm(8), { check: "plano", lot: 0, lots: 1 }], // Etapa 263 (nov/2026: 07h45 → 08h, aviso só em horário comercial)
+  [hm(8), { check: "plano", lot: 0, lots: 1 }],
+  [hm(8), { check: "ofertas", lot: 0, lots: 1 }], // Dez/2026: oferta faltando (retrato das 05h20)
+  [hm(13), { check: "ofertas", lot: 0, lots: 1 }], // e de novo com o retrato das 12h (só avisa o que for novo no dia) // Etapa 263 (nov/2026: 07h45 → 08h, aviso só em horário comercial)
   // Etapa 261: prazo de otimização (seg a sex), conferido na hora do prazo.
   [hm(9), { check: "otimizacao", lot: 0, lots: 1, variant: "sensivel", days: [1, 2, 3, 4, 5] }],
   [hm(10), { check: "otimizacao", lot: 0, lots: 1, variant: "critica", days: [1, 2, 3, 4, 5] }],
@@ -216,6 +228,7 @@ const CALLS_PER_ACCOUNT: Record<CheckId, number> = {
   prioridade: 0,
   plano: 0,
   otimizacao: 1,
+  ofertas: 0,
 };
 export function estimatedCallsByHour(accounts: number, enabled: (c: CheckId) => boolean): number[] {
   const out = Array.from({ length: 24 }, () => 0);
