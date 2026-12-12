@@ -5,7 +5,7 @@ import { metaGetAll } from "@/lib/meta/client";
 import { ACTIVE_ISH_STATUSES } from "@/lib/meta/insights";
 import { addDaysYmd, todayBrt } from "@/lib/meta/daily-range";
 import { adsManagerEntityUrl } from "@/lib/meta/ads-manager-link";
-import { EXCLUDED_OBJECTIVES, isJobCampaign, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
+import { EXCLUDED_OBJECTIVES, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
 import { offerKindOf, suggestOfferKind, suggestedOfferName } from "@/lib/offers/rule";
 import { mergeOfertasSnapshot, readOfertasSnapshot, writeOfertasSnapshot } from "@/lib/offers/page-snapshot";
 
@@ -15,7 +15,7 @@ type MetaAdset = {
   id: string;
   name?: string;
   end_time?: string;
-  campaign?: { name?: string; stop_time?: string };
+  campaign?: { name?: string; stop_time?: string; objective?: string };
 };
 
 type MetaInsight = {
@@ -41,6 +41,13 @@ type AccountMetrics = {
 const OFFER_KINDS: OfferKind[] = ["geral", "promo", "exame", "inauguracao"];
 const CONCURRENCY = 2;
 
+// Dez/2026: fora das ofertas (não entra em nada desta tela: nem nomenclatura, nem CPA, nem % do investimento):
+// [VAGA] / seguidores / [TRÁFEGO] no nome do conjunto OU da campanha, e campanha de tráfego, alcance, reconhecimento,
+// visualização de vídeo, engajamento no post etc. (objetivos que não geram conversa).
+function foraDasOfertas(adsetName?: string, campaignName?: string, objective?: string): boolean {
+  return isVaga(adsetName) || isVaga(campaignName) || (!!objective && EXCLUDED_OBJECTIVES.has(objective));
+}
+
 function ended(value?: string): boolean {
   if (!value || value === "0") return false;
   const ms = Date.parse(value);
@@ -64,7 +71,7 @@ async function scanAccount(
 
   const [adsets, activeAds] = await Promise.all([
     metaGetAll<MetaAdset>(token, `/${act}/adsets`, {
-      fields: "id,name,end_time,campaign{name,stop_time}",
+      fields: "id,name,end_time,campaign{name,stop_time,objective}",
       limit: "500",
       filtering: activeFilter,
     }),
@@ -78,7 +85,7 @@ async function scanAccount(
   const adsetsWithLiveAds = new Set(activeAds.map((row) => row.adset_id).filter((value): value is string => !!value));
   const active = adsets.filter((adset) =>
     adsetsWithLiveAds.has(adset.id) &&
-    !isJobCampaign(adset.campaign?.name) &&
+    !foraDasOfertas(adset.name, adset.campaign?.name, adset.campaign?.objective) &&
     !ended(adset.end_time) &&
     !ended(adset.campaign?.stop_time),
   );
@@ -114,7 +121,7 @@ async function scanAccount(
     const offerTodaySpend = Object.fromEntries(OFFER_KINDS.map((kind) => [kind, 0])) as Record<OfferKind, number>;
     for (const row of rows) {
       const campaignName = row.campaign_name ?? "";
-      if (isJobCampaign(campaignName)) continue;
+      if (foraDasOfertas(row.adset_name, campaignName, row.objective)) continue;
 
       const rowSpend = Number(row.spend) || 0;
       spend += rowSpend;
@@ -182,7 +189,13 @@ export async function GET() {
     if (!snap) return NextResponse.json({ snapshot: null });
     // A marcação "não anuncia Exame" pode ter mudado depois da leitura: vale sempre a atual.
     const flags = (flagsResult.data?.pref_value ?? {}) as Record<string, { exame?: boolean }>;
-    snap.accounts = snap.accounts.map((a) => ({ ...a, examExpected: flags[a.id]?.exame !== false }));
+    // Dez/2026: leitura antiga ainda pode ter [VAGA]/[TRÁFEGO] na nomenclatura — some já, sem esperar a próxima leitura.
+    type P = { name?: string; campaignName?: string | null };
+    snap.accounts = snap.accounts.map((a) => ({
+      ...a,
+      examExpected: flags[a.id]?.exame !== false,
+      pending: (a.pending as P[]).filter((p) => !isVaga(p.name) && !isVaga(p.campaignName ?? undefined)) as typeof a.pending,
+    }));
     return NextResponse.json({ snapshot: snap });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 });
