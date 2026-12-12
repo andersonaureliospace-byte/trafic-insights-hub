@@ -92,8 +92,7 @@ function IconSearch() {
   );
 }
 
-// Dez/2026: célula colorida — verde = ativa (com a % do dia numa barrinha da cor da oferta e o CPA colorido pelo
-// ideal), vermelha = cobrada e sem conjunto ativo, cinza = sem conjunto ativo mas não cobrada nesta conta.
+// Dez/2026: célula colorida — verde = ativa (% do investimento de hoje e o CPA colorido pelo ideal), vermelha = cobrada e sem conjunto ativo, cinza = sem conjunto ativo mas não cobrada nesta conta.
 const CPA_PILL: Record<Tone, string> = {
   ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   warn: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
@@ -102,13 +101,12 @@ const CPA_PILL: Record<Tone, string> = {
   off: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300",
 };
 
-function Cell({ active, metric, target, cobrada, inaugTag, bar, children }: {
+function Cell({ active, metric, target, cobrada, inaugTag, children }: {
   active: boolean;
   metric: OfferMetric | null;
   target: number | null;
   cobrada: boolean;
   inaugTag?: boolean;
-  bar: string;
   children?: ReactNode; // a chave do Exame, no fim da célula
 }) {
   const cpa = metric && metric.spend > 0 ? (metric.cpa == null ? "sem conversa" : fmtBRL(metric.cpa)) : null;
@@ -123,9 +121,6 @@ function Cell({ active, metric, target, cobrada, inaugTag, bar, children }: {
             <span className="text-sm font-extrabold">{pct(share)}</span>
             <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${CPA_PILL[tone]}`} title="CPA dos últimos 2 dias + hoje">{cpa ?? "sem gasto"}</span>
             {inaugTag ? <span className="rounded bg-orange-500/15 px-1 text-[10px] font-bold text-orange-700 uppercase dark:text-orange-300">Inaug.</span> : null}
-          </div>
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/10" title={`${pct(share)} do investimento de hoje`}>
-            <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
           </div>
         </div>
         {children}
@@ -176,6 +171,8 @@ export function OfertasPage() {
   const [savingExame, setSavingExame] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState<Set<string>>(new Set()); // contas marcadas pra avisar o gestor
+  const [sendingMany, setSendingMany] = useState(false);
   const [showFailed, setShowFailed] = useState(false);
   const buscaRef = useRef<HTMLInputElement>(null);
 
@@ -337,6 +334,39 @@ export function OfertasPage() {
     }
   }
 
+  const selecionaveis = visiveis.filter((l) => l.missing.length > 0 && !!l.c?.responsible).map((l) => l.a.id);
+  const todasMarcadas = selecionaveis.length > 0 && selecionaveis.every((id) => sel.has(id));
+  function toggleSel(id: string) {
+    setSel((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  function toggleTodas() {
+    setSel((cur) => { const n = new Set(cur); if (todasMarcadas) selecionaveis.forEach((id) => n.delete(id)); else selecionaveis.forEach((id) => n.add(id)); return n; });
+  }
+  async function avisarSelecionadas() {
+    const ids = [...sel];
+    if (!ids.length) return;
+    setSendingMany(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/estrategia/ofertas/avisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountIds: ids }) }).then((x) => x.json());
+      if (r.error) throw new Error(r.error);
+      const results = (r.results ?? []) as Array<{ accountId: string; ok: boolean; error?: string }>;
+      const ok = results.filter((x) => x.ok).map((x) => x.accountId);
+      const bad = results.filter((x) => !x.ok);
+      setSent((cur) => { const n = new Set(cur); ok.forEach((id) => n.add(id)); return n; });
+      setSel(new Set(bad.map((x) => x.accountId))); // ficam marcadas só as que falharam
+      if (ok.length) setNotice(`Aviso enviado: ${ok.length} conta(s) · gestor(es): ${(r.gestores ?? []).join(", ")}.`);
+      if (bad.length) {
+        const nome = (id: string) => data?.accounts.find((a) => a.id === id)?.name ?? id;
+        setError(bad.map((x) => `${nome(x.accountId)}: ${x.error}`).join(" · "));
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSendingMany(false);
+    }
+  }
+
   const GRID = "grid grid-cols-[minmax(230px,1.4fr)_repeat(3,minmax(200px,1fr))] items-center gap-3";
   const chip = (id: Filtro, label: string, n?: number) => (
     <button
@@ -433,6 +463,16 @@ export function OfertasPage() {
               </label>
             </div>
 
+            {sel.size ? (
+              <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/40 bg-blue-600/10 px-4 py-2.5 text-sm backdrop-blur">
+                <span className="font-semibold text-blue-800 dark:text-blue-200">{sel.size} conta(s) marcada(s) — cada gestor recebe uma mensagem só com as contas dele</span>
+                <div className="flex items-center gap-2">
+                  <Btn small onClick={() => setSel(new Set())} disabled={sendingMany}>Desmarcar</Btn>
+                  <Btn small primary onClick={() => void avisarSelecionadas()} disabled={sendingMany}>{sendingMany ? "Enviando…" : `📲 Avisar gestores (${sel.size})`}</Btn>
+                </div>
+              </div>
+            ) : null}
+
             {data?.failed.length ? (
               <div className="rounded-xl border border-amber-500/30 text-sm">
                 <button type="button" onClick={() => setShowFailed(!showFailed)} aria-expanded={showFailed} className="flex w-full items-center justify-between px-4 py-2.5 font-medium text-amber-800 dark:text-amber-200">
@@ -461,7 +501,10 @@ export function OfertasPage() {
                 <Card className="overflow-x-auto">
                   <div className="min-w-[920px]">
                     <div className={`${GRID} border-b border-zinc-200 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase dark:border-white/10`}>
-                      <span>Conta</span>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={todasMarcadas} onChange={toggleTodas} disabled={!selecionaveis.length} className="h-4 w-4 accent-blue-600 disabled:opacity-30" aria-label="Marcar todas as contas com oferta faltando" title="Marcar todas as contas com oferta faltando (desta lista)" />
+                        Conta
+                      </label>
                       {COLS.map((c) => (
                         <span key={c.id} className="flex items-center gap-1.5 px-2.5">
                           <span className={`h-2 w-2 rounded-sm ${c.dot}`} />{c.label}{c.id === "exame" ? <span className="ml-auto font-normal normal-case text-zinc-400">cobrar</span> : null}
@@ -475,6 +518,16 @@ export function OfertasPage() {
                         return (
                           <div key={a.id} className={`${GRID} relative px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-white/[0.03]`}>
                             {missing.length ? <span aria-hidden className="absolute inset-y-2 left-0 w-1 rounded-r bg-red-500" /> : null}
+                            <div className="flex min-w-0 items-start gap-2">
+                              <input
+                                type="checkbox"
+                                checked={sel.has(a.id)}
+                                onChange={() => toggleSel(a.id)}
+                                disabled={!missing.length || !c?.responsible}
+                                className="mt-1 h-4 w-4 shrink-0 accent-blue-600 disabled:opacity-20"
+                                aria-label={`Marcar ${a.name} pra avisar o gestor`}
+                                title={!missing.length ? "Nenhuma oferta faltando" : !c?.responsible ? "Conta sem responsável na ficha" : "Marcar pra avisar o gestor"}
+                              />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <a href={adsManagerUrl(a.id)} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" className="truncate font-semibold hover:text-blue-700 hover:underline dark:hover:text-blue-300">
@@ -511,6 +564,7 @@ export function OfertasPage() {
                               </div>
                               {a.metricsError ? <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">Métricas indisponíveis</div> : null}
                             </div>
+                            </div>
                             {COLS.map((col) => (
                               <Cell
                                 key={col.id}
@@ -519,7 +573,6 @@ export function OfertasPage() {
                                 target={c?.cpaTarget ?? null}
                                 cobrada={cobradas.has(col.id)}
                                 inaugTag={col.id === "geral" && (a.activeCount?.inauguracao ?? 0) > 0}
-                                bar={col.dot}
                               >
                                 {col.id === "exame" ? (
                                   <button

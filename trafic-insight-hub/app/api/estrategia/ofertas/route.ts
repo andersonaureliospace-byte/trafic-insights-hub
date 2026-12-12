@@ -5,7 +5,7 @@ import { metaGetAll } from "@/lib/meta/client";
 import { ACTIVE_ISH_STATUSES } from "@/lib/meta/insights";
 import { addDaysYmd, todayBrt } from "@/lib/meta/daily-range";
 import { adsManagerEntityUrl } from "@/lib/meta/ads-manager-link";
-import { EXCLUDED_OBJECTIVES, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
+import { EXCLUDED_OBJECTIVES, isJobCampaign, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
 import { offerKindOf, suggestOfferKind, suggestedOfferName } from "@/lib/offers/rule";
 import { mergeOfertasSnapshot, readOfertasSnapshot, writeOfertasSnapshot } from "@/lib/offers/page-snapshot";
 
@@ -42,9 +42,13 @@ const OFFER_KINDS: OfferKind[] = ["geral", "promo", "exame", "inauguracao"];
 const CONCURRENCY = 2;
 
 // Dez/2026: fora das ofertas (não entra em nada desta tela: nem nomenclatura, nem CPA, nem % do investimento):
-// [VAGA] / seguidores / [TRÁFEGO] no nome do conjunto OU da campanha, e campanha de tráfego, alcance, reconhecimento,
-// visualização de vídeo, engajamento no post etc. (objetivos que não geram conversa).
+//   • [VAGA] no nome do conjunto ou da campanha — sempre;
+//   • seguidores / [TRÁFEGO] no nome, ou campanha de tráfego, alcance, reconhecimento, vídeo, engajamento no post…
+//     SÓ quando o conjunto NÃO começa com GERAL/PROMO/EXAME/INAUGURACAO. Conjunto com o tipo no nome é oferta, mesmo
+//     numa campanha de Tráfego (ex.: IVS Rio Branco 01 roda tudo em Tráfego pro WhatsApp).
 function foraDasOfertas(adsetName?: string, campaignName?: string, objective?: string): boolean {
+  if (isJobCampaign(adsetName) || isJobCampaign(campaignName)) return true;
+  if (offerKindOf(adsetName ?? "")) return false;
   return isVaga(adsetName) || isVaga(campaignName) || (!!objective && EXCLUDED_OBJECTIVES.has(objective));
 }
 

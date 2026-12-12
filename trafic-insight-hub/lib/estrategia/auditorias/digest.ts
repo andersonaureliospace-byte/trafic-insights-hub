@@ -32,6 +32,7 @@ const SECTIONS: Array<{ id: CheckId | "custo_pausa"; title: string }> = [
   { id: "verba_diaria", title: "📉 Investimento diário baixo" },
   { id: "verba_mensal", title: "📅 Investimento do mês fora do ritmo" },
   { id: "ofertas", title: "🏷️ Oferta faltando" },
+  { id: "limpeza", title: "🧹 Limpeza da madrugada" },
   { id: "prioridade", title: "🏷️ Prioridade (Asana)" },
 ];
 

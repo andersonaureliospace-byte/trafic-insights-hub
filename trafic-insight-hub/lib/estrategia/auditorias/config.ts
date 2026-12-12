@@ -19,7 +19,8 @@ export type CheckId =
   | "prioridade"
   | "plano"
   | "otimizacao"
-  | "ofertas";
+  | "ofertas"
+  | "limpeza";
 
 export interface CheckInfo {
   id: CheckId;
@@ -126,6 +127,15 @@ CHECKS.push({
   calls: "0 (só o retrato guardado)",
 });
 
+CHECKS.push({
+  id: "limpeza",
+  name: "Limpeza da madrugada",
+  what:
+    "Pausa o CONJUNTO ligado em que todos os criativos já estão pausados, e a CAMPANHA ligada em que todos os conjuntos já estão pausados. Só mexe no que já não estava entregando; conjunto/campanha sem nenhum filho (em montagem) fica de fora. Vai no resumo da manhã.",
+  when: "02h (3 lotes de 15 min)",
+  calls: "3 por conta + 1 por pausa",
+});
+
 export const CHECK_BY_ID: Record<CheckId, CheckInfo> = Object.fromEntries(CHECKS.map((c) => [c.id, c])) as Record<CheckId, CheckInfo>;
 
 // ---------- Agenda (minutos desde 00h00 de Brasília, sempre múltiplo de 15) ----------
@@ -158,6 +168,7 @@ function round(check: CheckId, startH: number, startM: number, lots: number, var
 // Etapa 258: agenda montada pelo usuário no Planejador de Auditorias (05/11/2026). Resumos às 08h, 13h e 17h.
 const AGENDA: Array<[number, Job]> = [
   [hm(4), { check: "verba_mensal", lot: 0, lots: 1 }],
+  ...round("limpeza", 2, 0, 3), // Dez/2026: limpeza da madrugada (campanha/conjunto sem nada ligado)
   [hm(4, 30), { check: "saldo", lot: 0, lots: 1 }],
   ...round("expansao", 6, 0, 4),
   ...round("custo", 7, 0, 4),
@@ -229,6 +240,7 @@ const CALLS_PER_ACCOUNT: Record<CheckId, number> = {
   plano: 0,
   otimizacao: 1,
   ofertas: 0,
+  limpeza: 3,
 };
 export function estimatedCallsByHour(accounts: number, enabled: (c: CheckId) => boolean): number[] {
   const out = Array.from({ length: 24 }, () => 0);
