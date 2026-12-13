@@ -34,6 +34,7 @@ import { runPlano } from "./plano";
 import { runOtimizacao } from "./otimizacao";
 import { runOfertasFaltando } from "./ofertas";
 import { runLimpeza } from "./limpeza";
+import { gerarRelatorios } from "@/lib/estrategia/relatorio-semanal/gerar";
 import { tarefasDeAlertas } from "@/lib/estrategia/demandas";
 import { calendarSP } from "@/lib/estrategia/calc";
 import { getMasterId } from "@/lib/master";
@@ -199,6 +200,12 @@ export async function runTick(db: SupabaseClient, userId: string, opts: { minute
           case "limpeza":
             res = await runLimpeza(t, lot, deadline);
             break;
+          case "relatorio_semanal": {
+            // a carteira toda; cada batida gera o que couber e as próximas continuam (não duplica)
+            const r = await gerarRelatorios(db, userId, t, carteira, { deadlineMs: deadline });
+            res = { findings: [], calls: r.tentadas.length * 3, skipped: r.faltam, errors: r.erros.map((x) => `${x.cliente}: ${x.erro}`), count: r.criados.length, checked: r.tentadas.length };
+            break;
+          }
           default:
             res = { findings: [], calls: 0, skipped: 0, errors: [] };
         }

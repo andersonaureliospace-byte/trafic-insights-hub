@@ -20,7 +20,8 @@ export type CheckId =
   | "plano"
   | "otimizacao"
   | "ofertas"
-  | "limpeza";
+  | "limpeza"
+  | "relatorio_semanal";
 
 export interface CheckInfo {
   id: CheckId;
@@ -136,6 +137,15 @@ CHECKS.push({
   calls: "3 por conta + 1 por pausa",
 });
 
+CHECKS.push({
+  id: "relatorio_semanal",
+  name: "Relatório semanal (feedback de segunda)",
+  what:
+    "Gera o feedback da semana fechada de cada cliente (conversas, custo por conversa × período anterior, oferta que mais puxou, o que o gestor fez, contexto da semana) e deixa em Feedback → Programados pra revisão. Nada sai sozinho: o envio é manual.",
+  when: "Segunda, de 01h às 06h45 (cada batida de 15 min gera o que couber; a IA grátis tem limite por minuto)",
+  calls: "2 a 4 por conta + 1 texto da IA por conta",
+});
+
 export const CHECK_BY_ID: Record<CheckId, CheckInfo> = Object.fromEntries(CHECKS.map((c) => [c.id, c])) as Record<CheckId, CheckInfo>;
 
 // ---------- Agenda (minutos desde 00h00 de Brasília, sempre múltiplo de 15) ----------
@@ -201,6 +211,9 @@ const AGENDA: Array<[number, Job]> = [
   // Etapa 284: erro de pagamento / falta de saldo é URGENTE — confere de hora em hora (07h15 às 21h15) e avisa NA HORA
   // (não espera o resumo), 1x por dia por conta. São só 2 pedidos pra carteira toda.
   ...Array.from({ length: 15 }, (_, i) => [hm(7 + i, 15), { check: "saldo", lot: 0, lots: 1, variant: "urgente" }] as [number, Job]),
+  // Dez/2026: relatório semanal — segunda, batidas de 15 min de 01h a 06h45; cada uma gera o que der (sem duplicar).
+  // Fica POR ÚLTIMO na agenda: em cada batida roda depois das outras conferências e só usa o tempo que sobrar.
+  ...Array.from({ length: 24 }, (_, i) => [hm(1) + i * 15, { check: "relatorio_semanal", lot: 0, lots: 1, days: [1] }] as [number, Job]),
 ];
 
 export function jobsAt(minuteOfDay: number, weekday?: number): Job[] {
@@ -241,6 +254,7 @@ const CALLS_PER_ACCOUNT: Record<CheckId, number> = {
   otimizacao: 1,
   ofertas: 0,
   limpeza: 3,
+  relatorio_semanal: 0, // conta à parte (2 a 4 por conta, só na segunda de madrugada)
 };
 export function estimatedCallsByHour(accounts: number, enabled: (c: CheckId) => boolean): number[] {
   const out = Array.from({ length: 24 }, () => 0);

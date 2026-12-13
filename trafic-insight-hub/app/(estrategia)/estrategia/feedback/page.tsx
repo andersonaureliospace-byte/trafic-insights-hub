@@ -14,6 +14,7 @@ import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 //   Pendentes   → clientes que precisam de feedback agora
 //   Enviados    → já receberam o feedback desta vez
 //   Programados → têm um feedback com envio agendado
+// Dez/2026: agora é 1 feedback por cliente na semana (o Relatório semanal de segunda). Texto antigo abaixo, pra histórico:
 // Regra da semana (segunda 00h a domingo 23h59, Brasília) = a mesma agenda da Rotina da manhã: cliente normal = 1 feedback
 // (segunda); sensível = 5 (segunda a sexta — depois de enviar, volta pra Pendentes no dia seguinte). A meta da semana
 // muda sozinha conforme a marcação de sensível de agora.
@@ -30,9 +31,39 @@ interface Board {
   segunda: string;
   clientes: Cli[];
   enviados: Array<{ id: string; ad_account_id: string; sent_at: string; manual?: boolean }>;
-  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean; prints?: Array<{ path: string; url: string }> }>;
+  programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean; prints?: Array<{ path: string; url: string }>; dados?: DadosRelatorio }>;
 }
 type Prog = Board["programados"][number];
+// Dez/2026: números e ações que o Hub usou no Relatório semanal (só pra conferência no card — não vai pro cliente)
+interface DadosRelatorio {
+  encontrado?: string;
+  contexto?: string | null;
+  fatos?: {
+    periodo?: string;
+    situacao?: string;
+    conversas?: number;
+    custo_medio?: string;
+    conversas_periodo_anterior?: number;
+    custo_medio_periodo_anterior?: string;
+    oferta_que_mais_puxou?: { nome: string; contatos: number } | null;
+    oferta_mais_fraca?: { nome: string } | null;
+    gestor?: string;
+  };
+}
+
+function ConferenciaRelatorio({ d }: { d: DadosRelatorio }) {
+  const f = d.fatos;
+  if (!f) return null;
+  const sit = f.situacao === "melhora" ? "📈 melhora" : f.situacao === "piora" ? "📉 piora" : "➖ estável";
+  return (
+    <div className="mt-2 rounded-md border border-dashed border-zinc-300 bg-white/60 p-2 text-[11px] text-zinc-600 dark:border-white/15 dark:bg-white/5 dark:text-zinc-300">
+      <div className="mb-0.5 font-semibold tracking-wide text-zinc-500 uppercase">Conferência · não vai pro cliente</div>
+      <div><b>{f.periodo}</b> · {sit} · {f.conversas} conversas a {f.custo_medio} (antes: {f.conversas_periodo_anterior} a {f.custo_medio_periodo_anterior})</div>
+      {f.oferta_que_mais_puxou ? <div>Mais puxou: {f.oferta_que_mais_puxou.nome} ({f.oferta_que_mais_puxou.contatos}){f.oferta_mais_fraca ? ` · mais fraca: ${f.oferta_mais_fraca.nome}` : ""}</div> : null}
+      <div>O Hub encontrou ({f.gestor}): {d.encontrado ?? "—"}</div>
+    </div>
+  );
+}
 interface GeracaoLote {
   processados: number;
   total: number;
@@ -109,7 +140,11 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
   if (!p.resumo && !editando) return null;
   return (
     <div className="mt-2 rounded-md bg-blue-500/5 p-2 text-[12px]" onClick={(e) => e.stopPropagation()}>
-      {p.rotina ? <div className="mb-1 text-[11px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">☀️ Rotina da manhã{p.titulo?.includes("·") ? ` · ${p.titulo.split("·").slice(1).join("·").trim()}` : ""}</div> : null}
+      {p.rotina ? (
+        <div className="mb-1 text-[11px] font-semibold tracking-wide text-blue-700 uppercase dark:text-blue-300">
+          {p.titulo?.includes("Relatório semanal") ? `📊 ${p.titulo.split("·").slice(1).join("·").trim()}` : `☀️ Rotina da manhã${p.titulo?.includes("·") ? ` · ${p.titulo.split("·").slice(1).join("·").trim()}` : ""}`}
+        </div>
+      ) : null}
       {editando ? (
         <>
           <textarea
@@ -138,6 +173,7 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
       ) : (
         <>
           <p className={`whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 ${aberto ? "" : "line-clamp-3"}`}>{p.resumo}</p>
+          {aberto && p.dados ? <ConferenciaRelatorio d={p.dados} /> : null}
           <div className="mt-1 flex gap-3">
             <button onClick={() => setAberto((v) => !v)} className="text-xs text-blue-700 hover:underline dark:text-blue-300">
               {aberto ? "ver menos" : "ver tudo"}
@@ -220,7 +256,8 @@ const fmtQuando = (iso: string) => {
 };
 
 // quantos feedbacks o cliente precisa na semana
-export const metaSemana = (c: Pick<Cli, "priority" | "sensivel">) => (c.sensivel ? 5 : 1);
+// Dez/2026: um feedback só por semana pra TODOS (o Relatório semanal de segunda) — a regra de 5 das sensíveis saiu.
+export const metaSemana = (c: Pick<Cli, "priority" | "sensivel">) => (c.sensivel ? 1 : 1); // mantém a assinatura (outras telas chamam com o cliente)
 // quantos já deviam ter saído até hoje (sensível: seg = 1, ter = 2 … sex = 5)
 function liberados(meta: number, diaDaSemana: number) {
   if (meta < 5) return meta;
@@ -294,6 +331,23 @@ export default function FeedbackPage() {
   const [abrir, setAbrir] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState<string | null>(null);
 
+  // Dez/2026: Relatório semanal — contexto da semana (tópicos, vale pra todas as contas) e geração pelo botão
+  const [contexto, setContexto] = useState("");
+  const [contextoEm, setContextoEm] = useState<string | null>(null);
+  const [salvandoCtx, setSalvandoCtx] = useState(false);
+  const [relat, setRelat] = useState<{ rodando: boolean; criados: number; pulados: string[]; erros: string[]; msg: string } | null>(null);
+  useEffect(() => {
+    fetch("/api/estrategia/prefs?key=feedback_contexto_semana", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        const v = d?.value as { texto?: string; em?: string } | null;
+        if (v?.texto) {
+          setContexto(v.texto);
+          setContextoEm(v.em ?? null);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
   const carregar = useCallback(async () => {
     try {
       const d = await fetch("/api/estrategia/feedback-board", { cache: "no-store" }).then((r) => r.json());
@@ -308,6 +362,60 @@ export default function FeedbackPage() {
       setErro((e as Error).message);
     }
   }, []);
+
+  const ctxVelho = !!contextoEm && agora > 0 && agora - Date.parse(contextoEm) > 7 * 86_400_000;
+  async function salvarContexto() {
+    setSalvandoCtx(true);
+    setErro(null);
+    try {
+      const em = new Date().toISOString();
+      const d = await fetch("/api/estrategia/prefs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "feedback_contexto_semana", value: { texto: contexto.trim(), em } }),
+      }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      setContextoEm(em);
+      setAviso("Contexto da semana salvo. Entra nos relatórios gerados a partir de agora.");
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setSalvandoCtx(false);
+    }
+  }
+  async function gerarRelatoriosSemana() {
+    const pular: string[] = [];
+    let criados = 0;
+    const pulados: string[] = [];
+    const erros: string[] = [];
+    setRelat({ rodando: true, criados: 0, pulados: [], erros: [], msg: "Gerando os relatórios…" });
+    try {
+      for (let volta = 0; volta < 40; volta++) {
+        const r = await fetch("/api/estrategia/relatorio-semanal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pular }),
+        }).then((x) => x.json());
+        if (r.error) throw new Error(r.error);
+        pular.push(...((r.tentadas ?? []) as string[]));
+        criados += (r.criados ?? []).length;
+        pulados.push(...((r.pulados ?? []) as Array<{ cliente: string; motivo: string }>).map((x) => `${x.cliente} (${x.motivo})`));
+        erros.push(...((r.erros ?? []) as Array<{ cliente: string; erro: string }>).map((x) => `${x.cliente}: ${x.erro}`));
+        if (r.parouNaIA) {
+          setRelat({ rodando: true, criados, pulados, erros, msg: `${criados} gerado(s). A IA grátis pediu uma pausa (limite por minuto) — continuando em 1 minuto…` });
+          await new Promise((ok) => setTimeout(ok, 60_000));
+          continue;
+        }
+        setRelat({ rodando: true, criados, pulados, erros, msg: `${criados} gerado(s)… faltam ${r.faltam ?? 0}` });
+        if (!r.faltam) break;
+      }
+      setRelat({ rodando: false, criados, pulados, erros, msg: criados ? `${criados} relatório(s) prontos em Programados pra revisar.` : "Nenhum relatório novo (as contas já tinham o desta semana ou foram puladas)." });
+      void carregar();
+    } catch (e) {
+      setRelat({ rodando: false, criados, pulados, erros, msg: `Parou: ${(e as Error).message}` });
+    }
+  }
+
 
   async function limparMensagensAutomaticas() {
     setLimpandoRotina(true);
@@ -559,6 +667,14 @@ export default function FeedbackPage() {
         >
           {geracaoLote && !geracaoLote.concluido ? `Gerando ${Math.min(geracaoLote.processados + 1, geracaoLote.total)}/${geracaoLote.total}…` : `✨ Gerar pendentes (${pendentesHoje})`}
         </Btn>
+        <Btn
+          primary
+          onClick={() => void gerarRelatoriosSemana()}
+          disabled={!!relat?.rodando}
+          title="Gera o relatório da semana fechada de cada cliente (o mesmo da madrugada de segunda). Fica em Programados pra revisar; nada é enviado. Quem já tem o desta semana é pulado."
+        >
+          {relat?.rodando ? "📊 Gerando…" : "📊 Gerar relatórios da semana"}
+        </Btn>
         <Btn onClick={() => void limparMensagensAutomaticas()} disabled={limpandoRotina}>
           {limpandoRotina ? "Limpando…" : "Remover mensagens automáticas"}
         </Btn>
@@ -566,6 +682,42 @@ export default function FeedbackPage() {
       </PageHeader>
 
       <div className="flex flex-col gap-4 p-4 lg:p-6">
+        {/* Dez/2026: contexto da semana pro Relatório semanal */}
+        <Card className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Contexto da semana · relatório de segunda</div>
+              <div className="mt-0.5 text-xs text-zinc-500">
+                Escreva em tópicos, vale pra todas as contas. A IA encaixa no relatório gerado na madrugada de segunda.{" "}
+                {contextoEm ? (
+                  <span className={ctxVelho ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>
+                    Salvo em {new Date(contextoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                    {ctxVelho ? " · é de outra semana, não vai ser usado" : ""}
+                  </span>
+                ) : (
+                  <span>Ainda não escrito.</span>
+                )}
+              </div>
+            </div>
+            <Btn small primary onClick={() => void salvarContexto()} disabled={salvandoCtx || !contexto.trim()}>{salvandoCtx ? "Salvando…" : "Salvar contexto"}</Btn>
+          </div>
+          <textarea
+            value={contexto}
+            onChange={(e) => setContexto(e.target.value)}
+            rows={3}
+            placeholder={"• Metade de dezembro, período forte de vendas\n• Vamos intensificar o investimento"}
+            aria-label="Contexto da semana"
+            className="mt-2 w-full rounded-lg border border-zinc-300 bg-white p-2 text-sm dark:border-white/10 dark:bg-[#14223F]"
+          />
+          {relat ? (
+            <div className={`mt-2 text-xs ${relat.rodando ? "text-blue-700 dark:text-blue-300" : "text-zinc-600 dark:text-zinc-300"}`} role="status">
+              {relat.msg}
+              {!relat.rodando && relat.pulados.length ? <div className="mt-1 text-zinc-500">Pulados: {relat.pulados.join(" · ")}</div> : null}
+              {!relat.rodando && relat.erros.length ? <div className="mt-1 text-red-600 dark:text-red-400">Erros: {relat.erros.join(" · ")}</div> : null}
+            </div>
+          ) : null}
+        </Card>
+
         {/* contador da semana */}
         <Card className="p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -582,7 +734,7 @@ export default function FeedbackPage() {
               <div>
                 <b className="text-amber-600 dark:text-amber-400">{pendentesHoje}</b> pendente{pendentesHoje === 1 ? "" : "s"} agora
               </div>
-              <div>Sensível = 5 por semana (seg a sex) · os outros = 1 (segunda) · zera toda segunda à meia-noite</div>
+              <div>1 feedback por cliente na semana (o relatório de segunda) · zera toda segunda à meia-noite</div>
             </div>
           </div>
           <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

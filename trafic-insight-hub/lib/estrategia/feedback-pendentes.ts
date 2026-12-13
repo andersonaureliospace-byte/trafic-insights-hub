@@ -1,5 +1,5 @@
 // Dez/2026: quantos clientes estão em "Pendentes" na aba Feedback — a mesma regra da tela (app/(estrategia)/estrategia/feedback):
-// normal = 1 feedback na semana (segunda); sensível = 5 (seg a sex, 1 liberado por dia); quem tem envio programado não conta.
+// Dez/2026: 1 feedback por cliente na semana pra todos (o Relatório semanal de segunda); quem tem envio programado não conta.
 // Usado no cartão "Minhas pendências" do Acompanhamento.
 export interface FeedbackBoardResumo {
   hoje: string;
@@ -22,7 +22,7 @@ export function contarFeedbacksPendentes(board: FeedbackBoardResumo, filtroClien
   const prog = new Set(board.programados.map((p) => p.ad_account_id));
   return board.clientes.filter((c) => {
     if (!filtroCliente(c) || prog.has(c.id)) return false;
-    const meta = c.sensivel ? 5 : 1;
+    const meta = 1; // Dez/2026: sensível também é 1 (antes 5)
     const liberados = meta < 5 ? meta : Math.min(5, dia + 1);
     return (envios.get(c.id) ?? 0) < liberados;
   }).length;

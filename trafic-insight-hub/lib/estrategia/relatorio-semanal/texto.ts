@@ -1,0 +1,129 @@
+// Dez/2026: Relatório semanal — o TEXTO que vai pro grupo do cliente, escrito pela IA (lib/ai/llm.ts) a partir dos
+// números da semana (dados.ts), do que o gestor fez e dos tópicos de contexto que o estrategista escreve no domingo.
+// Regras combinadas com o Anderson (13/12/2026) — mexer aqui muda o tom de todos os relatórios.
+
+import { llmJson } from "@/lib/ai/llm";
+import { KINDS, type Bloco, type Kind, type SemanaDados } from "./dados";
+
+export const NOME_OFERTA: Record<Kind, string> = {
+  geral: "os vídeos da armação R$ 49,99",
+  promo: "a promoção ativa",
+  exame: "os vídeos de exame",
+  inauguracao: "a campanha de inauguração",
+};
+
+export type Situacao = "melhora" | "estavel" | "piora";
+
+const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
+const cpa = (b: Bloco) => (b.conv > 0 ? b.spend / b.conv : null);
+
+export function situacaoDa(d: SemanaDados): Situacao {
+  const a = d.semanaAtual;
+  const p = d.semanaAnterior;
+  if (p.conv <= 0) return a.conv > 0 ? "estavel" : "piora";
+  const ca = cpa(a);
+  const cp = cpa(p);
+  const convVar = a.conv / p.conv - 1;
+  const custoVar = ca != null && cp != null ? ca / cp - 1 : 0;
+  if (convVar <= -0.1 || custoVar >= 0.1) return convVar >= 0.1 && custoVar < 0.2 ? "estavel" : "piora";
+  if (convVar >= 0.05 || custoVar <= -0.05) return "melhora";
+  return "estavel";
+}
+
+// A oferta que mais trouxe contatos e a mais fraca (só entre as que rodaram).
+export function destaques(d: SemanaDados): { melhor: Kind | null; pior: Kind | null } {
+  const rodaram = KINDS.filter((k) => d.semanaAtual.porOferta[k].spend > 0);
+  if (!rodaram.length) return { melhor: null, pior: null };
+  const melhor = [...rodaram].sort((x, y) => d.semanaAtual.porOferta[y].conv - d.semanaAtual.porOferta[x].conv)[0];
+  // pior = maior custo por contato (sem contato com gasto = pior de todas), entre as outras
+  const outras = rodaram.filter((k) => k !== melhor);
+  const custo = (k: Kind) => { const b = d.semanaAtual.porOferta[k]; return b.conv > 0 ? b.spend / b.conv : Number.POSITIVE_INFINITY; };
+  const pior = outras.length ? [...outras].sort((x, y) => custo(y) - custo(x))[0] : null;
+  return { melhor, pior };
+}
+
+const SISTEMA = `Você escreve o relatório semanal que uma agência de tráfego pago manda no grupo de WhatsApp de cada cliente (lojas de ótica). O relatório é enviado na segunda de manhã e resume a semana anterior.
+
+TOM E FORMA
+- Português do Brasil, formal, cordial e objetivo. Quase sem emoji (no máximo um, e só se fizer sentido).
+- Texto corrido em parágrafos curtos, SEM títulos de bloco, sem listas e sem marcadores.
+- NUNCA use travessão nem hífen no meio das frases (nada de "—", "–" ou " - "). Use só vírgula e ponto.
+- Negrito no padrão do WhatsApp, com UM asterisco de cada lado (*assim*), só nos números da semana atual e no nome das ofertas citadas.
+- Tamanho: de 900 a 1500 caracteres. Pode desenvolver bem as ideias, com frases completas.
+- Não use termos técnicos: nada de CPA, CTR, CPM, ROAS, lead, conjunto, criativo, campanha de tráfego, algoritmo, público semelhante.
+- Evite repetir palavras: a palavra "conversas" aparece UMA vez (na frase dos números); depois use "contatos" ou "resultado". A palavra "semana" deve aparecer no máximo uma vez; use as datas e "período anterior".
+- Não fale de investimento, verba total, saldo, pagamento, nem de ofertas novas. Não peça nada ao cliente.
+- Use SOMENTE os números e fatos fornecidos. Nunca invente número, nome, oferta ou ação.
+
+ESTRUTURA (nessa ordem, em texto corrido)
+1. Saudação: "Bom dia, pessoal. Tudo bem?"
+2. Uma frase dizendo que segue o resumo das campanhas entre as datas do período.
+3. Os números numa frase só: conversas e custo médio por conversa do período, comparados com o período anterior. Ex.: "Foram *182 conversas*, com custo médio de *R$ 9,40* cada, contra 151 a R$ 11,20 no período anterior." Em seguida, uma frase interpretando (melhora, estabilidade ou queda) em linguagem simples.
+4. A oferta que mais puxou o resultado (com o número de contatos dela) e, se houver, a oferta mais fraca do período, dizendo que está recebendo ajustes. Use EXATAMENTE os nomes de oferta fornecidos.
+5. O que foi feito, citando o nome do gestor responsável: resuma as ações de forma genérica (ex.: "subimos novos vídeos de exame, testando um novo público", "pausamos os anúncios que estavam com custo acima do esperado", "redistribuímos a verba entre as ofertas", "ajustamos o público"). Só cite ações que estão na lista de ações fornecida. Sem nomes de anúncios, públicos ou números de ações.
+   - Situação "melhora" ou "estavel": parágrafo mais completo, mostrando o trabalho feito.
+   - Situação "piora": UMA frase curta, focada no que já está sendo corrigido (não enalteça o trabalho quando o resultado foi ruim).
+   - Se não houver ações, diga apenas que o gestor acompanhou as campanhas de perto ao longo dos dias.
+6. Próximos passos: o foco dos próximos dias, coerente com a situação e com o CONTEXTO DO PERÍODO, quando houver (incorpore os tópicos com suas palavras, sem copiar literalmente).
+7. Fechamento com empatia: se "melhora" ou "estavel", agradeça a parceria e mostre entusiasmo com o resultado; se "piora", acolha a preocupação, reforce o compromisso e a atenção total à conta. Termine dizendo que qualquer novidade será trazida no grupo.
+
+Responda SOMENTE com JSON: {"texto": "..."}`;
+
+export interface EntradaTexto {
+  cliente: string;
+  gestor: string | null;
+  dados: SemanaDados;
+  contexto: string | null;
+}
+
+export function fatosParaIA(e: EntradaTexto) {
+  const d = e.dados;
+  const a = d.semanaAtual;
+  const p = d.semanaAnterior;
+  const { melhor, pior } = destaques(d);
+  const f = d.feito;
+  const acoes: string[] = [];
+  if (f) {
+    const novos = KINDS.filter((k) => f.conjuntosNovos[k]).map((k) => NOME_OFERTA[k].replace(/^(os|a) /, ""));
+    if (novos.length) acoes.push(`subiu novos testes de: ${novos.join(", ")}`);
+    if (f.anunciosNovos) acoes.push("subiu vídeos/anúncios novos");
+    if (f.pausados) acoes.push("pausou anúncios que estavam com custo acima do esperado");
+    if (f.ativados) acoes.push("reativou o que voltou a fazer sentido");
+    if (f.orcamento) acoes.push("redistribuiu a verba entre as ofertas, priorizando o que trazia mais contatos");
+    if (f.publico) acoes.push("ajustou o público para alcançar pessoas com mais chance de chamar");
+    if (f.criativos) acoes.push("trocou vídeos que estavam cansados");
+  }
+  return {
+    cliente: e.cliente,
+    gestor: e.gestor ?? "nossa equipe",
+    periodo: `${ddmm(d.atual.since)} a ${ddmm(d.atual.until)}`,
+    situacao: situacaoDa(d),
+    conversas: a.conv,
+    custo_medio: cpa(a) != null ? brl(cpa(a) as number) : "sem conversas no período",
+    conversas_periodo_anterior: p.conv,
+    custo_medio_periodo_anterior: cpa(p) != null ? brl(cpa(p) as number) : "sem conversas",
+    oferta_que_mais_puxou: melhor ? { nome: NOME_OFERTA[melhor], contatos: a.porOferta[melhor].conv } : null,
+    oferta_mais_fraca: pior ? { nome: NOME_OFERTA[pior] } : null,
+    acoes_do_gestor: acoes,
+    contexto_do_periodo: e.contexto?.trim() || null,
+  };
+}
+
+// Pós-limpeza: tira travessões/hífens soltos e o negrito em markdown (**x**) que algumas IAs insistem em usar.
+export function limparTexto(t: string): string {
+  return t
+    .replace(/\*\*(.+?)\*\*/g, "*$1*")
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/ - /g, ", ")
+    .replace(/,\s*,/g, ",")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export async function escreverRelatorio(e: EntradaTexto): Promise<string> {
+  const r = await llmJson<{ texto?: string }>(SISTEMA, JSON.stringify(fatosParaIA(e), null, 1), { temperature: 0.6, maxTokens: 2500 });
+  const t = limparTexto(String(r.texto ?? ""));
+  if (t.length < 200) throw new Error("A IA devolveu um texto curto demais.");
+  return t;
+}
