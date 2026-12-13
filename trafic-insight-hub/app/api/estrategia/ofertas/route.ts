@@ -216,8 +216,11 @@ export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
     if (ctx.isGestor) return NextResponse.json({ error: "Esta tela é exclusiva do estrategista." }, { status: 403 });
-    const body = (await request.json().catch(() => ({}))) as { accountId?: unknown };
+    // Dez/2026: leitura em LOTES (a carteira toda passava dos 60 s da Vercel): { listar: true } devolve só os ids;
+    // { accountIds: [...] } lê aquele lote e mescla no retrato salvo ({ reset: true } no 1º lote começa um retrato novo).
+    const body = (await request.json().catch(() => ({}))) as { accountId?: unknown; accountIds?: unknown; listar?: unknown; reset?: unknown };
     const requestedAccount = typeof body.accountId === "string" ? body.accountId.replace(/^act_/, "").trim() : "";
+    const lote = Array.isArray(body.accountIds) ? new Set(body.accountIds.filter((x): x is string => typeof x === "string").map((x) => x.replace(/^act_/, "").trim())) : null;
 
     const [token, accounts, flagsResult] = await Promise.all([
       ctx.token(),
@@ -232,9 +235,14 @@ export async function POST(request: Request) {
     if (requestedAccount && !visibleAll.some((account) => account.ad_account_id.replace(/^act_/, "") === requestedAccount)) {
       return NextResponse.json({ error: "Essa conta não está na sua carteira ativa." }, { status: 403 });
     }
+    if (body.listar) {
+      return NextResponse.json({ ids: visibleAll.map((a) => a.ad_account_id.replace(/^act_/, "")) });
+    }
     const visible = requestedAccount
       ? visibleAll.filter((account) => account.ad_account_id.replace(/^act_/, "") === requestedAccount)
-      : visibleAll;
+      : lote
+        ? visibleAll.filter((account) => lote.has(account.ad_account_id.replace(/^act_/, "")))
+        : visibleAll;
     const today = todayBrt();
     const sinceCpa = addDaysYmd(today, -2);
 
@@ -266,7 +274,8 @@ export async function POST(request: Request) {
       failed,
     };
     // Dez/2026: guarda a leitura pra tela abrir com ela da próxima vez (uma conta só = troca só ela no retrato).
-    const saved = requestedAccount ? mergeOfertasSnapshot(await readOfertasSnapshot(ctx.db, ctx.ownerId), result) : result;
+    const parcial = !!requestedAccount || (!!lote && !body.reset);
+    const saved = parcial ? mergeOfertasSnapshot(await readOfertasSnapshot(ctx.db, ctx.ownerId), result) : result;
     await writeOfertasSnapshot(ctx.db, ctx.ownerId, saved);
     return NextResponse.json(result);
   } catch (error) {

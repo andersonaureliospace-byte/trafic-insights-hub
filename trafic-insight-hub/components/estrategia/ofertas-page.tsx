@@ -176,38 +176,56 @@ export function OfertasPage() {
   const [showFailed, setShowFailed] = useState(false);
   const buscaRef = useRef<HTMLInputElement>(null);
 
+  const [progresso, setProgresso] = useState<string | null>(null);
   const scan = useCallback(async (accountId?: string) => {
+    // Lê a resposta com segurança: se a Vercel estourar o tempo, ela devolve uma página de erro (não JSON).
+    const post = async (body: Record<string, unknown>) => {
+      const response = await fetch("/api/estrategia/ofertas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+      const raw = await response.text();
+      let result: Record<string, unknown>;
+      try {
+        result = JSON.parse(raw);
+      } catch {
+        throw new Error(response.status === 504 || /timeout|An error occurred/i.test(raw) ? "A leitura demorou demais e o servidor cortou. Tente de novo." : `Resposta inesperada do servidor (${response.status}).`);
+      }
+      if (!response.ok || result.error) throw new Error(String(result.error || "Não foi possível ler as ofertas."));
+      return result;
+    };
+    const mesclar = (result: ScanResult) =>
+      setData((current) => {
+        if (!current) return result;
+        const changedIds = new Set<string>([...result.accounts.map((i) => i.id), ...result.failed.map((i) => i.id)]);
+        return {
+          ...current,
+          accounts: [...current.accounts.filter((i) => !changedIds.has(i.id)), ...result.accounts].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+          failed: [...current.failed.filter((i) => !changedIds.has(i.id)), ...result.failed].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+        };
+      });
     if (accountId) setRescanningId(accountId);
     else setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/estrategia/ofertas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(accountId ? { accountId } : {}),
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error || "Não foi possível ler as ofertas.");
-      if (!accountId) {
-        setData(result as ScanResult);
-        setSent(new Set());
+      if (accountId) {
+        mesclar((await post({ accountId })) as unknown as ScanResult);
       } else {
-        setData((current) => {
-          if (!current) return result as ScanResult;
-          const changedIds = new Set<string>([...(result.accounts as OfferAccount[]).map((i) => i.id), ...(result.failed as Array<{ id: string }>).map((i) => i.id)]);
-          return {
-            ...current,
-            accounts: [...current.accounts.filter((i) => !changedIds.has(i.id)), ...(result.accounts as OfferAccount[])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-            failed: [...current.failed.filter((i) => !changedIds.has(i.id)), ...(result.failed as ScanResult["failed"])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-          };
-        });
+        // Dez/2026: carteira toda em lotes de 6 contas (inteira passava dos 60 s da Vercel)
+        const { ids } = (await post({ listar: true })) as unknown as { ids: string[] };
+        const LOTE = 6;
+        for (let i = 0; i < ids.length; i += LOTE) {
+          setProgresso(`Lendo ${Math.min(i + LOTE, ids.length)}/${ids.length}…`);
+          const r = (await post({ accountIds: ids.slice(i, i + LOTE), reset: i === 0 })) as unknown as ScanResult;
+          if (i === 0) {
+            setData(r);
+            setSent(new Set());
+          } else mesclar(r);
+        }
       }
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
       setLoading(false);
       setRescanningId(null);
+      setProgresso(null);
     }
   }, []);
 
@@ -388,7 +406,7 @@ export function OfertasPage() {
         title="Ofertas"
         sub={data ? `Ofertas ativas em cada conta · % do investimento de hoje · CPA de ${dateLabel(data.range.cpa.since)} a ${dateLabel(data.range.cpa.until)}${lastRead ? ` · leitura salva ${readIsOld ? "em" : "às"} ${lastRead}` : ""}` : "Ofertas ativas em cada conta"}
       >
-        <Btn primary onClick={() => void scan()} disabled={busy}>{loading ? "Lendo contas…" : "Atualizar leitura"}</Btn>
+        <Btn primary onClick={() => void scan()} disabled={busy}>{progresso ?? (loading ? "Lendo contas…" : "Atualizar leitura")}</Btn>
       </PageHeader>
 
       <div className="flex flex-col gap-4 px-4 pb-10 lg:px-6">

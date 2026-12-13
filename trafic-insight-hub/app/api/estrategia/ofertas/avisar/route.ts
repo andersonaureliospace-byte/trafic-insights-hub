@@ -2,14 +2,13 @@ import { NextResponse } from "next/server";
 import { getHubCtx, canSee } from "@/lib/hub-context";
 import { readOfertasSnapshot } from "@/lib/offers/page-snapshot";
 import { COLUNA_LABEL, faltandoNaLeitura } from "@/lib/offers/obrigatorias";
-import { loadGestorNumbers, ROBO } from "@/lib/estrategia/auditorias/gestores";
+import { loadGestorNumbers } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
-import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 // Dez/2026: atalho "Avisar gestor" da aba Ofertas (uma conta ou várias de uma vez). Usa a ÚLTIMA LEITURA da tela
 // (conjuntos ativos agora) e manda NA HORA, no WhatsApp pessoal de cada responsável (Configurações → Gestores),
-// UMA mensagem por gestor com todas as contas dele que estão sem alguma oferta cobrada + o link do Gerenciador.
+// UMA mensagem por gestor, curta: "A conta X está sem criativos de PROMO e EXAME no momento." + "Quando ativar, me avisa aqui."
 type Result = { accountId: string; ok: boolean; to?: string; error?: string };
 
 export async function POST(request: Request) {
@@ -44,9 +43,10 @@ export async function POST(request: Request) {
       if (!missing.length) { results.push({ accountId: id, ok: false, error: "Nenhuma oferta faltando na última leitura." }); continue; }
       const numero = nums.get(responsible.toLowerCase());
       if (!numero) { results.push({ accountId: id, ok: false, error: `${responsible} sem WhatsApp cadastrado (Configurações → Gestores).` }); continue; }
-      const falta = missing.map((m) => (m === "geral" && b.priority === "inauguracao" ? "INAUGURACAO" : COLUNA_LABEL[m])).join(", ");
+      const nomes = missing.map((m) => (m === "geral" && b.priority === "inauguracao" ? "INAUGURAÇÃO" : COLUNA_LABEL[m]));
+      const falta = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0];
       const g = porGestor.get(numero) ?? { nome: responsible, numero, linhas: [], ids: [] };
-      g.linhas.push(`• *${b.client_name ?? id}* — falta ativar: ${falta}\n  ${adsManagerUrl(id)}`);
+      g.linhas.push(`A conta *${b.client_name ?? id}* está sem criativos de ${falta} no momento.`);
       g.ids.push(id);
       porGestor.set(numero, g);
     }
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     if (porGestor.size) {
       const inst = await requireWhatsappInstance(ctx.db as never, ctx.ownerId);
       for (const g of porGestor.values()) {
-        const texto = [`${ROBO} *Ofertas sem conjunto ativo*`, "", ...g.linhas].join("\n");
+        const texto = [...g.linhas, "", "Quando ativar, me avisa aqui."].join("\n");
         try {
           await sendText({ api_url: inst.api_url, token: inst.token }, g.numero, texto);
           for (const id of g.ids) results.push({ accountId: id, ok: true, to: g.nome });
