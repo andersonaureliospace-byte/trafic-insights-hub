@@ -123,7 +123,7 @@ CHECKS.push({
   id: "ofertas",
   name: "Oferta faltando",
   what:
-    "Conta sem uma oferta ATIVA que deveria ter. GERAL vale pra todas; EXAME e PROMO só nas contas marcadas como anunciando (Ofertas → Ofertas de cada conta, ou a ficha). Conta em Inauguração: cobra só a INAUGURACAO.",
+    "Conta sem criativo ativo de uma oferta que deveria ter (GERAL e PROMO sempre; EXAME salvo as contas marcadas como \"não cobrar\"; conta em Inauguração cobra só a INAUGURACAO). Vai só pro SEU WhatsApp (o número desta tela); pro gestor é o botão \"avisar gestor\" da aba Ofertas.",
   when: "08h e 13h (com o retrato das ofertas das 05h20 e 12h)",
   calls: "0 (só o retrato guardado)",
 });

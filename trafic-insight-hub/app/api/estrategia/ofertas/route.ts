@@ -15,7 +15,8 @@ type MetaAdset = {
   id: string;
   name?: string;
   end_time?: string;
-  campaign?: { name?: string; stop_time?: string; objective?: string };
+  start_time?: string;
+  campaign?: { name?: string; stop_time?: string; objective?: string; start_time?: string };
 };
 
 type MetaInsight = {
@@ -75,7 +76,7 @@ async function scanAccount(
 
   const [adsets, activeAds] = await Promise.all([
     metaGetAll<MetaAdset>(token, `/${act}/adsets`, {
-      fields: "id,name,end_time,campaign{name,stop_time,objective}",
+      fields: "id,name,end_time,start_time,campaign{name,stop_time,objective,start_time}",
       limit: "500",
       filtering: activeFilter,
     }),
@@ -110,6 +111,13 @@ async function scanAccount(
   // Dez/2026: quantos conjuntos ATIVOS agora (com anúncio ativo) de cada oferta — é o "ativa / inativa" da tela.
   const activeCount = Object.fromEntries(OFFER_KINDS.map((k) => [k, 0])) as Record<OfferKind, number>;
   for (const adset of active) activeCount[kindOf(adset.name ?? "")]++;
+  // Dez/2026: conjunto/campanha PROGRAMADO (começa depois de agora) conta como ativo — e é marcado, pra aparecer na tela.
+  const futuro = (t?: string) => !!t && Date.parse(t) > Date.now();
+  const scheduledCount = Object.fromEntries(OFFER_KINDS.map((k) => [k, 0])) as Record<OfferKind, number>;
+  for (const adset of active) if (futuro(adset.start_time) || futuro(adset.campaign?.start_time)) scheduledCount[kindOf(adset.name ?? "")]++;
+  // Dez/2026: quanto cada oferta gastou nos últimos 15 dias — separa "desligada" (rodou nos 15 dias) de "sem anúncios há 15 dias"
+  const ran15 = Object.fromEntries(OFFER_KINDS.map((k) => [k, 0])) as Record<OfferKind, number>;
+  const since15 = addDaysYmd(today, -14);
 
   let accountMetrics: AccountMetrics | null = null;
   let metricsError: string | null = null;
@@ -117,11 +125,11 @@ async function scanAccount(
     const rows = await metaGetAll<MetaInsight>(token, `/${act}/insights`, {
       fields: "adset_id,adset_name,date_start,campaign_name,objective,spend,results,actions",
       level: "adset",
-      time_range: JSON.stringify({ since: sinceCpa, until: today }),
+      time_range: JSON.stringify({ since: since15, until: today }), // 15 dias; o CPA usa só os 3 últimos
       time_increment: "1",
       use_unified_attribution_setting: "true",
       limit: "500",
-    });
+    }, 10);
 
     let spend = 0;
     let conversations = 0;
@@ -133,8 +141,10 @@ async function scanAccount(
       if (foraDasOfertas(row.adset_name, campaignName, row.objective)) continue;
 
       const rowSpend = Number(row.spend) || 0;
-      spend += rowSpend;
       const kind = kindOf(row.adset_name ?? "");
+      ran15[kind] += rowSpend;
+      if ((row.date_start ?? "") < sinceCpa) continue; // dias 4 a 15: só contam pro "rodou nos 15 dias"
+      spend += rowSpend;
       const offerMetric = offers[kind];
       offerMetric.spend += rowSpend;
       if (row.date_start === today) {
@@ -184,6 +194,8 @@ async function scanAccount(
     hasActiveExam,
     examExpected,
     activeCount,
+    scheduledCount,
+    ran15: metricsError ? null : ran15,
   };
 }
 

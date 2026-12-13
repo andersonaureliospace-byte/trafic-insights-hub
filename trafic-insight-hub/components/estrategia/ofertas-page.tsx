@@ -27,6 +27,8 @@ type OfferAccount = {
   pending: PendingAdset[];
   metricsError: string | null;
   activeCount?: Partial<Record<OfferKind, number>>; // leituras antigas (antes de dez/2026) não têm
+  scheduledCount?: Partial<Record<OfferKind, number>>; // conjuntos programados (começam depois) — contam como ativos
+  ran15?: Partial<Record<OfferKind, number>> | null; // gasto de cada oferta nos últimos 15 dias
 };
 type ScanResult = {
   range: { cpa: { since: string; until: string }; investment: { since: string; until: string } };
@@ -36,7 +38,13 @@ type ScanResult = {
 };
 
 type Aba = "visao" | "nomenclatura";
-type Filtro = "todas" | "sem_geral" | "sem_promo" | "sem_exame";
+type Filtro = "todas" | "sem_geral" | "sem_promo" | "sem_exame" | "desequilibrio";
+// Dez/2026: distribuição equilibrada do investimento de hoje entre as ofertas ativas — nenhuma acima de 60%, nenhuma abaixo de 10%
+const MAX_SHARE = 0.6;
+const MIN_SHARE = 0.1;
+// GERAL + INAUGURACAO somados (mesma coluna)
+const somaCol = (r: Partial<Record<OfferKind, number>> | null | undefined, col: ColunaOferta) =>
+  r == null ? null : col === "geral" ? (r.geral ?? 0) + (r.inauguracao ?? 0) : (r[col] ?? 0);
 const PRIORIDADES: Array<{ id: string; label: string }> = [
   { id: "", label: "Todas as prioridades" },
   { id: "inauguracao", label: "Inauguração" },
@@ -101,12 +109,15 @@ const CPA_PILL: Record<Tone, string> = {
   off: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300",
 };
 
-function Cell({ active, metric, target, cobrada, inaugTag, children }: {
+function Cell({ active, metric, target, cobrada, inaugTag, children, rodou15, programada, foraDaFaixa }: {
   active: boolean;
   metric: OfferMetric | null;
   target: number | null;
   cobrada: boolean;
   inaugTag?: boolean;
+  rodou15?: boolean | null; // teve gasto nos últimos 15 dias (null = leitura antiga, não sabe)
+  programada?: boolean; // só tem conjunto programado (começa depois)
+  foraDaFaixa?: boolean; // % de hoje acima de 60% ou abaixo de 10%
   children?: ReactNode; // a chave do Exame, no fim da célula
 }) {
   const cpa = metric && metric.spend > 0 ? (metric.cpa == null ? "sem conversa" : fmtBRL(metric.cpa)) : null;
@@ -118,22 +129,42 @@ function Cell({ active, metric, target, cobrada, inaugTag, children }: {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
             <span className="text-[10px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">● Ativa</span>
-            <span className="text-sm font-extrabold">{pct(share)}</span>
+            <span
+              className={`text-sm font-extrabold ${foraDaFaixa ? "rounded bg-amber-500/20 px-1 text-amber-700 dark:text-amber-300" : ""}`}
+              title={foraDaFaixa ? "Fora do equilíbrio: o ideal é nenhuma oferta acima de 60% nem abaixo de 10% do investimento do dia" : "Parte do investimento de hoje"}
+            >
+              {pct(share)}
+            </span>
             <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${CPA_PILL[tone]}`} title="CPA dos últimos 2 dias + hoje">{cpa ?? "sem gasto"}</span>
             {inaugTag ? <span className="rounded bg-orange-500/15 px-1 text-[10px] font-bold text-orange-700 uppercase dark:text-orange-300">Inaug.</span> : null}
+            {programada ? <span className="rounded bg-sky-500/15 px-1 text-[10px] font-bold text-sky-700 uppercase dark:text-sky-300" title="Conjunto programado pra começar depois — conta como ativo">🕒 Programada</span> : null}
           </div>
         </div>
         {children}
       </div>
     );
   }
+  // Dez/2026: inativa em 2 tipos — DESLIGADA (rodou nos últimos 15 dias, alguém desligou) × SEM ANÚNCIOS há 15 dias
+  const desligada = rodou15 === true;
+  const semAnuncios = rodou15 === false;
+  const cor = !cobrada
+    ? "bg-zinc-500/5 ring-zinc-500/15"
+    : desligada
+      ? "bg-amber-500/10 ring-amber-500/35"
+      : "bg-red-500/10 ring-red-500/30";
+  const corTxt = !cobrada ? "text-zinc-400" : desligada ? "text-amber-700 dark:text-amber-300" : "text-red-700 dark:text-red-300";
+  const rotulo = desligada ? "⏸ Desligada" : semAnuncios ? "✕ Sem anúncios há 15 dias" : cobrada ? "✕ Inativa" : "Inativa";
+  const dica = desligada
+    ? "Rodou nos últimos 15 dias, mas está desligada agora"
+    : semAnuncios
+      ? "Nenhum anúncio dessa oferta rodou nos últimos 15 dias"
+      : cobrada
+        ? "Oferta cobrada sem nenhum conjunto ativo"
+        : "Sem conjunto ativo (não é cobrada nesta conta)";
   return (
-    <div
-      className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ring-1 ${cobrada ? "bg-red-500/10 ring-red-500/30" : "bg-zinc-500/5 ring-zinc-500/15"}`}
-      title={cobrada ? "Oferta cobrada sem nenhum conjunto ativo" : "Sem conjunto ativo (não é cobrada nesta conta)"}
-    >
+    <div className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ring-1 ${cor}`} title={dica}>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 tabular-nums">
-        <span className={`text-[11px] font-extrabold tracking-wide uppercase ${cobrada ? "text-red-700 dark:text-red-300" : "text-zinc-400"}`}>{cobrada ? "✕ Inativa" : "Inativa"}</span>
+        <span className={`text-[11px] font-extrabold tracking-wide uppercase ${corTxt}`}>{rotulo}</span>
         {cpa ? <span className="text-xs text-zinc-500" title="CPA do que rodou nos últimos 2 dias + hoje">· {cpa}</span> : null}
       </div>
       {children}
@@ -279,7 +310,15 @@ export function OfertasPage() {
         const missing = a.activeCount
           ? faltandoNaLeitura(a.activeCount, c?.priority, f)
           : colunasCobradas(c?.priority, f).filter((col) => !ativa(a, col)); // leitura antiga: pelo gasto de hoje
-        return { a, c, f, cobradas, missing };
+        // distribuição: entre as colunas ATIVAS (pelo menos 2), alguma acima de 60% ou abaixo de 10% do investimento de hoje
+        const ativasCols = (["geral", "promo", "exame"] as ColunaOferta[]).filter((col) => ativa(a, col));
+        const share = (col: ColunaOferta) => metricOf(a, col)?.investmentPercentage ?? 0;
+        const fora = new Set(
+          c?.priority !== "inauguracao" && ativasCols.length >= 2 && (a.todaySpend ?? 0) > 0
+            ? ativasCols.filter((col) => share(col) > MAX_SHARE || share(col) < MIN_SHARE)
+            : [],
+        );
+        return { a, c, f, cobradas, missing, fora };
       }),
     [doResp, clientes, flags],
   );
@@ -292,12 +331,13 @@ export function OfertasPage() {
     sem_geral: doPrio.filter((l) => l.missing.includes("geral")).length,
     sem_promo: doPrio.filter((l) => l.missing.includes("promo")).length,
     sem_exame: doPrio.filter((l) => l.missing.includes("exame")).length,
+    desequilibrio: doPrio.filter((l) => l.fora.size > 0).length,
   }), [doPrio]);
 
   const visiveis = useMemo(() => {
     const termo = q.trim().toLocaleLowerCase("pt-BR");
     return doPrio
-      .filter((l) => filtro === "todas" || l.missing.includes(filtro.replace("sem_", "") as ColunaOferta))
+      .filter((l) => filtro === "todas" || (filtro === "desequilibrio" ? l.fora.size > 0 : l.missing.includes(filtro.replace("sem_", "") as ColunaOferta)))
       .filter((l) => !termo || l.a.name.toLocaleLowerCase("pt-BR").includes(termo) || (l.c?.responsible ?? "").toLocaleLowerCase("pt-BR").includes(termo))
       .sort((x, y) => y.missing.length - x.missing.length || x.a.name.localeCompare(y.a.name, "pt-BR"));
   }, [doPrio, filtro, q]);
@@ -474,6 +514,7 @@ export function OfertasPage() {
               {chip("sem_geral", "Sem geral", data ? counts.sem_geral : undefined)}
               {chip("sem_promo", "Sem promo", data ? counts.sem_promo : undefined)}
               {chip("sem_exame", "Sem exame", data ? counts.sem_exame : undefined)}
+              {chip("desequilibrio", "% fora do equilíbrio", data ? counts.desequilibrio : undefined)}
               <label className="ml-auto flex h-9 w-full items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 sm:w-72 dark:border-white/10 dark:bg-[#14223F]">
                 <span className="text-zinc-400"><IconSearch /></span>
                 <input ref={buscaRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar conta ou responsável…  ( / )" aria-label="Pesquisar conta ou responsável" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400" />
@@ -530,7 +571,7 @@ export function OfertasPage() {
                       ))}
                     </div>
                     <div className="divide-y divide-zinc-200 dark:divide-white/10">
-                      {visiveis.map(({ a, c, f, cobradas, missing }) => {
+                      {visiveis.map(({ a, c, f, cobradas, missing, fora }) => {
                         const inaug = c?.priority === "inauguracao";
                         const exameOn = anunciaExame(f);
                         return (
@@ -591,6 +632,9 @@ export function OfertasPage() {
                                 target={c?.cpaTarget ?? null}
                                 cobrada={cobradas.has(col.id)}
                                 inaugTag={col.id === "geral" && (a.activeCount?.inauguracao ?? 0) > 0}
+                                rodou15={a.ran15 ? (somaCol(a.ran15, col.id) ?? 0) > 0 : null}
+                                programada={(somaCol(a.scheduledCount, col.id) ?? 0) > 0 && (somaCol(a.scheduledCount, col.id) ?? 0) >= (somaCol(a.activeCount, col.id) ?? 0)}
+                                foraDaFaixa={fora.has(col.id)}
                               >
                                 {col.id === "exame" ? (
                                   <button
@@ -630,7 +674,7 @@ export function OfertasPage() {
             {data && visiveis.length ? (
               <p className="text-xs text-zinc-500">
                 {visiveis.length} de {doResp.length} conta(s) · <b>46% · R$ 16,25</b> = parte do investimento de hoje · CPA dos últimos 2 dias + hoje (verde no ideal, amarelo até R$ 2 acima, vermelho acima) ·
-                <b> ✕ Inativa</b> em vermelho = oferta cobrada sem conjunto ativo · conta em Inauguração é cobrada só pela Geral/Inauguração · clique no nome pra abrir o Gerenciador.
+                <b> ⏸ Desligada</b> (amarelo) = rodou nos últimos 15 dias e foi desligada · <b>✕ Sem anúncios há 15 dias</b> (vermelho) = nada dessa oferta rodou em 15 dias · % em destaque = fora do equilíbrio (acima de 60% ou abaixo de 10%) · <b>🕒 Programada</b> conta como ativa · conta em Inauguração é cobrada só pela Geral/Inauguração · clique no nome pra abrir o Gerenciador.
               </p>
             ) : null}
           </>

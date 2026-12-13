@@ -30,7 +30,7 @@ export async function runOfertasFaltando(db: SupabaseClient, userId: string, acc
     findings.push({
       check: "ofertas",
       acc: a,
-      line: `Oferta faltando: ${linhaFaltando(missing, status)}`,
+      line: `sem criativos ativos de ${linhaFaltando(missing, status)}`,
       dedupe: `ofertas:${a.id}:${today}:${missing.join("+")}`,
     });
   }

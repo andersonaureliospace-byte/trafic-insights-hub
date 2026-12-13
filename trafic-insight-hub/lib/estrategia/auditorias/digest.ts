@@ -203,7 +203,20 @@ export async function sendDigest(db: SupabaseClient, userId: string, cfg: AuditC
       fichaErro = `seu WhatsApp: ${(e as Error).message.slice(0, 200)}`;
     }
   }
-  const pendentes = meu ? items.filter((i) => i.check_id !== "whatsapp_ficha") : items.map((i) => (i.check_id === "whatsapp_ficha" ? { ...i, check_id: "whatsapp" } : i));
+  // Dez/2026: "Oferta faltando" vai SÓ pro seu WhatsApp (não pro grupo nem pros gestores — pra eles é o botão "avisar gestor" da aba Ofertas)
+  const ofertasMeu = items.filter((i) => i.check_id === "ofertas");
+  if (ofertasMeu.length && meu) {
+    try {
+      const inst0 = await requireWhatsappInstance(db as never, userId);
+      const txt = [`${ROBO} 🏷️ *Ofertas sem criativo ativo*`, "", ...ofertasMeu.map((f) => `• ${f.client_name}${f.responsible ? ` (${f.responsible})` : ""}: ${f.line}`)].join("\n");
+      for (const part of chunks(txt)) await sendText({ api_url: inst0.api_url, token: inst0.token }, meu, part);
+      await db.from("estr_digest_items").update({ sent_at: new Date().toISOString() }).in("id", ofertasMeu.map((f) => f.id));
+      fichaEnviadas += ofertasMeu.length;
+    } catch (e) {
+      fichaErro = `${fichaErro ? `${fichaErro} · ` : ""}ofertas no seu WhatsApp: ${(e as Error).message.slice(0, 200)}`;
+    }
+  }
+  const pendentes = meu ? items.filter((i) => i.check_id !== "whatsapp_ficha" && i.check_id !== "ofertas") : items.map((i) => (i.check_id === "whatsapp_ficha" ? { ...i, check_id: "whatsapp" } : i));
   if (pendentes.length === 0) return { groups: fichaEnviadas ? 1 : 0, items: fichaEnviadas, noGroup: 0, error: fichaErro };
 
   // Grupo atual da configuração vale mais que o gravado na hora (se você trocou o grupo depois).
