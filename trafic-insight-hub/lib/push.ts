@@ -33,7 +33,7 @@ export async function sendPushToUser(db: Db, userId: string, payload: PushPayloa
     const body = JSON.stringify({
       title: payload.title.slice(0, 120),
       body: payload.body.slice(0, 300),
-      url: payload.url ?? "/m",
+      url: payload.url ?? "/estrategia/trafego",
       tag: payload.tag,
     });
     let sent = 0;

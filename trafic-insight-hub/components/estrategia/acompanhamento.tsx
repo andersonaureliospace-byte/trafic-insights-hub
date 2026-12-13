@@ -114,7 +114,8 @@ function FichaLateral({ l, onClose, onSaved, readOnly = false }: { l: Linha; onC
     <aside
       role="dialog"
       aria-label={`Ficha de ${l.name}`}
-      className="fixed top-14 right-0 bottom-0 z-40 flex w-full max-w-[24rem] flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0D1830]"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+      className="fixed top-0 right-0 bottom-0 z-40 flex w-full flex-col md:top-14 md:max-w-[24rem] md:!pt-0 border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0D1830]"
     >
       <div className="flex items-start justify-between gap-2 border-b border-zinc-200 px-5 py-3 dark:border-white/10">
         <div className="min-w-0">
@@ -540,7 +541,117 @@ export function Acompanhamento({
           </label>
         </div>
 
-        <table className="w-full table-fixed text-sm">
+        {/* Dez/2026: no celular a tabela vira cards (mesmos números e ações da tabela, um embaixo do outro). */}
+        <div className="flex flex-col gap-3 p-3 md:hidden">
+          {rows.map(({ l, r, spend, leads, cpa }) => {
+            const prio = options.find((o) => o.id === l.priority);
+            const marcada = marcadas.has(l.id);
+            const tone: Tone = cpa === Infinity ? "bad" : cpaTone(cpa, l.cpaTarget);
+            const { baixo } = investimentoBaixo(l.dailyBudget, r);
+            const rt = ritmoTone(r.gap);
+            const pctMes = l.monthly && l.nums ? l.nums.monthSpend / l.monthly : null;
+            const fichaPay = pay?.[l.id];
+            const falta = pay ? pendenciasFicha(l, fichaPay?.type ?? null, fichaPay?.alertThreshold ?? null) : [];
+            return (
+              <div
+                key={l.id}
+                className={`rounded-2xl border p-3.5 ${
+                  pagamento?.[l.id]
+                    ? "border-red-500/60 bg-red-500/[0.06]"
+                    : marcada
+                      ? "border-blue-500/60 bg-blue-600/[0.06]"
+                      : "border-zinc-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  {isGestor ? null : (
+                    <input type="checkbox" checked={marcada} onChange={() => marcar(l.id)} aria-label={`Marcar ${l.name}`} className="mt-1 h-5 w-5 shrink-0 accent-blue-600" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <a href={adsManagerUrl(l.id)} target="_blank" rel="noopener noreferrer" className="block truncate text-[15px] font-semibold">
+                      {l.name}
+                    </a>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
+                      {showResp ? <span>{l.responsible ?? "sem responsável"}</span> : null}
+                      {prio ? (
+                        <span className="font-semibold" style={{ color: prio.color }}>
+                          {prio.label}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {l.nums ? (
+                      <>
+                        <div className={`text-xl leading-tight font-bold ${TONE_TXT[tone]}`}>{fmtCpa(cpa)}</div>
+                        {l.cpaTarget != null ? <div className="text-xs text-zinc-500">ideal {fmtBRL(l.cpaTarget)}</div> : null}
+                      </>
+                    ) : (
+                      <span className="text-xs text-zinc-400">—</span>
+                    )}
+                  </div>
+                </div>
+                {pagamento?.[l.id] ? <div className="mt-2 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white">{pagamento[l.id]}</div> : null}
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  <div className="min-w-0 rounded-xl bg-zinc-100 px-2.5 py-2 dark:bg-white/[0.05]">
+                    <div className="text-[11px] text-zinc-500">Ritmo</div>
+                    <div className={`truncate text-sm font-semibold ${baixo ? "text-red-600 dark:text-red-400" : ""}`}>
+                      {l.dailyBudget === undefined ? "…" : l.dailyBudget == null ? "—" : `${fmtBRL(l.dailyBudget)}/dia`}
+                    </div>
+                    {r.gap != null ? (
+                      <div className={`truncate text-[11px] font-medium ${rt === "ok" ? "text-emerald-600 dark:text-emerald-400" : rt === "warn" ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}`}>
+                        {ritmoTexto(r.gap)}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 rounded-xl bg-zinc-100 px-2.5 py-2 dark:bg-white/[0.05]">
+                    <div className="text-[11px] text-zinc-500">Investido · {periodLabel}</div>
+                    <div className="truncate text-sm font-semibold">{spend != null ? fmtBRL(spend) : "—"}</div>
+                    {pctMes != null ? <div className="truncate text-[11px] text-zinc-500">{Math.round(pctMes * 100)}% da verba</div> : null}
+                  </div>
+                  <div className="min-w-0 rounded-xl bg-zinc-100 px-2.5 py-2 dark:bg-white/[0.05]">
+                    <div className="text-[11px] text-zinc-500">Leads</div>
+                    <div className="text-sm font-semibold">{l.nums && leads != null ? new Intl.NumberFormat("pt-BR").format(Math.round(leads)) : "—"}</div>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 text-xs">
+                  {isGestor ? (
+                    <label className="inline-flex items-center gap-1.5 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={otimizadoHoje(l)}
+                        disabled={salvandoOtimizados.has(l.id)}
+                        onChange={(e) => void marcarOtimizado(l, e.target.checked)}
+                        aria-label={`Marcar ${l.name} como otimizado hoje`}
+                        className="h-5 w-5 accent-emerald-600 disabled:opacity-50"
+                      />
+                      {salvandoOtimizados.has(l.id) ? "Salvando…" : otimizadoHoje(l) ? "Otimizado" : "Pendente"}
+                    </label>
+                  ) : (
+                    <span className={`font-semibold ${otimizadoHoje(l) ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}`}>{otimizadoHoje(l) ? "✓ Otimizado hoje" : "Pendente hoje"}</span>
+                  )}
+                  <span className="text-zinc-400">·</span>
+                  <div className="min-w-0 flex-1">
+                    <Otimizacao acts={activities ? (activities[l.id] ?? (activitiesFailed.includes(l.id) ? undefined : [])) : undefined} failed={activitiesFailed.includes(l.id)} now={now} />
+                  </div>
+                  <button
+                    onClick={() => setDesc((cur) => (cur?.l.id === l.id ? null : { l }))}
+                    aria-label={`Ficha de ${l.name}${falta.length ? " (com pendências)" : ""}`}
+                    className="relative h-9 shrink-0 rounded-lg border border-zinc-300 px-3 font-medium dark:border-white/10"
+                  >
+                    Ficha
+                    {falta.length ? <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-[11px] leading-[1.1rem] font-bold text-white">{falta.length}</span> : null}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {rows.length === 0 ? (
+            <div className="py-8 text-center text-sm text-zinc-500">{q.trim() ? `Nenhuma conta com "${q.trim()}".` : "Nenhuma conta pra esse responsável."}</div>
+          ) : null}
+        </div>
+
+        <table className="hidden w-full table-fixed text-sm md:table">
           <colgroup>
             <col className="w-[28%]" />
             <col className="w-[11%]" />
@@ -809,7 +920,7 @@ export function Acompanhamento({
         </table>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-white/10">
           <span>{rows.length} conta{rows.length === 1 ? "" : "s"}{pagamento && Object.keys(pagamento).length ? " · linha vermelha = saldo baixo ou erro de pagamento" : ""}</span>
-          <span>Passe o mouse no título da coluna pra ver a regra das cores · número vermelho na Ficha = falta preencher</span>
+          <span className="hidden md:inline">Passe o mouse no título da coluna pra ver a regra das cores · número vermelho na Ficha = falta preencher</span>
         </div>
       </Card>
 

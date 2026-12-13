@@ -251,8 +251,12 @@ export function EstrategiaShell({
         {/* Etapa 353: auditoria de nomenclatura dos novos — só o gestor recebe o popup (dentro do tema, pra seguir o modo escuro) */}
         {isGestor ? <NamingPopup /> : null}
         {/* Dez/2026: menu do topo enxuto — marca, 4 destinos e, à direita, ícones (avisos, recarregar, tema, configurações). */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B1730]/90">
-          <div className="flex h-14 min-w-0 items-center gap-3 px-3 lg:px-6">
+        <header
+          className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B1730]/90"
+          style={{ paddingTop: "env(safe-area-inset-top)" }} // Dez/2026: no app do iPhone o relógio/bateria não cobre o menu
+        >
+          {/* Dez/2026: no celular o menu desce pra uma segunda linha que rola pro lado */}
+          <div className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 px-3 md:h-14 md:flex-nowrap lg:px-6">
             <Link href="/estrategia/trafego" className="flex shrink-0 items-center gap-2 pr-1" aria-label="Trafic Insight Hub — início">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white dark:bg-blue-400 dark:text-[#071225]">
                 <IconLogo size={16} />
@@ -261,7 +265,7 @@ export function EstrategiaShell({
             </Link>
             {/* Etapa 370: só o master troca entre SPEED (este Hub) e HYPE (prospecção de sites) */}
             {role === "master" ? <AgencySwitch active="speed" /> : null}
-            <nav aria-label="Principal" className="flex items-center gap-0.5">
+            <nav aria-label="Principal" className="order-last -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-0.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:overflow-visible md:px-0 md:pb-0">
               <Item href="/estrategia/trafego">Acompanhamento</Item>
               {isGestor ? (
                 <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>

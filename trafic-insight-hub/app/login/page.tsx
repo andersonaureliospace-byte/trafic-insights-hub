@@ -22,11 +22,7 @@ export default function LoginPage() {
       setError("E-mail ou senha incorretos.");
       return;
     }
-    // Etapa 221: aberto pelo app do celular (tela de início) → vai direto pras telas rápidas.
-    const standalone =
-      typeof window !== "undefined" &&
-      (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true);
-    router.push(standalone ? "/m" : "/estrategia/trafego"); // Etapa 238
+    router.push("/estrategia/trafego"); // Etapa 238 · dez/2026: o app do celular também abre o Hub
     router.refresh();
   }
 

@@ -16,14 +16,14 @@ self.addEventListener("push", (event) => {
       icon: "/icon-192.png",
       badge: "/icon-192.png",
       tag: data.tag || undefined,
-      data: { url: data.url || "/m" },
+      data: { url: data.url || "/estrategia/trafego" },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/m";
+  const url = (event.notification.data && event.notification.data.url) || "/estrategia/trafego";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {

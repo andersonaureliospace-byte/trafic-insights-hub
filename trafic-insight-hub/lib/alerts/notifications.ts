@@ -172,7 +172,7 @@ export async function publishAlert(db: Db, userId: string, input: PublishAlertIn
   await sendPushToUser(db, userId, {
     title: input.title,
     body: input.body.replace(/\n+/g, " · "),
-    url: "/m",
+    url: "/estrategia/trafego",
     tag: input.kind,
   });
 

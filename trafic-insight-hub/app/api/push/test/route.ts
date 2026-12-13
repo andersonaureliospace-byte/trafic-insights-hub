@@ -10,7 +10,7 @@ export async function POST() {
     const sent = await sendPushToUser(supabase, user.id, {
       title: "✅ Notificações ligadas",
       body: "É assim que os avisos urgentes vão chegar no seu celular.",
-      url: "/m",
+      url: "/estrategia/trafego",
       tag: "teste",
     });
     if (sent === 0) throw new Error("Nenhum aparelho inscrito recebeu — toque em \"Ativar notificações\" de novo.");
