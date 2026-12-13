@@ -22,10 +22,13 @@ export async function GET() {
   try {
     const { db, ownerId } = await ctxOuErro();
     const desde = new Date(Date.now() - 30 * 86_400_000).toISOString();
-    const [abertas, enviadas] = await Promise.all([
-      db.from("estr_solicitacoes").select(COLS).eq("user_id", ownerId).neq("etapa", "enviado").order("created_at", { ascending: true }).limit(500),
-      db.from("estr_solicitacoes").select(COLS).eq("user_id", ownerId).eq("etapa", "enviado").gte("etapa_at", desde).order("etapa_at", { ascending: false }).limit(300),
+    // Dez/2026: + contexto e solicitado_por (solicitação criada pela frase no grupo do cliente); sem as colunas, lê como antes
+    const ler = (cols: string) => Promise.all([
+      db.from("estr_solicitacoes").select(cols).eq("user_id", ownerId).neq("etapa", "enviado").order("created_at", { ascending: true }).limit(500),
+      db.from("estr_solicitacoes").select(cols).eq("user_id", ownerId).eq("etapa", "enviado").gte("etapa_at", desde).order("etapa_at", { ascending: false }).limit(300),
     ]);
+    let [abertas, enviadas] = await ler(`${COLS}, contexto, solicitado_por`);
+    if (abertas.error && /contexto|solicitado_por/.test(abertas.error.message)) [abertas, enviadas] = await ler(COLS);
     if (abertas.error) {
       if (/estr_solicitacoes/.test(abertas.error.message)) throw new Error("Rode o SQL supabase/migrations/0059_solicitacoes_lembretes.sql no Supabase.");
       throw abertas.error;

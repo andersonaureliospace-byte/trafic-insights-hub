@@ -12,6 +12,7 @@ import { gravarAgendados, lerAgendados } from "@/lib/feedbacks/agendados";
 import { ROTINA_HORA_UTC, ROTINA_TITULO } from "@/lib/estrategia/rotina-clientes/gerar";
 import { dadosDaSemana, resumoFeito, semanasFechadas } from "./dados";
 import { escreverRelatorio, fatosParaIA } from "./texto";
+import { salvarGraficoSemana } from "./grafico";
 
 export const CONTEXTO_SEMANA_KEY = "feedback_contexto_semana"; // { texto, em } — tópicos que o estrategista escreve no domingo
 const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
@@ -78,9 +79,17 @@ export async function gerarRelatorios(
         if (/limite|429/i.test(msg)) { out.parouNaIA = true; out.tentadas.pop(); out.erros.pop(); break; } // cota da IA: continua na próxima batida
         continue;
       }
+      // gráfico dos 7 dias (sem hoje) já anexado — vai como imagem junto da mensagem. Se falhar, segue sem ele.
+      let prints: Array<{ path: string; mime: string }> = [];
+      let erroGrafico: string | null = null;
+      try {
+        prints = [await salvarGraficoSemana(db, ownerId, { cliente: acc.name, dias: dados.porDia ?? [], ideal: acc.cpaTarget })];
+      } catch (e) {
+        erroGrafico = (e as Error).message.slice(0, 200);
+      }
       const extra = {
         ia_texto: texto,
-        dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente: acc.name, gestor: acc.responsible, dados, contexto }), contexto },
+        dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente: acc.name, gestor: acc.responsible, dados, contexto }), contexto, cpaIdeal: acc.cpaTarget, erroGrafico },
       };
       const base = {
         user_id: ownerId,
@@ -89,7 +98,7 @@ export async function gerarRelatorios(
         titulo,
         status: "revisao",
         tipo: "print",
-        prints: [],
+        prints,
         resumo: texto,
         wa_group_id: grupo.id,
         wa_group_name: grupo.name,

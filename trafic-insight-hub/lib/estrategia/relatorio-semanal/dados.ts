@@ -26,7 +26,9 @@ export interface Feito {
   criativos: number;
   total: number;
 }
+export interface Dia { date: string; spend: number; conv: number }
 export interface SemanaDados {
+  porDia?: Dia[]; // os 7 dias da semana fechada (pro gráfico do relatório)
   atual: Periodo;
   anterior: Periodo;
   semanaAtual: Bloco & { porOferta: Record<Kind, Bloco> };
@@ -68,16 +70,20 @@ async function numeros(token: string, accountId: string, atual: Periodo, anterio
     fields: "adset_name,campaign_name,objective,spend,results,actions",
     level: "adset",
     time_range: JSON.stringify({ since: anterior.since, until: atual.until }),
-    time_increment: "7",
+    time_increment: "1", // dia a dia: soma as 2 semanas e ainda monta o gráfico dos 7 dias
     use_unified_attribution_setting: "true",
     limit: "500",
-  }, 10);
+  }, 20);
   const a = vazio();
   const p = vazio();
+  const dias = new Map<string, Dia>();
+  for (let d = atual.since; d <= atual.until; d = addDaysYmd(d, 1)) dias.set(d, { date: d, spend: 0, conv: 0 });
   for (const r of rows) {
     if (foraDasOfertas(r.adset_name, r.campaign_name, r.objective)) continue;
     const alvo = r.date_start && r.date_start >= atual.since ? a : p;
+    const dia = r.date_start ? dias.get(r.date_start) : undefined;
     const spend = Number(r.spend) || 0;
+    if (dia) dia.spend += spend;
     const k = kindOfName(r.adset_name ?? "");
     alvo.spend += spend;
     alvo.porOferta[k].spend += spend;
@@ -87,8 +93,9 @@ async function numeros(token: string, accountId: string, atual: Periodo, anterio
     const conv = Math.max(0, res.value ?? 0);
     alvo.conv += conv;
     alvo.porOferta[k].conv += conv;
+    if (dia) dia.conv += conv;
   }
-  return { a, p };
+  return { a, p, porDia: [...dias.values()] };
 }
 
 type Act = { event_type?: string; event_time?: string; object_name?: string; actor_name?: string; application_name?: string; extra_data?: string };
@@ -130,11 +137,11 @@ async function oQueFoiFeito(token: string, accountId: string, semana: Periodo): 
 
 export async function dadosDaSemana(token: string, accountId: string, hoje: string): Promise<SemanaDados> {
   const { atual, anterior } = semanasFechadas(hoje);
-  const [{ a, p }, feito] = await Promise.all([
+  const [{ a, p, porDia }, feito] = await Promise.all([
     numeros(token, accountId, atual, anterior),
     oQueFoiFeito(token, accountId, atual).catch(() => null),
   ]);
-  return { atual, anterior, semanaAtual: a, semanaAnterior: p, feito };
+  return { porDia, atual, anterior, semanaAtual: a, semanaAnterior: p, feito };
 }
 
 // "O que o Hub encontrou" — linha curta pra conferência na tela (não vai pro cliente).

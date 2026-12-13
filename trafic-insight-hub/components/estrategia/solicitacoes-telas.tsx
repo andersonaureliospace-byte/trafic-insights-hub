@@ -165,7 +165,15 @@ export function SolicitacoesTela() {
                   const t = TIPO_BY_ID[s.tipo];
                   return (
                     <tr key={s.id} className={`border-b border-zinc-100 last:border-0 dark:border-white/5 ${atraso ? "bg-red-600/[0.07]" : ""}`}>
-                      <td className="px-3 py-2 font-medium">{s.client_name}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium">{s.client_name}</div>
+                        {s.solicitado_por || s.contexto ? (
+                          <div className="mt-0.5 max-w-md text-xs whitespace-pre-line text-zinc-500" title={s.contexto ?? undefined}>
+                            {s.solicitado_por ? <span className="font-semibold">💬 pelo grupo · {s.solicitado_por}</span> : null}
+                            {s.contexto ? <span className="line-clamp-2 block">{s.contexto}</span> : null}
+                          </div>
+                        ) : null}
+                      </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         {t?.emoji} {t?.label}
                       </td>

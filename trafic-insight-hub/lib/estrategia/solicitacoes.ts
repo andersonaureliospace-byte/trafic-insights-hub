@@ -27,6 +27,8 @@ export interface Solicitacao {
   etapa: EtapaSolicitacao;
   etapa_at: string;
   created_at: string;
+  contexto?: string | null; // Dez/2026: mensagem do grupo que originou (frase "Vou solicitar ao designer")
+  solicitado_por?: string | null;
 }
 
 export interface Lembrete {
