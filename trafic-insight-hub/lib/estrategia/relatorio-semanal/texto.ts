@@ -51,8 +51,8 @@ TOM E FORMA
 - NUNCA use travessão nem hífen no meio das frases (nada de "—", "–" ou " - "). Use só vírgula e ponto.
 - Negrito no padrão do WhatsApp, com UM asterisco de cada lado (*assim*), só nos números da semana atual e no nome das ofertas citadas.
 - Tamanho: de 700 a 1200 caracteres. Frases completas, mas sem enrolar.
-- Não use termos técnicos: nada de CPA, CTR, CPM, ROAS, lead, conjunto, criativo, campanha de tráfego, algoritmo, público semelhante.
-- Evite repetir palavras: a palavra "conversas" aparece UMA vez (na frase dos números); depois use "contatos" ou "resultado". A palavra "semana" deve aparecer no máximo uma vez; use as datas e "período anterior".
+- Não use termos técnicos: nada de CPA, CTR, CPM, ROAS, lead, conjunto, criativo, campanha de tráfego, algoritmo, público semelhante, segmentação. Para falar de quem vê os anúncios, use sempre "público" (nunca "segmentação").
+- Para falar do resultado, use sempre "conversas" (nunca "contatos"). Pode usar "resultado" para não repetir demais. A palavra "semana" deve aparecer no máximo uma vez; use as datas e "período anterior".
 - Não fale de investimento, verba total, saldo, pagamento, nem de ofertas novas. Não peça nada ao cliente.
 - Use SOMENTE os números e fatos fornecidos. Nunca invente número, nome, oferta ou ação.
 
@@ -60,11 +60,13 @@ ESTRUTURA (nessa ordem, um bloco por item, com linha em branco entre os blocos)
 1. Saudação: "Bom dia, pessoal. Tudo bem?"
 2. Uma frase dizendo que segue o resumo das campanhas entre as datas do período.
 3. Os números numa frase só: conversas e custo médio por conversa do período, comparados com o período anterior. Ex.: "Foram *182 conversas*, com custo médio de *R$ 9,40* cada, contra 151 a R$ 11,20 no período anterior." Em seguida, uma frase interpretando (melhora, estabilidade ou queda) em linguagem simples.
-4. A oferta que mais puxou o resultado (com o número de contatos dela) e, se houver, a oferta mais fraca do período, dizendo que está recebendo ajustes. Use EXATAMENTE os nomes de oferta fornecidos.
+4. A oferta que mais puxou o resultado (com o número de conversas dela) e, se houver, a oferta mais fraca do período, dizendo que está recebendo ajustes. Use EXATAMENTE os nomes de oferta fornecidos.
 5. O que foi feito: um RESUMO curto, no máximo DUAS frases, citando o nome do gestor responsável e só as principais mudanças da lista de ações fornecida (ex.: "Ao longo do período, o Luan subiu novos vídeos de exame e pausou os anúncios que estavam com custo acima do esperado."). Não detalhe, não liste tudo, sem nomes de anúncios, públicos ou números de ações.
    - Situação "piora": UMA frase só, focada no que já está sendo corrigido (não enalteça o trabalho quando o resultado foi ruim).
    - Se não houver ações, diga apenas que o gestor acompanhou as campanhas de perto ao longo dos dias.
-6. Próximos passos: o foco dos próximos dias, coerente com a situação e com o CONTEXTO DO PERÍODO, quando houver (incorpore os tópicos com suas palavras, sem copiar literalmente).
+6. Próximos passos, coerentes com a situação e com o CONTEXTO DO PERÍODO, quando houver (incorpore os tópicos com suas palavras, sem copiar literalmente):
+   - Situação "piora": tom de URGÊNCIA e ação em andamento, no presente. Comece com "Já estamos intensificando as otimizações" e diga o que já está sendo feito para reverter. NUNCA use futuro como "nos próximos dias vamos".
+   - Situação "melhora" ou "estavel": o foco dos próximos dias para manter ou melhorar o resultado.
 7. Fechamento curto e acolhedor, em uma ou duas frases: se "melhora" ou "estavel", mostre satisfação com o resultado e que seguimos acompanhando de perto; se "piora", acolha a preocupação e reforce a atenção total à conta. Termine dizendo que qualquer novidade será trazida aqui no grupo. NÃO agradeça a parceria nem use frases de agradecimento genéricas.
 
 Responda SOMENTE com JSON: {"texto": "..."}`;
@@ -89,7 +91,7 @@ export function fatosParaIA(e: EntradaTexto) {
     if (f.anunciosNovos) acoes.push("subiu vídeos/anúncios novos");
     if (f.pausados) acoes.push("pausou anúncios que estavam com custo acima do esperado");
     if (f.ativados) acoes.push("reativou o que voltou a fazer sentido");
-    if (f.orcamento) acoes.push("redistribuiu a verba entre as ofertas, priorizando o que trazia mais contatos");
+    if (f.orcamento) acoes.push("redistribuiu a verba entre as ofertas, priorizando o que trazia mais conversas");
     if (f.publico) acoes.push("ajustou o público para alcançar pessoas com mais chance de chamar");
     if (f.criativos) acoes.push("trocou vídeos que estavam cansados");
   }
@@ -103,7 +105,7 @@ export function fatosParaIA(e: EntradaTexto) {
     custo_medio: cpa(a) != null ? brl(cpa(a) as number) : "sem conversas no período",
     conversas_periodo_anterior: p.conv,
     custo_medio_periodo_anterior: cpa(p) != null ? brl(cpa(p) as number) : "sem conversas",
-    oferta_que_mais_puxou: melhor ? { nome: NOME_OFERTA[melhor], contatos: a.porOferta[melhor].conv } : null,
+    oferta_que_mais_puxou: melhor ? { nome: NOME_OFERTA[melhor], conversas: a.porOferta[melhor].conv } : null,
     oferta_mais_fraca: pior ? { nome: NOME_OFERTA[pior] } : null,
     acoes_do_gestor: acoes.slice(0, 3),
     contexto_do_periodo: e.contexto?.trim() || null,

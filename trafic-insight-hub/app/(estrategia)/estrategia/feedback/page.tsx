@@ -45,7 +45,7 @@ interface DadosRelatorio {
     custo_medio?: string;
     conversas_periodo_anterior?: number;
     custo_medio_periodo_anterior?: string;
-    oferta_que_mais_puxou?: { nome: string; contatos: number } | null;
+    oferta_que_mais_puxou?: { nome: string; conversas?: number; contatos?: number } | null; // contatos = relatórios antigos
     oferta_mais_fraca?: { nome: string } | null;
     gestor?: string;
   };
@@ -59,7 +59,7 @@ function ConferenciaRelatorio({ d }: { d: DadosRelatorio }) {
     <div className="mt-2 rounded-md border border-dashed border-zinc-300 bg-white/60 p-2 text-[11px] text-zinc-600 dark:border-white/15 dark:bg-white/5 dark:text-zinc-300">
       <div className="mb-0.5 font-semibold tracking-wide text-zinc-500 uppercase">Conferência · não vai pro cliente</div>
       <div><b>{f.periodo}</b> · {sit} · {f.conversas} conversas a {f.custo_medio} (antes: {f.conversas_periodo_anterior} a {f.custo_medio_periodo_anterior})</div>
-      {f.oferta_que_mais_puxou ? <div>Mais puxou: {f.oferta_que_mais_puxou.nome} ({f.oferta_que_mais_puxou.contatos}){f.oferta_mais_fraca ? ` · mais fraca: ${f.oferta_mais_fraca.nome}` : ""}</div> : null}
+      {f.oferta_que_mais_puxou ? <div>Mais puxou: {f.oferta_que_mais_puxou.nome} ({f.oferta_que_mais_puxou.conversas ?? f.oferta_que_mais_puxou.contatos}){f.oferta_mais_fraca ? ` · mais fraca: ${f.oferta_mais_fraca.nome}` : ""}</div> : null}
       <div>O Hub encontrou ({f.gestor}): {d.encontrado ?? "—"}</div>
     </div>
   );
@@ -119,7 +119,7 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
       setErro((e as Error).message);
     }
   }
-  async function salvar() {
+  async function salvar(aprovar = false) {
     setSalvando(true);
     setErro(null);
     try {
@@ -129,6 +129,15 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
         body: JSON.stringify({ id: p.id, quando: p.quando, resumo: texto }),
       }).then((r) => r.json());
       if (d.error) throw new Error(d.error);
+      if (aprovar) {
+        // dez/2026: "Salvar e aprovar" — grava o texto e já marca como Aprovado (o mesmo da caixinha Aprovar)
+        const v = await fetch("/api/feedbacks/verificar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: p.id, verificado: true }),
+        }).then((r) => r.json());
+        if (v.error) throw new Error(v.error);
+      }
       setEditando(false);
       onSaved();
     } catch (e) {
@@ -165,6 +174,11 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
             <button onClick={() => void salvar()} disabled={salvando || !texto.trim()} className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {salvando ? "Salvando…" : "Salvar"}
             </button>
+            {p.verificado ? null : (
+              <button onClick={() => void salvar(true)} disabled={salvando || !texto.trim()} className="rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+                {salvando ? "Salvando…" : "✓ Salvar e aprovar"}
+              </button>
+            )}
             <button onClick={() => { setEditando(false); setTexto(p.resumo ?? ""); }} className="text-xs text-zinc-500 hover:underline">
               Cancelar
             </button>
