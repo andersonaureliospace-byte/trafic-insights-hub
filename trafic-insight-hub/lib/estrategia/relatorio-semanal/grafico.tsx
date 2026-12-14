@@ -48,10 +48,11 @@ function Cartao({ titulo, children, altura, extra }: { titulo: string; children:
   );
 }
 
-export async function graficoSemanaPng(o: { cliente: string; dias: Dia[]; ideal: number | null }): Promise<Buffer> {
+export async function graficoSemanaPng(o: { cliente: string; dias: Dia[]; ideal: number | null; totais?: { conv: number; spend: number } }): Promise<Buffer> {
   const dias = o.dias;
-  const conv = dias.reduce((s, d) => s + d.conv, 0);
-  const gasto = dias.reduce((s, d) => s + d.spend, 0);
+  // os 2 números de cima saem do total da semana (o mesmo do texto); sem ele, soma os dias
+  const conv = o.totais?.conv ?? dias.reduce((s, d) => s + d.conv, 0);
+  const gasto = o.totais?.spend ?? dias.reduce((s, d) => s + d.spend, 0);
   const custo = conv > 0 ? gasto / conv : null;
 
   // --- área: resultado por dia
@@ -120,7 +121,7 @@ export async function graficoSemanaPng(o: { cliente: string; dias: Dia[]; ideal:
 export async function salvarGraficoSemana(
   db: SupabaseClient,
   ownerId: string,
-  o: { cliente: string; dias: Dia[]; ideal: number | null },
+  o: { cliente: string; dias: Dia[]; ideal: number | null; totais?: { conv: number; spend: number } },
 ): Promise<{ path: string; mime: string }> {
   const png = await graficoSemanaPng(o);
   const path = `${ownerId}/prints/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-relatorio.png`;

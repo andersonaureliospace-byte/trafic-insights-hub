@@ -406,6 +406,11 @@ export default function FeedbackPage() {
           await new Promise((ok) => setTimeout(ok, 60_000));
           continue;
         }
+        if (r.parouNaMeta) {
+          setRelat({ rodando: true, criados, pulados, erros, msg: `${criados} gerado(s). A Meta pediu uma pausa (limite de chamadas) — continuando em 3 minutos…` });
+          await new Promise((ok) => setTimeout(ok, 180_000));
+          continue;
+        }
         setRelat({ rodando: true, criados, pulados, erros, msg: `${criados} gerado(s)… faltam ${r.faltam ?? 0}` });
         if (!r.faltam) break;
       }

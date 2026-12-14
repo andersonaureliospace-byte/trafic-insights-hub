@@ -133,7 +133,7 @@ export async function POST(request: Request) {
       const gestor = acc?.responsible ?? null;
       const texto = await escreverRelatorio({ cliente, gestor, dados, contexto });
       const ideal = acc?.cpaTarget ?? null;
-      const img = await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal });
+      const img = await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal, totais: dados.semanaAtual });
       const atuais = (fb.prints ?? []).filter((p) => !/-relatorio\.png$/.test(p.path));
       const base = { resumo: texto, prints: [img, ...atuais], updated_at: agora, verified_at: null };
       const extra = { ia_texto: texto, dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente, gestor, dados, contexto }), contexto, cpaIdeal: ideal } };

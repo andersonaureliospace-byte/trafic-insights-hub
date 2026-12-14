@@ -15,6 +15,10 @@ import { escreverRelatorio, fatosParaIA } from "./texto";
 import { salvarGraficoSemana } from "./grafico";
 
 export const CONTEXTO_SEMANA_KEY = "feedback_contexto_semana"; // { texto, em } — tópicos que o estrategista escreve no domingo
+const FALHAS_KEY = "relatorio_semanal_falhas"; // { titulo da semana, n: { conta: nº de erros } }
+const MAX_FALHAS = 4;
+// ordem de geração: crítica → inauguração → alta → média → baixa → sem prioridade
+const PESO_PRIORIDADE: Record<string, number> = { critica: 0, inauguracao: 1, alta: 2, media: 3, baixa: 4 };
 const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
 
 export function tituloDaSemana(hoje = calendarSP().today): string {
@@ -29,6 +33,7 @@ export interface GerarRelatoriosResultado {
   faltam: number; // contas ainda sem relatório (pra continuar em outra chamada)
   tentadas: string[]; // contas tentadas nesta chamada (criadas, puladas ou com erro)
   parouNaIA?: boolean;
+  parouNaMeta?: boolean; // a Meta limitou as chamadas: para e continua na próxima batida (não queima a fila toda)
 }
 
 export async function gerarRelatorios(
@@ -46,7 +51,22 @@ export async function gerarRelatorios(
   const { data: ja } = await db.from("client_feedbacks").select("ad_account_id").eq("user_id", ownerId).eq("titulo", titulo).limit(1000);
   const feitas = new Set((ja ?? []).map((r) => String(r.ad_account_id).replace(/^act_/, "")));
   const pular = new Set(opts.pular ?? []);
-  const fila = carteira.filter((a) => !feitas.has(a.id) && !pular.has(a.id));
+
+  // dez/2026 (14/12): conta que deu erro na Meta vai pro fim da fila nas próximas batidas; com 4 erros na semana, desiste
+  const { data: falhasRow } = await db.from("user_ui_prefs").select("pref_value").eq("user_id", ownerId).eq("pref_key", FALHAS_KEY).maybeSingle();
+  const fv = falhasRow?.pref_value as { titulo?: string; n?: Record<string, number> } | null;
+  const falhas: Record<string, number> = fv?.titulo === titulo ? { ...(fv.n ?? {}) } : {};
+  const falhasAntes = JSON.stringify(falhas);
+  // dez/2026: gera da conta mais crítica pra mais leve (se a rodada parar no meio, as importantes já saíram)
+  const peso = (p?: string | null) => (p ? (PESO_PRIORIDADE[p] ?? 5) : 6);
+  const fila = carteira
+    .filter((a) => !feitas.has(a.id) && !pular.has(a.id))
+    .filter((a) => {
+      if ((falhas[a.id] ?? 0) < MAX_FALHAS) return true;
+      out.pulados.push({ cliente: a.name, motivo: `a Meta deu erro ${MAX_FALHAS} vezes; gere pelo botão da aba Feedback` });
+      return false;
+    })
+    .sort((x, y) => (falhas[x.id] ?? 0) - (falhas[y.id] ?? 0) || peso(x.priority) - peso(y.priority) || x.name.localeCompare(y.name, "pt-BR"));
 
   // contexto da semana (só vale se foi escrito nos últimos 8 dias)
   const { data: ctxRow } = await db.from("user_ui_prefs").select("pref_value").eq("user_id", ownerId).eq("pref_key", CONTEXTO_SEMANA_KEY).maybeSingle();
@@ -83,7 +103,8 @@ export async function gerarRelatorios(
       let prints: Array<{ path: string; mime: string }> = [];
       let erroGrafico: string | null = null;
       try {
-        prints = [await salvarGraficoSemana(db, ownerId, { cliente: acc.name, dias: dados.porDia ?? [], ideal: acc.cpaTarget })];
+        if (!dados.porDia) throw new Error("a Meta não devolveu o dia a dia");
+        prints = [await salvarGraficoSemana(db, ownerId, { cliente: acc.name, dias: dados.porDia, ideal: acc.cpaTarget, totais: dados.semanaAtual })];
       } catch (e) {
         erroGrafico = (e as Error).message.slice(0, 200);
       }
@@ -110,8 +131,15 @@ export async function gerarRelatorios(
       novos.push({ id: ins.data.id as string, cliente: acc.name });
       out.criados.push(acc.name);
     } catch (e) {
-      out.erros.push({ cliente: acc.name, erro: (e as Error).message.slice(0, 200) });
+      const msg = (e as Error).message;
+      // limite de chamadas da Meta: não é culpa da conta — para aqui e ela entra de novo na próxima batida
+      if (/limitou as chamadas|request limit|\b(17|613|80004)\b/i.test(msg)) { out.parouNaMeta = true; out.tentadas.pop(); break; }
+      out.erros.push({ cliente: acc.name, erro: msg.slice(0, 200) });
+      falhas[acc.id] = (falhas[acc.id] ?? 0) + 1;
     }
+  }
+  if (JSON.stringify(falhas) !== falhasAntes) {
+    await db.from("user_ui_prefs").upsert({ user_id: ownerId, pref_key: FALHAS_KEY, pref_value: { titulo, n: falhas } }, { onConflict: "user_id,pref_key" });
   }
 
   // entra em Programados (rotina = só sai no clique). Relê a lista na hora de gravar.

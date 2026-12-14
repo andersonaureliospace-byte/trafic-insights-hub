@@ -4,7 +4,7 @@
 //   • o que o GESTOR fez na semana (histórico de alterações da Meta): conjuntos e anúncios novos, liga/desliga,
 //     orçamento, público e criativo. Mudanças do próprio Hub (app "speed") e da Meta ficam de fora.
 // Mesmas exclusões da aba Ofertas: [VAGA] sempre; tráfego/alcance/seguidores só quando o conjunto não tem o tipo no nome.
-// São 2 pedidos (insights das 2 semanas numa chamada só) + as páginas do histórico.
+// São 3 pedidos leves (2 semanas por semana, 7 dias dia a dia, histórico de alterações).
 
 import { metaGetAll } from "@/lib/meta/client";
 import { addDaysYmd } from "@/lib/meta/daily-range";
@@ -65,37 +65,49 @@ type Ins = {
   actions?: Array<{ action_type?: string; value?: string }>;
 };
 
+// Uma linha de insights → gasto, conversas válidas e oferta (null = fora das ofertas).
+function lerLinha(r: Ins): { spend: number; conv: number; k: Kind } | null {
+  if (foraDasOfertas(r.adset_name, r.campaign_name, r.objective)) return null;
+  const spend = Number(r.spend) || 0;
+  const res = leadResultOf(r.results, r.actions);
+  const valido = isMessagingConversationType(res.type) || (!isVaga(r.campaign_name) && !(r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) && !isNonLeadResultType(res.type));
+  return { spend, conv: valido ? Math.max(0, res.value ?? 0) : 0, k: kindOfName(r.adset_name ?? "") };
+}
+
+// Dez/2026 (14/12): o pedido dia a dia das 2 semanas juntas era pesado demais e a Meta devolvia "Service temporarily
+// unavailable" nas contas grandes. Agora são 2 pedidos leves em paralelo: as 2 semanas somadas por semana
+// (time_increment 7, como era antes) e só os 7 dias da semana fechada dia a dia, pro gráfico.
 async function numeros(token: string, accountId: string, atual: Periodo, anterior: Periodo) {
-  const rows = await metaGetAll<Ins>(token, `/${act(accountId)}/insights`, {
-    fields: "adset_name,campaign_name,objective,spend,results,actions",
-    level: "adset",
-    time_range: JSON.stringify({ since: anterior.since, until: atual.until }),
-    time_increment: "1", // dia a dia: soma as 2 semanas e ainda monta o gráfico dos 7 dias
-    use_unified_attribution_setting: "true",
-    limit: "500",
-  }, 20);
+  const base = { fields: "adset_name,campaign_name,objective,spend,results,actions", level: "adset", use_unified_attribution_setting: "true", limit: "500" };
+  const [semanas, diario] = await Promise.all([
+    metaGetAll<Ins>(token, `/${act(accountId)}/insights`, { ...base, time_range: JSON.stringify({ since: anterior.since, until: atual.until }), time_increment: "7" }, 10),
+    metaGetAll<Ins>(token, `/${act(accountId)}/insights`, { ...base, time_range: JSON.stringify(atual), time_increment: "1" }, 10).catch(() => null), // sem o gráfico não trava o relatório
+  ]);
   const a = vazio();
   const p = vazio();
-  const dias = new Map<string, Dia>();
-  for (let d = atual.since; d <= atual.until; d = addDaysYmd(d, 1)) dias.set(d, { date: d, spend: 0, conv: 0 });
-  for (const r of rows) {
-    if (foraDasOfertas(r.adset_name, r.campaign_name, r.objective)) continue;
+  for (const r of semanas) {
+    const l = lerLinha(r);
+    if (!l) continue;
     const alvo = r.date_start && r.date_start >= atual.since ? a : p;
-    const dia = r.date_start ? dias.get(r.date_start) : undefined;
-    const spend = Number(r.spend) || 0;
-    if (dia) dia.spend += spend;
-    const k = kindOfName(r.adset_name ?? "");
-    alvo.spend += spend;
-    alvo.porOferta[k].spend += spend;
-    const res = leadResultOf(r.results, r.actions);
-    const valido = isMessagingConversationType(res.type) || (!isVaga(r.campaign_name) && !(r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) && !isNonLeadResultType(res.type));
-    if (!valido) continue;
-    const conv = Math.max(0, res.value ?? 0);
-    alvo.conv += conv;
-    alvo.porOferta[k].conv += conv;
-    if (dia) dia.conv += conv;
+    alvo.spend += l.spend;
+    alvo.conv += l.conv;
+    alvo.porOferta[l.k].spend += l.spend;
+    alvo.porOferta[l.k].conv += l.conv;
   }
-  return { a, p, porDia: [...dias.values()] };
+  let porDia: Dia[] | undefined;
+  if (diario) {
+    const dias = new Map<string, Dia>();
+    for (let d = atual.since; d <= atual.until; d = addDaysYmd(d, 1)) dias.set(d, { date: d, spend: 0, conv: 0 });
+    for (const r of diario) {
+      const l = lerLinha(r);
+      const dia = r.date_start ? dias.get(r.date_start) : undefined;
+      if (!l || !dia) continue;
+      dia.spend += l.spend;
+      dia.conv += l.conv;
+    }
+    porDia = [...dias.values()];
+  }
+  return { a, p, porDia };
 }
 
 type Act = { event_type?: string; event_time?: string; object_name?: string; actor_name?: string; application_name?: string; extra_data?: string };
