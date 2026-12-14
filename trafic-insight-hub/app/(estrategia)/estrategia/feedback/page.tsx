@@ -1038,7 +1038,7 @@ export default function FeedbackPage() {
                             </button>
                           </div>
                         ) : null}
-                        {col.k === "programado" && x.prog ? <MensagemProgramada key={`${x.prog.id}${x.prog.resumo ?? ""}`} p={x.prog} onSaved={() => void carregar()} /> : null}
+                        {col.k === "programado" && x.prog ? <MensagemProgramada key={`${x.prog.id}${x.prog.resumo ?? ""}${(x.prog.prints ?? []).map((i) => i.path).join("|")}`} /* dez/2026: imagem nova (ex.: gráfico do relatório) aparece no Atualizar */ p={x.prog} onSaved={() => void carregar()} /> : null}
                       </article>
                     );
                   })}
