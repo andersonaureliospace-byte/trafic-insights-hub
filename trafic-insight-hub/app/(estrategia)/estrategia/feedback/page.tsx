@@ -390,12 +390,24 @@ export default function FeedbackPage() {
     const erros: string[] = [];
     setRelat({ rodando: true, criados: 0, pulados: [], erros: [], msg: "Gerando os relatórios…" });
     try {
-      for (let volta = 0; volta < 40; volta++) {
-        const r = await fetch("/api/estrategia/relatorio-semanal", {
+      let estouros = 0;
+      for (let volta = 0; volta < 250; volta++) {
+        // dez/2026 (14/12): uma conta por chamada; se o servidor estourar o tempo (resposta que não é JSON), tenta de novo
+        const txt = await fetch("/api/estrategia/relatorio-semanal", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pular }),
-        }).then((x) => x.json());
+        }).then((x) => x.text());
+        let r: Record<string, unknown> & { error?: string; tentadas?: string[]; criados?: string[]; faltam?: number; parouNaIA?: boolean; parouNaMeta?: boolean };
+        try {
+          r = JSON.parse(txt);
+        } catch {
+          if (++estouros >= 5) throw new Error("o servidor demorou demais 5 vezes seguidas. Tente de novo em alguns minutos.");
+          setRelat({ rodando: true, criados, pulados, erros, msg: `${criados} gerado(s). Uma conta demorou demais — tentando de novo…` });
+          await new Promise((ok) => setTimeout(ok, 5_000));
+          continue;
+        }
+        estouros = 0;
         if (r.error) throw new Error(r.error);
         pular.push(...((r.tentadas ?? []) as string[]));
         criados += (r.criados ?? []).length;

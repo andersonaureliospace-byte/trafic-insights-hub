@@ -26,6 +26,22 @@ export function tituloDaSemana(hoje = calendarSP().today): string {
   return `${ROTINA_TITULO} · Relatório semanal ${ddmm(atual.since)} a ${ddmm(atual.until)}`;
 }
 
+// Dez/2026 (14/12): coloca em Programados (rotina = só sai no clique) todo relatório desta semana ainda não enviado
+// que não está na lista. Antes isso só acontecia no fim da chamada, e uma chamada que estourava o tempo deixava os
+// relatórios gerados fora da tela.
+async function entrarEmProgramados(db: SupabaseClient, ownerId: string, titulo: string, hoje: string): Promise<void> {
+  const { data } = await db.from("client_feedbacks").select("id, client_name, status").eq("user_id", ownerId).eq("titulo", titulo).eq("status", "revisao").limit(500);
+  if (!data?.length) return;
+  const lista = await lerAgendados(db, ownerId);
+  const ja = new Set(lista.map((a) => a.id));
+  const faltam = data.filter((r) => !ja.has(r.id as string));
+  if (!faltam.length) return;
+  const quando = `${hoje}T${ROTINA_HORA_UTC}`;
+  let ordem = lista.filter((a) => a.rotina).length;
+  for (const r of faltam) lista.push({ id: r.id as string, quando, cliente: (r.client_name as string | null) ?? null, rotina: true, ordem: ordem++ });
+  await gravarAgendados(db, ownerId, lista);
+}
+
 export interface GerarRelatoriosResultado {
   criados: string[];
   pulados: Array<{ cliente: string; motivo: string }>;
@@ -48,6 +64,7 @@ export async function gerarRelatorios(
   const out: GerarRelatoriosResultado = { criados: [], pulados: [], erros: [], faltam: 0, tentadas: [] };
 
   // contas que já têm o relatório desta semana (qualquer status) — não duplica
+  await entrarEmProgramados(db, ownerId, titulo, hoje); // conserta os que ficaram de fora (ex.: chamada que estourou o tempo)
   const { data: ja } = await db.from("client_feedbacks").select("ad_account_id").eq("user_id", ownerId).eq("titulo", titulo).limit(1000);
   const feitas = new Set((ja ?? []).map((r) => String(r.ad_account_id).replace(/^act_/, "")));
   const pular = new Set(opts.pular ?? []);
@@ -73,7 +90,6 @@ export async function gerarRelatorios(
   const ctx = ctxRow?.pref_value as { texto?: string; em?: string } | null;
   const contexto = ctx?.texto && ctx.em && Date.now() - Date.parse(ctx.em) < 8 * 86_400_000 ? ctx.texto : null;
 
-  const novos: Array<{ id: string; cliente: string }> = [];
   let feitosAgora = 0;
   for (const acc of fila) {
     if (Date.now() > opts.deadlineMs - 12_000 || (opts.max != null && feitosAgora >= opts.max)) break;
@@ -128,7 +144,7 @@ export async function gerarRelatorios(
       let ins = await db.from("client_feedbacks").insert({ ...base, ...extra }).select("id").single();
       if (ins.error && /ia_texto|dados|column/i.test(ins.error.message)) ins = await db.from("client_feedbacks").insert(base).select("id").single();
       if (ins.error || !ins.data) throw new Error(ins.error?.message ?? "não gravou");
-      novos.push({ id: ins.data.id as string, cliente: acc.name });
+      await entrarEmProgramados(db, ownerId, titulo, hoje); // na hora: se a chamada estourar o tempo depois, ele já está lá
       out.criados.push(acc.name);
     } catch (e) {
       const msg = (e as Error).message;
@@ -142,14 +158,6 @@ export async function gerarRelatorios(
     await db.from("user_ui_prefs").upsert({ user_id: ownerId, pref_key: FALHAS_KEY, pref_value: { titulo, n: falhas } }, { onConflict: "user_id,pref_key" });
   }
 
-  // entra em Programados (rotina = só sai no clique). Relê a lista na hora de gravar.
-  if (novos.length) {
-    const lista = await lerAgendados(db, ownerId);
-    const quando = `${hoje}T${ROTINA_HORA_UTC}`;
-    let ordem = lista.filter((a) => a.rotina).length;
-    for (const n of novos) lista.push({ id: n.id, quando, cliente: n.cliente, rotina: true, ordem: ordem++ });
-    await gravarAgendados(db, ownerId, lista);
-  }
   out.faltam = Math.max(0, fila.length - feitosAgora);
   return out;
 }

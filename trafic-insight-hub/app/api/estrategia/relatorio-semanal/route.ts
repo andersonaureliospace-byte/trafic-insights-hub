@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as { pular?: unknown };
     const pular = Array.isArray(body.pular) ? body.pular.filter((x): x is string => typeof x === "string") : [];
     const [carteira, token] = await Promise.all([loadCarteira(ctx.db, ctx.ownerId), ctx.token()]);
-    const r = await gerarRelatorios(ctx.db, ctx.ownerId, token, carteira, { deadlineMs: Date.now() + 45_000, pular });
+    const r = await gerarRelatorios(ctx.db, ctx.ownerId, token, carteira, { deadlineMs: Date.now() + 45_000, pular, max: 1 } /* dez/2026 (14/12): uma conta por chamada — nunca estoura os 60 s da Vercel */);
     return NextResponse.json(r);
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
