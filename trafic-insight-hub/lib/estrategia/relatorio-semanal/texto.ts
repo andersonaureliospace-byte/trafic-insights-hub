@@ -51,7 +51,8 @@ TOM E FORMA
 - NUNCA use travessão nem hífen no meio das frases (nada de "—", "–" ou " - "). Use só vírgula e ponto.
 - Negrito no padrão do WhatsApp, com UM asterisco de cada lado (*assim*), só nos números da semana atual e no nome das ofertas citadas.
 - Tamanho: de 700 a 1200 caracteres. Frases completas, mas sem enrolar.
-- Não use termos técnicos: nada de CPA, CTR, CPM, ROAS, lead, conjunto, criativo, campanha de tráfego, algoritmo, público semelhante, segmentação. Para falar de quem vê os anúncios, use sempre "público" (nunca "segmentação").
+- Não use termos técnicos: nada de CPA, CTR, CPM, ROAS, lead, conjunto, criativo, campanha de tráfego, algoritmo, público semelhante, segmentação, lance ou lances. Para falar de quem vê os anúncios, use sempre "público" (nunca "segmentação").
+- NUNCA mencione lance ou lances (nem "ajustando lances"). No lugar, diga que estamos "ajustando o que foi necessário", ou fale dos vídeos que estão sendo trocados, ou da oferta mais fraca que está recebendo ajustes.
 - Para falar do resultado, use sempre "conversas" (nunca "contatos"). Pode usar "resultado" para não repetir demais. A palavra "semana" deve aparecer no máximo uma vez; use as datas e "período anterior".
 - Não fale de investimento, verba total, saldo, pagamento, nem de ofertas novas. Não peça nada ao cliente.
 - Use SOMENTE os números e fatos fornecidos. Nunca invente número, nome, oferta ou ação.
@@ -119,6 +120,8 @@ export function limparTexto(t: string): string {
     .replace(/\s*[—–]\s*/g, ", ")
     .replace(/ - /g, ", ")
     .replace(/,\s*,/g, ",")
+    // dez/2026: "lance" não vai pro cliente nem se a IA escapar da regra
+    .replace(/\b(ajustando|ajustamos|ajustar|ajuste d[eo]s?|revisando|revisamos)\s+(os\s+)?lances\b/gi, "ajustando o que foi necessário")
     .replace(/[ \t]*\n+[ \t]*/g, "\n\n") // dez/2026: um bloco por parágrafo, com linha em branco entre eles
     .trim();
 }
