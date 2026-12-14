@@ -34,6 +34,8 @@ interface Board {
   programados: Array<{ id: string; ad_account_id: string; quando: string; resumo?: string; titulo?: string; grupo?: string; rotina?: boolean; verificado?: boolean; prints?: Array<{ path: string; url: string }>; dados?: DadosRelatorio }>;
 }
 type Prog = Board["programados"][number];
+// Dez/2026: sinal de "parar" do Refazer pendentes (o laço lê a cada relatório; a tela só tem um quadro de Feedback)
+const PARAR_REFAZER = { v: false };
 // Dez/2026: números e ações que o Hub usou no Relatório semanal (só pra conferência no card — não vai pro cliente)
 interface DadosRelatorio {
   encontrado?: string;
@@ -592,6 +594,45 @@ export default function FeedbackPage() {
 
   // Etapa 359: a Rotina da manhã só sai no clique
   const [enviando, setEnviando] = useState<string | null>(null);
+
+  // Dez/2026: "Refazer pendentes" — a IA reescreve o texto dos Relatórios semanais ainda não aprovados, um por vez
+  // (a imagem fica como está). Pausa sozinha quando a IA grátis pede (limite por minuto).
+  const [refazendo, setRefazendo] = useState<{ feitos: number; total: number; atual: string; erros: string[]; fim?: boolean } | null>(null);
+  function pararRefazerAgora() {
+    PARAR_REFAZER.v = true;
+  }
+  async function refazerPendentes(itens: Array<{ id: string; nome: string }>) {
+    if (!itens.length) return;
+    if (!window.confirm(`A IA vai reescrever o texto de ${itens.length} relatório(s) pendente(s). O texto atual (e o que você editou neles) será substituído. Continuar?`)) return;
+    PARAR_REFAZER.v = false;
+    const erros: string[] = [];
+    for (let i = 0; i < itens.length; i++) {
+      if (PARAR_REFAZER.v) break;
+      const it = itens[i];
+      setRefazendo({ feitos: i, total: itens.length, atual: it.nome, erros: [...erros] });
+      let ok = false;
+      for (let tentativa = 1; tentativa <= 4 && !ok && !PARAR_REFAZER.v; tentativa++) {
+        const txt = await fetch("/api/estrategia/relatorio-semanal/revisar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: it.id, acao: "refazer", soTexto: true }),
+        }).then((r) => r.text()).catch(() => "");
+        let d: { error?: string } | null = null;
+        try { d = JSON.parse(txt); } catch { d = null; }
+        if (d && !d.error) { ok = true; break; }
+        const msg = d?.error ?? "o servidor demorou demais";
+        if (tentativa < 4 && /limite|429|demorou/i.test(msg)) {
+          setRefazendo({ feitos: i, total: itens.length, atual: `${it.nome} (a IA pediu uma pausa, continuando em 1 minuto…)`, erros: [...erros] });
+          await new Promise((r) => setTimeout(r, 60_000));
+          continue;
+        }
+        erros.push(`${it.nome}: ${msg}`);
+        break;
+      }
+    }
+    setRefazendo((r) => ({ feitos: r?.total ?? itens.length, total: r?.total ?? itens.length, atual: "", erros, fim: true }));
+    void carregar();
+  }
   async function enviarAgora(id: string, nome: string) {
     if (!window.confirm(`Enviar agora a mensagem pro grupo de ${nome}?`)) return;
     setEnviando(id);
@@ -870,8 +911,34 @@ export default function FeedbackPage() {
                               ) : null}
                             </span>
                           );
+                        const pendRel = colunas.progBase
+                          .filter((x) => x.prog && !x.prog.verificado && (x.prog.titulo ?? "").includes("Relatório semanal"))
+                          .map((x) => ({ id: x.prog!.id, nome: x.c.name }));
+                        if (refazendo && !refazendo.fim)
+                          return (
+                            <span className="ml-auto flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                              Reescrevendo {refazendo.feitos + 1} de {refazendo.total}: {refazendo.atual}
+                              <button onClick={pararRefazerAgora} className="font-normal text-zinc-500 hover:text-red-600 hover:underline">
+                                parar
+                              </button>
+                            </span>
+                          );
                         return todas.length > 0 ? (
                           <span className="ml-auto flex items-center gap-1.5">
+                            {refazendo?.fim ? (
+                              <span title={refazendo.erros.join("\n") || undefined} className={`text-xs font-medium ${refazendo.erros.length ? "text-amber-600 dark:text-amber-400" : "text-violet-700 dark:text-violet-300"}`}>
+                                ✓ textos refeitos{refazendo.erros.length ? ` · ${refazendo.erros.length} com erro` : ""}
+                              </span>
+                            ) : null}
+                            {pendRel.length ? (
+                              <button
+                                onClick={() => void refazerPendentes(pendRel)}
+                                title="A IA reescreve o texto dos Relatórios semanais que ainda não foram aprovados (a imagem continua a mesma)"
+                                className="rounded-md border border-violet-500 px-2 py-0.5 text-xs font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+                              >
+                                ✨ Refazer pendentes ({pendRel.length})
+                              </button>
+                            ) : null}
                             <button
                               onClick={() => void enviarTodos(aprovadas)}
                               disabled={aprovadas.length === 0}

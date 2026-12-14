@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
     if (ctx.isGestor) return NextResponse.json({ error: "Só o estrategista revisa os relatórios." }, { status: 403 });
-    const b = (await request.json().catch(() => ({}))) as { id?: string; acao?: string; resumo?: string; on?: boolean };
+    const b = (await request.json().catch(() => ({}))) as { id?: string; acao?: string; resumo?: string; on?: boolean; soTexto?: boolean };
     const id = String(b.id ?? "");
     if (!id) throw new Error("Relatório não informado.");
 
@@ -133,14 +133,17 @@ export async function POST(request: Request) {
       const gestor = acc?.responsible ?? null;
       const texto = await escreverRelatorio({ cliente, gestor, dados, contexto });
       const ideal = acc?.cpaTarget ?? null;
-      const img = await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal, totais: dados.semanaAtual });
+      // soTexto (botão "Refazer pendentes" do computador): só o texto, a imagem fica como está
+      const img = b.soTexto ? null : await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal, totais: dados.semanaAtual });
       const atuais = (fb.prints ?? []).filter((p) => !/-relatorio\.png$/.test(p.path));
-      const base = { resumo: texto, prints: [img, ...atuais], updated_at: agora, verified_at: null };
+      const base = img
+        ? { resumo: texto, prints: [img, ...atuais], updated_at: agora, verified_at: null }
+        : { resumo: texto, updated_at: agora, verified_at: null };
       const extra = { ia_texto: texto, dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente, gestor, dados, contexto }), contexto, cpaIdeal: ideal } };
       let up = await ctx.db.from("client_feedbacks").update({ ...base, ...extra }).eq("id", id).eq("user_id", ctx.ownerId);
       if (up.error && /ia_texto|dados|column/i.test(up.error.message)) up = await ctx.db.from("client_feedbacks").update(base).eq("id", id).eq("user_id", ctx.ownerId);
       if (up.error) throw new Error(up.error.message);
-      return NextResponse.json({ ok: true, texto, imagem: publicUrl(ctx.db as never, img.path) });
+      return NextResponse.json({ ok: true, texto, imagem: img ? publicUrl(ctx.db as never, img.path) : null });
     }
 
     throw new Error("Ação inválida.");
