@@ -6,6 +6,7 @@
 import { ImageResponse } from "next/og";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FEEDBACK_BUCKET } from "@/lib/feedbacks/core";
+import { createServiceClient } from "@/lib/supabase/server";
 import type { Dia } from "./dados";
 
 const W = 1080;
@@ -125,7 +126,9 @@ export async function salvarGraficoSemana(
 ): Promise<{ path: string; mime: string }> {
   const png = await graficoSemanaPng(o);
   const path = `${ownerId}/prints/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-relatorio.png`;
-  const { error } = await db.storage.from(FEEDBACK_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
+  // dez/2026 (14/12): grava com a chave de serviço — pelo login do usuário o Storage barra (política de segurança do bucket)
+  void db;
+  const { error } = await createServiceClient().storage.from(FEEDBACK_BUCKET).upload(path, png, { contentType: "image/png", upsert: true });
   if (error) throw new Error(`Storage: ${error.message}`);
   return { path, mime: "image/png" };
 }

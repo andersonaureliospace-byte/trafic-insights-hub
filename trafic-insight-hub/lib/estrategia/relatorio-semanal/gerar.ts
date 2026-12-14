@@ -10,7 +10,7 @@ import type { Acc } from "@/lib/estrategia/auditorias/checks";
 import { resolveClientGroup } from "@/lib/feedbacks/core";
 import { gravarAgendados, lerAgendados } from "@/lib/feedbacks/agendados";
 import { ROTINA_HORA_UTC, ROTINA_TITULO } from "@/lib/estrategia/rotina-clientes/gerar";
-import { dadosDaSemana, resumoFeito, semanasFechadas } from "./dados";
+import { dadosDaSemana, resumoFeito, semanasFechadas, type Dia } from "./dados";
 import { escreverRelatorio, fatosParaIA } from "./texto";
 import { salvarGraficoSemana } from "./grafico";
 
@@ -42,6 +42,24 @@ async function entrarEmProgramados(db: SupabaseClient, ownerId: string, titulo: 
   await gravarAgendados(db, ownerId, lista);
 }
 
+// Dez/2026 (14/12): relatório desta semana que ficou sem o gráfico (ex.: o Storage barrou o envio) ganha a imagem
+// agora, com os números do dia a dia que já ficaram salvos nele — sem pedir nada à Meta. Faz o que couber no tempo.
+async function consertarGraficos(db: SupabaseClient, ownerId: string, titulo: string, ateMs: number): Promise<void> {
+  const { data } = await db.from("client_feedbacks").select("id, client_name, prints, dados").eq("user_id", ownerId).eq("titulo", titulo).eq("status", "revisao").limit(500);
+  for (const r of data ?? []) {
+    if (Date.now() > ateMs) break;
+    if (Array.isArray(r.prints) && r.prints.length) continue;
+    const d = r.dados as { porDia?: Dia[]; cpaIdeal?: number | null; semanaAtual?: { conv: number; spend: number } } | null;
+    if (!d?.porDia?.length) continue;
+    try {
+      const img = await salvarGraficoSemana(db, ownerId, { cliente: (r.client_name as string) ?? "", dias: d.porDia, ideal: d.cpaIdeal ?? null, totais: d.semanaAtual });
+      await db.from("client_feedbacks").update({ prints: [img], dados: { ...d, erroGrafico: null } }).eq("id", r.id).eq("user_id", ownerId);
+    } catch {
+      /* fica pra próxima */
+    }
+  }
+}
+
 export interface GerarRelatoriosResultado {
   criados: string[];
   pulados: Array<{ cliente: string; motivo: string }>;
@@ -65,6 +83,7 @@ export async function gerarRelatorios(
 
   // contas que já têm o relatório desta semana (qualquer status) — não duplica
   await entrarEmProgramados(db, ownerId, titulo, hoje); // conserta os que ficaram de fora (ex.: chamada que estourou o tempo)
+  await consertarGraficos(db, ownerId, titulo, opts.deadlineMs - 30_000); // relatório que ficou sem imagem ganha a dele
   const { data: ja } = await db.from("client_feedbacks").select("ad_account_id").eq("user_id", ownerId).eq("titulo", titulo).limit(1000);
   const feitas = new Set((ja ?? []).map((r) => String(r.ad_account_id).replace(/^act_/, "")));
   const pular = new Set(opts.pular ?? []);
