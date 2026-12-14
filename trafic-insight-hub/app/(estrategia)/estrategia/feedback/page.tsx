@@ -824,7 +824,7 @@ export default function FeedbackPage() {
                       {(
                         [
                           ["", "Todos", colunas.progBase.length],
-                          ["pre", "Pré-aprovados", colunas.progBase.filter((x) => !x.prog?.verificado).length],
+                          ["pre", "Pendentes", colunas.progBase.filter((x) => !x.prog?.verificado).length],
                           ["aprovado", "Aprovados", colunas.progBase.filter((x) => !!x.prog?.verificado).length],
                         ] as const
                       ).map(([k, label, n]) => (
@@ -1010,7 +1010,7 @@ export default function FeedbackPage() {
                                 onChange={(e) => void verificar(x.prog!.id, e.target.checked)}
                                 className="h-3.5 w-3.5 accent-emerald-600"
                               />
-                              {x.prog.verificado ? "Aprovado" : "Pré-aprovado"}
+                              {x.prog.verificado ? "Aprovado" : "Aprovar"}
                             </label>
                             {x.prog.rotina ? (
                               <button
