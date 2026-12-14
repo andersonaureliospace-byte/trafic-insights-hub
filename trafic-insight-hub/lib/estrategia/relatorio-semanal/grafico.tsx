@@ -1,6 +1,6 @@
 // Dez/2026: imagem (PNG) do gráfico do Relatório semanal — os 7 dias da semana fechada (sem hoje), no mesmo visual
 // do gráfico do Hub (Feedback por print): Conversas no período, Custo por resultado no período, Resultado por dia
-// (área) e Custo por resultado por dia (barras + linha do CPA ideal). Gerada no servidor (next/og) e anexada ao
+// (área). Dez/2026: o Custo por resultado por dia saiu da imagem. Gerada no servidor (next/og) e anexada ao
 // feedback como print — vai no WhatsApp junto com a mensagem.
 
 import { ImageResponse } from "next/og";
@@ -9,7 +9,7 @@ import { FEEDBACK_BUCKET } from "@/lib/feedbacks/core";
 import type { Dia } from "./dados";
 
 const W = 1080;
-const H = 1270;
+const H = 830; // dez/2026: só os 2 números do período + Resultado por dia
 const NAVY = "#1c3458";
 const ROXO = "#7c78f0";
 const ROXO_CLARO = "#b9b6fa";
@@ -64,11 +64,6 @@ export async function graficoSemanaPng(o: { cliente: string; dias: Dia[]; ideal:
   const linha = curva(pts);
   const area = pts.length ? `${linha} L${pts[pts.length - 1].x} ${PH} L${pts[0].x} ${PH} Z` : "";
 
-  // --- barras: custo por resultado por dia
-  const cpas = dias.map((d) => (d.conv > 0 ? d.spend / d.conv : null));
-  const maxCpa = Math.max(1, ...cpas.map((c) => c ?? 0), o.ideal ?? 0) * 1.15;
-  const BH = 250;
-  const yIdeal = o.ideal != null ? Math.round(BH - (o.ideal / maxCpa) * BH) : null;
 
   const el = (
     <div style={{ display: "flex", flexDirection: "column", width: W, height: H, background: "#eef2f7", padding: 40, gap: 26, fontFamily: "Geist" }}>
@@ -114,29 +109,6 @@ export async function graficoSemanaPng(o: { cliente: string; dias: Dia[]; ideal:
         </div>
       </Cartao>
 
-      <Cartao titulo="Custo por resultado por dia" altura={430} extra={o.ideal != null ? `CPA ideal ${brl(o.ideal)}` : null}>
-        <div style={{ display: "flex", position: "relative", width: PW + 20, height: BH, marginTop: 60 }}>
-          <div style={{ display: "flex", width: PW + 20, height: BH, alignItems: "flex-end", justifyContent: "space-around" }}>
-            {cpas.map((c, i) => {
-              const h = c == null ? 0 : Math.max(6, Math.round((c / maxCpa) * BH));
-              return (
-                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 90 }}>
-                  <div style={{ display: "flex", fontSize: 22, fontWeight: 700, color: c == null ? CINZA : NAVY, marginBottom: 6 }}>{c == null ? "—" : brl(c, 0)}</div>
-                  <div style={{ display: "flex", width: 80, height: h, background: ROXO, borderRadius: 8 }} />
-                </div>
-              );
-            })}
-          </div>
-          {yIdeal != null ? (
-            <div style={{ display: "flex", position: "absolute", left: 0, top: yIdeal, width: PW + 20, height: 3, background: "#f87171" }} />
-          ) : null}
-        </div>
-        <div style={{ display: "flex", width: PW + 20, justifyContent: "space-around", marginTop: 14 }}>
-          {dias.map((d, i) => (
-            <div key={i} style={{ display: "flex", width: 90, justifyContent: "center", fontSize: 22, color: CINZA }}>{ddmm(d.date)}</div>
-          ))}
-        </div>
-      </Cartao>
     </div>
   );
 

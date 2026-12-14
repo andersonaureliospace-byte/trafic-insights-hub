@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getHubCtx } from "@/lib/hub-context";
 import { loadCarteira } from "@/lib/estrategia/auditorias/run";
 import { publicUrl } from "@/lib/feedbacks/core";
-import { dadosDaSemana, type Dia } from "@/lib/estrategia/relatorio-semanal/dados";
+import { dadosDaSemana, resumoFeito, type Dia } from "@/lib/estrategia/relatorio-semanal/dados";
+import { escreverRelatorio, fatosParaIA } from "@/lib/estrategia/relatorio-semanal/texto";
+import { CONTEXTO_SEMANA_KEY } from "@/lib/estrategia/relatorio-semanal/gerar";
 import { salvarGraficoSemana } from "@/lib/estrategia/relatorio-semanal/grafico";
 
 // Dez/2026: revisão dos Relatórios semanais pelo celular (/m/relatorios).
@@ -10,6 +12,7 @@ import { salvarGraficoSemana } from "@/lib/estrategia/relatorio-semanal/grafico"
 //   POST { id, acao: "texto", resumo }   → salva o texto editado
 //   POST { id, acao: "revisado", on }    → marca/desmarca como revisado (é o mesmo "Aprovado" do computador)
 //   POST { id, acao: "grafico" }         → (re)gera a imagem do gráfico dos 7 dias e anexa no feedback
+//   POST { id, acao: "refazer" }         → busca os números de novo, a IA reescreve o texto e refaz o gráfico (tira o "revisado")
 export const maxDuration = 60;
 
 type Row = {
@@ -113,6 +116,31 @@ export async function POST(request: Request) {
       const { error } = await ctx.db.from("client_feedbacks").update({ prints, updated_at: agora }).eq("id", id).eq("user_id", ctx.ownerId);
       if (error) throw new Error(error.message);
       return NextResponse.json({ ok: true, imagem: publicUrl(ctx.db as never, img.path) });
+    }
+
+    if (b.acao === "refazer") {
+      const accId = String(fb.ad_account_id).replace(/^act_/, "");
+      const [carteira, token, ctxRow] = await Promise.all([
+        loadCarteira(ctx.db, ctx.ownerId),
+        ctx.token(),
+        ctx.db.from("user_ui_prefs").select("pref_value").eq("user_id", ctx.ownerId).eq("pref_key", CONTEXTO_SEMANA_KEY).maybeSingle(),
+      ]);
+      const acc = carteira.find((a) => a.id === accId);
+      const c = ctxRow.data?.pref_value as { texto?: string; em?: string } | null;
+      const contexto = c?.texto && c.em && Date.now() - Date.parse(c.em) < 8 * 86_400_000 ? c.texto : null;
+      const dados = await dadosDaSemana(token, accId, ymdSP(fb.created_at));
+      const cliente = fb.client_name ?? acc?.name ?? accId;
+      const gestor = acc?.responsible ?? null;
+      const texto = await escreverRelatorio({ cliente, gestor, dados, contexto });
+      const ideal = acc?.cpaTarget ?? null;
+      const img = await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal });
+      const atuais = (fb.prints ?? []).filter((p) => !/-relatorio\.png$/.test(p.path));
+      const base = { resumo: texto, prints: [img, ...atuais], updated_at: agora, verified_at: null };
+      const extra = { ia_texto: texto, dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente, gestor, dados, contexto }), contexto, cpaIdeal: ideal } };
+      let up = await ctx.db.from("client_feedbacks").update({ ...base, ...extra }).eq("id", id).eq("user_id", ctx.ownerId);
+      if (up.error && /ia_texto|dados|column/i.test(up.error.message)) up = await ctx.db.from("client_feedbacks").update(base).eq("id", id).eq("user_id", ctx.ownerId);
+      if (up.error) throw new Error(up.error.message);
+      return NextResponse.json({ ok: true, texto, imagem: publicUrl(ctx.db as never, img.path) });
     }
 
     throw new Error("Ação inválida.");

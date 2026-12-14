@@ -10,19 +10,19 @@ type Filtro = "pendentes" | "revisados" | "todos";
 
 async function api(body: Record<string, unknown>) {
   const r = await fetch("/api/estrategia/relatorio-semanal/revisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = (await r.json().catch(() => ({ error: "O servidor demorou demais. Tente de novo." }))) as { error?: string; imagem?: string };
+  const j = (await r.json().catch(() => ({ error: "O servidor demorou demais. Tente de novo." }))) as { error?: string; imagem?: string; texto?: string };
   if (!r.ok || j.error) throw new Error(j.error ?? "Não deu certo.");
   return j;
 }
 
 function Cartao({ item, onMuda }: { item: Item; onMuda: (i: Item) => void }) {
   const [texto, setTexto] = useState(item.texto);
-  const [ocupado, setOcupado] = useState<null | "salvar" | "revisado" | "grafico">(null);
+  const [ocupado, setOcupado] = useState<null | "salvar" | "revisado" | "grafico" | "refazer">(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const mudou = texto.trim() !== item.texto.trim();
 
-  async function rodar(qual: "salvar" | "revisado" | "grafico", fn: () => Promise<void>) {
+  async function rodar(qual: "salvar" | "revisado" | "grafico" | "refazer", fn: () => Promise<void>) {
     setOcupado(qual);
     setErro(null);
     setOk(null);
@@ -55,6 +55,15 @@ function Cartao({ item, onMuda }: { item: Item; onMuda: (i: Item) => void }) {
       onMuda({ ...item, texto, imagem: j.imagem ? `${j.imagem}?v=${Date.now()}` : item.imagem });
     });
 
+  const refazer = () =>
+    rodar("refazer", async () => {
+      const j = await api({ id: item.id, acao: "refazer" });
+      const novo = j.texto ?? texto;
+      setTexto(novo);
+      onMuda({ ...item, texto: novo, revisado: false, imagem: j.imagem ? `${j.imagem}?v=${Date.now()}` : item.imagem });
+      setOk("Texto e gráfico refeitos");
+    });
+
   return (
     <div className={`rounded-2xl border bg-white p-4 shadow-sm ${item.revisado ? "border-emerald-300" : "border-slate-200"}`}>
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -70,9 +79,14 @@ function Cartao({ item, onMuda }: { item: Item; onMuda: (i: Item) => void }) {
       ) : (
         <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">Sem gráfico anexado</div>
       )}
-      <button type="button" onClick={grafico} disabled={!!ocupado} className="mt-1 text-xs font-medium text-indigo-600 disabled:opacity-50">
-        {ocupado === "grafico" ? "Gerando gráfico..." : item.imagem ? "↻ Refazer gráfico" : "📊 Gerar gráfico"}
-      </button>
+      <div className="mt-1 flex gap-4">
+        <button type="button" onClick={grafico} disabled={!!ocupado} className="text-xs font-medium text-indigo-600 disabled:opacity-50">
+          {ocupado === "grafico" ? "Gerando gráfico..." : item.imagem ? "↻ Refazer gráfico" : "📊 Gerar gráfico"}
+        </button>
+        <button type="button" onClick={refazer} disabled={!!ocupado} className="text-xs font-medium text-indigo-600 disabled:opacity-50">
+          {ocupado === "refazer" ? "A IA está reescrevendo..." : "✨ Refazer texto e gráfico"}
+        </button>
+      </div>
 
       <textarea
         value={texto}
