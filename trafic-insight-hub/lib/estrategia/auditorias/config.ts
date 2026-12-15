@@ -21,7 +21,8 @@ export type CheckId =
   | "otimizacao"
   | "ofertas"
   | "limpeza"
-  | "relatorio_semanal";
+  | "relatorio_semanal"
+  | "demandas";
 
 export interface CheckInfo {
   id: CheckId;
@@ -129,6 +130,15 @@ CHECKS.push({
 });
 
 CHECKS.push({
+  id: "demandas",
+  name: "Demandas dos gestores",
+  what:
+    "Confere pela API da Meta as demandas abertas (Relacionamento → Demandas): orçamento diário no valor pedido, oferta com criativo ativo e, no CPA alto, se o gestor mexeu na conta depois do aviso. O que bateu vira Concluída. O resumo vai só pro SEU WhatsApp.",
+  when: "Todo dia às 16h (e 16h15 pro que não coube)",
+  calls: "1 a 3 por conta com demanda aberta",
+});
+
+CHECKS.push({
   id: "limpeza",
   name: "Limpeza da madrugada",
   what:
@@ -214,6 +224,9 @@ const AGENDA: Array<[number, Job]> = [
   // Dez/2026: relatório semanal — segunda, batidas de 15 min de 01h a 06h45; cada uma gera o que der (sem duplicar).
   // Fica POR ÚLTIMO na agenda: em cada batida roda depois das outras conferências e só usa o tempo que sobrar.
   ...Array.from({ length: 24 }, (_, i) => [hm(1) + i * 15, { check: "relatorio_semanal", lot: 0, lots: 1, days: [1] }] as [number, Job]),
+  // Dez/2026: demandas dos gestores — confere às 16h; às 16h15 só o que sobrou (lot 1)
+  [hm(16), { check: "demandas", lot: 0, lots: 1 }],
+  [hm(16, 15), { check: "demandas", lot: 1, lots: 2 }],
 ];
 
 export function jobsAt(minuteOfDay: number, weekday?: number): Job[] {
@@ -255,6 +268,7 @@ const CALLS_PER_ACCOUNT: Record<CheckId, number> = {
   ofertas: 0,
   limpeza: 3,
   relatorio_semanal: 0, // conta à parte (2 a 4 por conta, só na segunda de madrugada)
+  demandas: 0, // conta à parte (só contas com demanda aberta)
 };
 export function estimatedCallsByHour(accounts: number, enabled: (c: CheckId) => boolean): number[] {
   const out = Array.from({ length: 24 }, () => 0);

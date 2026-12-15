@@ -276,6 +276,7 @@ export function EstrategiaShell({
                   <Grupo
                     label="Relacionamento"
                     itens={[
+                      { href: "/estrategia/demandas-gestores", label: "Demandas", desc: "O que foi pedido aos gestores, conferido pela API" },
                       { href: "/estrategia/solicitacoes", label: "Solicitações", desc: "Artes, vídeos e copys pedidos" },
                       { href: "/estrategia/lembretes", label: "Lembretes", desc: "O que combinar e cobrar" },
                       { href: "/estrategia/feedback", label: "Feedback", desc: "Mensagens da semana pros clientes" },

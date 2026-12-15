@@ -5,6 +5,7 @@ import { COLUNA_LABEL, faltandoNaLeitura } from "@/lib/offers/obrigatorias";
 import { loadGestorNumbers } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
+import { criarDemandas, type NovaDemanda, type OfertaKind } from "@/lib/estrategia/demandas-gestor";
 
 // Dez/2026: atalho "Avisar gestor" da aba Ofertas (uma conta ou várias de uma vez). Usa a ÚLTIMA LEITURA da tela
 // (conjuntos ativos agora) e manda NA HORA, no WhatsApp pessoal de cada responsável (Configurações → Gestores),
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
 
     const results: Result[] = [];
     const porGestor = new Map<string, { nome: string; numero: string; linhas: string[]; ids: string[] }>();
+    const demandas = new Map<string, NovaDemanda>(); // Dez/2026: cada aviso vira demanda (Relacionamento → Demandas)
     for (const id of ids) {
       const b = binds.get(id);
       if (!b) { results.push({ accountId: id, ok: false, error: "Conta não encontrada na carteira." }); continue; }
@@ -49,6 +51,8 @@ export async function POST(request: Request) {
       g.linhas.push(`A conta *${b.client_name ?? id}* está sem criativos de ${falta} no momento.`);
       g.ids.push(id);
       porGestor.set(numero, g);
+      const kinds = missing.map((m) => (m === "geral" && b.priority === "inauguracao" ? "inauguracao" : m)) as OfertaKind[];
+      demandas.set(id, { ad_account_id: id, client_name: (b.client_name as string | null) ?? null, responsavel: responsible, tipo: "oferta", titulo: `Ativar criativos de ${falta}`, alvo: { ofertas: kinds } });
     }
 
     if (porGestor.size) {
@@ -64,6 +68,8 @@ export async function POST(request: Request) {
       }
     }
     const ok = results.filter((r) => r.ok);
+    const novas = ok.map((r) => demandas.get(r.accountId)).filter((x): x is NovaDemanda => !!x);
+    if (novas.length) await criarDemandas(ctx.db, ctx.ownerId, novas).catch(() => 0); // sem a tabela (SQL 0064) o aviso sai do mesmo jeito
     // compatível com o botão de uma conta só
     if (ids.length === 1 && !ok.length) return NextResponse.json({ error: results[0]?.error ?? "Não foi possível avisar." }, { status: 400 });
     return NextResponse.json({ ok: ok.length > 0, to: ok[0]?.to, results, gestores: [...porGestor.values()].map((g) => g.nome) });

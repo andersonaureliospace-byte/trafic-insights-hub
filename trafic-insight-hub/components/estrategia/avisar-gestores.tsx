@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { calendarSP } from "@/lib/estrategia/calc";
+import { calendarSP, INVEST_BAIXO_PCT } from "@/lib/estrategia/calc";
+import type { NovaDemanda } from "@/lib/estrategia/demandas-gestor";
 import { Btn } from "./ui";
 import type { Linha } from "./use-carteira";
 
@@ -20,13 +21,35 @@ export interface LinhaAviso {
 // Etapa 308: só avisa investimento atrasado a partir de R$ 100 abaixo do ideal até ontem.
 const AVISO_INVEST_MIN = 100;
 
-type Metrica = "invest" | "acima" | "cpa";
+type Metrica = "invest" | "diario" | "acima" | "cpa";
+// Dez/2026: cada linha do aviso também vira uma demanda (Relacionamento → Demandas), conferida pela API da Meta
+type Item = { l: Linha; linha: string; demanda: NovaDemanda };
+const base = (l: Linha) => ({ ad_account_id: l.id, client_name: l.name, responsavel: l.responsible ?? null });
 interface Group {
   id: string;
   name: string;
 }
 
 const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+// Dez/2026 (15/12): plano pra recuperar o investimento atrasado — cada dia investe o ritmo médio (verba ÷ dias do mês)
+// em dobro até cobrir o atraso; o último dia leva o ritmo + o que sobrou. Ex.: ritmo R$ 98, atraso R$ 228 →
+// hoje R$ 196 · amanhã R$ 196 · depois de amanhã R$ 130. Se não couber nos dias que restam, divide o atraso por eles.
+function planoRecuperar(ritmo: number, atraso: number, restam: number): number[] {
+  if (ritmo <= 0 || atraso <= 0 || restam <= 0) return [];
+  const dias = Math.ceil(atraso / ritmo);
+  if (dias > restam) return Array.from({ length: restam }, () => ritmo + atraso / restam);
+  const out: number[] = [];
+  let falta = atraso;
+  for (let i = 0; i < dias; i++) {
+    const extra = Math.min(ritmo, falta);
+    out.push(ritmo + extra);
+    falta -= extra;
+  }
+  return out;
+}
+const NOMES_DIA = ["hoje", "amanhã", "depois de amanhã"];
+const ROTULO_FIM = "Quando ajustar isso na conta, me dá o OK pra eu conferir.";
+
 const brl0 = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(Math.round(v));
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const SEM = "Sem responsável";
@@ -45,7 +68,7 @@ export function AvisarGestores({
   // Mesmo dia em que os números foram buscados (ver Acompanhamento) — o "até ontem" tem que bater com a meta do período.
   const cal = useMemo(() => calendarSP(dataAt ? new Date(dataAt) : undefined), [dataAt]);
   const mes = useMemo(() => new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "America/Sao_Paulo" }).format(new Date()), []);
-  const [metricas, setMetricas] = useState<Set<Metrica>>(new Set(["invest", "acima", "cpa"]));
+  const [metricas, setMetricas] = useState<Set<Metrica>>(new Set(["invest", "diario", "acima", "cpa"]));
   const gestoresDasContas = useMemo(
     () => [...new Set(linhas.map((x) => x.l.responsible).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [linhas],
@@ -59,6 +82,7 @@ export function AvisarGestores({
   const [textos, setTextos] = useState<Record<string, string>>({}); // editados à mão (por gestor / grupo)
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<Array<{ para: string; ok: boolean; erro?: string }> | null>(null);
+  const [demandasMsg, setDemandasMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   // quem tem WhatsApp cadastrado em Gestores
@@ -76,7 +100,7 @@ export function AvisarGestores({
   const invest = useMemo(() => {
     const passed = cal.day - 1;
     const restam = cal.daysInMonth - cal.day + 1;
-    const itens: Array<{ l: Linha; linha: string }> = [];
+    const itens: Item[] = [];
     const fora: string[] = [];
     for (const { l } of linhas) {
       if (!l.monthly || l.monthly <= 0 || !l.nums) {
@@ -91,20 +115,51 @@ export function AvisarGestores({
         fora.push(`${l.name} (em dia)`);
         continue;
       }
-      const porDia = Math.max(0, l.monthly - gasto) / restam;
+      const ritmo = l.monthly / cal.daysInMonth;
+      const plano = planoRecuperar(ritmo, atraso, restam);
+      const dias = plano.map((v, i) => `${NOMES_DIA[i] ?? `dia ${i + 1}`} ${brl0(v)}`).join(" · ");
       itens.push({
         l,
-        linha: `• ${l.name} — ${brl0(atraso)} abaixo · ${brl0(porDia)}/dia pra fechar o mês`,
+        linha: `• ${l.name} — ${brl0(atraso)} abaixo · Invista: ${dias}`,
+        demanda: { ...base(l), tipo: "invest_baixo", titulo: `Orçamento diário de pelo menos ${brl0(plano[0] ?? ritmo)} (${brl0(atraso)} abaixo da meta do mês)`, alvo: { orcamento_min: Math.round(plano[0] ?? ritmo) } },
       });
     }
     return { itens, fora };
   }, [linhas, cal]);
 
   // Etapa 332: investimento ACIMA da meta do mês até ontem (mesma folga de R$ 100) — pra segurar o ritmo
+  // Dez/2026: orçamento de hoje abaixo de 60% do ritmo médio (verba ÷ dias do mês) — conta que não entrou no "abaixo da meta"
+  const diario = useMemo(() => {
+    const itens: Item[] = [];
+    const fora: string[] = [];
+    const jaNoMensal = new Set(invest.itens.map((x) => x.l.id));
+    for (const { l } of linhas) {
+      if (!l.monthly || l.monthly <= 0) {
+        fora.push(`${l.name} (sem meta)`);
+        continue;
+      }
+      if (typeof l.dailyBudget !== "number") {
+        fora.push(`${l.name} (orçamento de hoje não carregou)`);
+        continue;
+      }
+      const ritmo = l.monthly / cal.daysInMonth;
+      if (l.dailyBudget >= ritmo * INVEST_BAIXO_PCT || jaNoMensal.has(l.id)) {
+        fora.push(`${l.name} (${jaNoMensal.has(l.id) ? "já no abaixo da meta" : "ok"})`);
+        continue;
+      }
+      itens.push({
+        l,
+        linha: `• ${l.name} — orçamento de hoje ${brl0(l.dailyBudget)} · ajuste pra ${brl0(ritmo)}/dia`,
+        demanda: { ...base(l), tipo: "invest_diario", titulo: `Orçamento diário de pelo menos ${brl0(ritmo)} (ritmo médio)`, alvo: { orcamento_min: Math.round(ritmo) } },
+      });
+    }
+    return { itens, fora };
+  }, [linhas, cal, invest]);
+
   const acima = useMemo(() => {
     const passed = cal.day - 1;
     const restam = cal.daysInMonth - cal.day + 1;
-    const itens: Array<{ l: Linha; linha: string }> = [];
+    const itens: Item[] = [];
     const fora: string[] = [];
     for (const { l } of linhas) {
       if (!l.monthly || l.monthly <= 0 || !l.nums) {
@@ -121,29 +176,31 @@ export function AvisarGestores({
       const porDia = Math.max(0, l.monthly - gasto) / restam;
       itens.push({
         l,
-        linha: `• ${l.name} — ${brl0(excesso)} acima · ${brl0(porDia)}/dia pra fechar o mês`,
+        linha: `• ${l.name} — ${brl0(excesso)} acima · reduza pra ${brl0(porDia)}/dia`,
+        demanda: { ...base(l), tipo: "invest_acima", titulo: `Orçamento diário de no máximo ${brl0(porDia)} (${brl0(excesso)} acima da meta do mês)`, alvo: { orcamento_max: Math.round(porDia) } },
       });
     }
     return { itens, fora };
   }, [linhas, cal]);
 
   const cpa = useMemo(() => {
-    const itens: Array<{ l: Linha; linha: string }> = [];
+    const itens: Item[] = [];
     const fora: string[] = [];
+    const cpaDem = (l: Linha, titulo: string): NovaDemanda => ({ ...base(l), tipo: "cpa", titulo, alvo: {} }); // "desde" = hora em que a demanda é criada
     for (const { l, cpa: c, spend, leads } of linhas) {
       const nLeads = leads != null ? ` · ${Math.round(leads)} lead${Math.round(leads) === 1 ? "" : "s"}` : "";
       if (c === Infinity) {
-        itens.push({ l, linha: `• ${l.name} — ${brl(spend ?? 0)} gastos sem lead` });
+        itens.push({ l, linha: `• ${l.name} — ${brl(spend ?? 0)} gastos sem lead`, demanda: cpaDem(l, `Otimizar: ${brl(spend ?? 0)} gastos sem conversa (${periodLabel})`) });
         continue;
       }
       if (c == null || l.cpaTarget == null || c <= l.cpaTarget) {
         fora.push(`${l.name} (${c == null ? "sem gasto" : l.cpaTarget == null ? "sem CPA ideal" : "CPA ok"})`);
         continue;
       }
-      itens.push({ l, linha: `• ${l.name} — CPA ${brl(c)} (ideal ${brl(l.cpaTarget)})${nLeads}` });
+      itens.push({ l, linha: `• ${l.name} — CPA ${brl(c)} (ideal ${brl(l.cpaTarget)})${nLeads}`, demanda: cpaDem(l, `Otimizar: CPA ${brl(c)} (ideal ${brl(l.cpaTarget)}, ${periodLabel})`) });
     }
     return { itens, fora };
-  }, [linhas]);
+  }, [linhas, periodLabel]);
 
   // ---- monta as mensagens: uma por gestor (só as contas dele) e, se ligado, uma pro grupo separada por gestor ----
   const GRUPO = "__grupo__";
@@ -152,20 +209,29 @@ export function AvisarGestores({
       const out: string[] = [];
       const de = (x: { l: Linha }) => (x.l.responsible ?? SEM) === g;
       const inv = metricas.has("invest") ? invest.itens.filter(de) : [];
+      const di = metricas.has("diario") ? diario.itens.filter(de) : [];
       const ac = metricas.has("acima") ? acima.itens.filter(de) : [];
       const cp = metricas.has("cpa") ? cpa.itens.filter(de) : [];
       if (inv.length) out.push(`${titulo(`Investimento abaixo da meta (${mes})`)}\n${inv.map((x) => x.linha).join("\n")}`);
+      if (di.length) out.push(`${titulo("Orçamento de hoje abaixo do ritmo")}\n${di.map((x) => x.linha).join("\n")}`);
       if (ac.length) out.push(`${titulo(`Investimento acima da meta (${mes})`)}\n${ac.map((x) => x.linha).join("\n")}`);
       if (cp.length) out.push(`${titulo(`CPA alto (${periodLabel})`)}\n${cp.map((x) => x.linha).join("\n")}`);
       return out;
     },
-    [metricas, invest, acima, cpa, mes, periodLabel],
+    [metricas, invest, diario, acima, cpa, mes, periodLabel],
   );
   const msgs = useMemo(() => {
     const list: Array<{ key: string; para: string; text: string }> = [];
     for (const g of [...paraGestores].sort((a, b) => a.localeCompare(b, "pt-BR"))) {
       const s = secoes(g, (t) => `*${t}*`);
-      if (s.length) list.push({ key: g, para: `👤 ${g}`, text: `Oi, ${g.split(" ")[0]}! 📊 Suas contas pra olhar:\n\n${s.join("\n\n")}` });
+      if (!s.length) continue;
+      const nome = g.split(" ")[0];
+      // só investimento abaixo: a mensagem direta que o Anderson usa; com outras métricas, o formato com títulos
+      const soInvest = metricas.has("invest") && s.length === 1 && s[0].startsWith(`*Investimento abaixo`);
+      const text = soInvest
+        ? `Oi, ${nome}! Essas contas estão com o investimento abaixo da meta:\n\n${s[0].split("\n").slice(1).join("\n")}\n\n${ROTULO_FIM}`
+        : `Oi, ${nome}! 📊 Suas contas pra olhar:\n\n${s.join("\n\n")}\n\n${ROTULO_FIM}`;
+      list.push({ key: g, para: `👤 ${g}`, text });
     }
     if (usarGrupo) {
       const gs = [...new Set(linhas.map((x) => x.l.responsible ?? SEM))].sort((a, b) => (a === SEM ? 1 : b === SEM ? -1 : a.localeCompare(b, "pt-BR")));
@@ -178,7 +244,7 @@ export function AvisarGestores({
         });
     }
     return list.map((m) => ({ ...m, text: textos[m.key] ?? m.text, editado: m.key in textos }));
-  }, [paraGestores, usarGrupo, grupo, linhas, secoes, textos]);
+  }, [paraGestores, usarGrupo, grupo, linhas, secoes, textos, metricas]);
 
   async function carregarGrupos() {
     if (groups) return;
@@ -204,7 +270,25 @@ export function AvisarGestores({
         body: JSON.stringify({ mensagens }),
       }).then((x) => x.json());
       if (r.error) throw new Error(r.error);
-      setResultado(r.resultados ?? []);
+      const res = (r.resultados ?? []) as Array<{ para: string; ok: boolean; erro?: string }>;
+      setResultado(res);
+      // Dez/2026: o que foi pedido vira demanda (só das mensagens que saíram)
+      const okGestor = new Set(res.filter((x) => x.ok && x.para !== "grupo").map((x) => x.para));
+      const okGrupo = res.some((x) => x.ok && x.para === "grupo");
+      const todas = [
+        ...(metricas.has("invest") ? invest.itens : []),
+        ...(metricas.has("diario") ? diario.itens : []),
+        ...(metricas.has("acima") ? acima.itens : []),
+        ...(metricas.has("cpa") ? cpa.itens : []),
+      ].filter((x) => okGrupo || okGestor.has(x.l.responsible ?? SEM));
+      if (todas.length) {
+        const agora = new Date().toISOString();
+        const itens = todas.map((x) => (x.demanda.tipo === "cpa" ? { ...x.demanda, alvo: { desde: agora } } : x.demanda));
+        const d = await fetch("/api/estrategia/demandas-gestores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "criar", itens }) })
+          .then((x) => x.json())
+          .catch(() => ({ error: "não deu pra salvar" }));
+        setDemandasMsg(d.error ? `As demandas não foram salvas: ${d.error}` : `📋 ${d.criadas ?? itens.length} demanda(s) em Relacionamento → Demandas`);
+      }
     } catch (e) {
       setErro((e as Error).message);
     }
@@ -239,7 +323,7 @@ export function AvisarGestores({
       else n.add(g);
       return n;
     });
-  const foraTodos = [...(metricas.has("invest") ? invest.fora.map((f) => `Investimento: ${f}`) : []), ...(metricas.has("acima") ? acima.fora.map((f) => `Acima da meta: ${f}`) : []), ...(metricas.has("cpa") ? cpa.fora.map((f) => `CPA: ${f}`) : [])];
+  const foraTodos = [...(metricas.has("invest") ? invest.fora.map((f) => `Investimento: ${f}`) : []), ...(metricas.has("diario") ? diario.fora.filter((f) => !/\(ok\)|já no abaixo/.test(f)).map((f) => `Orçamento de hoje: ${f}`) : []), ...(metricas.has("acima") ? acima.fora.map((f) => `Acima da meta: ${f}`) : []), ...(metricas.has("cpa") ? cpa.fora.map((f) => `CPA: ${f}`) : [])];
   const shownGroups = (groups ?? []).filter((g) => flat(g.name).includes(flat(gq))).slice(0, 60);
   const chip = (on: boolean) =>
     `rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-zinc-300 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5"}`;
@@ -258,6 +342,9 @@ export function AvisarGestores({
             <div className="flex flex-wrap gap-2">
               <button className={chip(metricas.has("invest"))} aria-pressed={metricas.has("invest")} onClick={() => toggleM("invest")}>
                 Investimento abaixo da meta · {invest.itens.length}
+              </button>
+              <button className={chip(metricas.has("diario"))} aria-pressed={metricas.has("diario")} onClick={() => toggleM("diario")}>
+                Orçamento de hoje abaixo do ritmo · {diario.itens.length}
               </button>
               <button className={chip(metricas.has("acima"))} aria-pressed={metricas.has("acima")} onClick={() => toggleM("acima")}>
                 Investimento acima da meta · {acima.itens.length}
@@ -376,6 +463,7 @@ export function AvisarGestores({
                 ))}
               </ul>
             ) : null}
+            {demandasMsg ? <div className="text-xs font-medium text-blue-700 dark:text-blue-300">{demandasMsg}</div> : null}
           </div>
 
           {foraTodos.length > 0 ? (

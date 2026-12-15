@@ -35,6 +35,7 @@ import { runOtimizacao } from "./otimizacao";
 import { runOfertasFaltando } from "./ofertas";
 import { runLimpeza } from "./limpeza";
 import { gerarRelatorios } from "@/lib/estrategia/relatorio-semanal/gerar";
+import { conferirDemandas, avisoDemandas } from "@/lib/estrategia/demandas-gestor";
 import { tarefasDeAlertas } from "@/lib/estrategia/demandas";
 import { calendarSP } from "@/lib/estrategia/calc";
 import { getMasterId } from "@/lib/master";
@@ -204,6 +205,13 @@ export async function runTick(db: SupabaseClient, userId: string, opts: { minute
             // a carteira toda; cada batida gera o que couber e as próximas continuam (não duplica)
             const r = await gerarRelatorios(db, userId, t, carteira, { deadlineMs: deadline });
             res = { findings: [], calls: r.tentadas.length * 3, skipped: r.faltam, errors: r.erros.map((x) => `${x.cliente}: ${x.erro}`), count: r.criados.length, checked: r.tentadas.length };
+            break;
+          }
+          case "demandas": {
+            // 16h confere tudo e manda o resumo pro seu WhatsApp; 16h15 só o que não coube (e avisa só se concluiu algo)
+            const r = await conferirDemandas(db, userId, t, { deadlineMs: deadline - 8_000 });
+            const erroAviso = await avisoDemandas(db, userId, cfg.myWhatsapp ?? null, r, j.lot === 0).catch((e) => `aviso: ${(e as Error).message.slice(0, 150)}`);
+            res = { findings: [], calls: r.conferidas, skipped: r.faltam, errors: [...r.erros, ...(erroAviso ? [erroAviso] : [])], count: r.concluidas.length, checked: r.conferidas };
             break;
           }
           default:
