@@ -79,7 +79,7 @@ export const CHECKS: CheckInfo[] = [
   {
     id: "verba_diaria",
     name: "Investimento diário baixo",
-    what: "Orçamento diário ligado em 70% ou menos do Ritmo.",
+    what: "Orçamento diário ligado abaixo de 90% do Ritmo.",
     when: "16h–16h30",
     calls: "2 por conta",
   },
@@ -142,7 +142,7 @@ CHECKS.push({
   id: "limpeza",
   name: "Limpeza da madrugada",
   what:
-    "Pausa o CONJUNTO ligado em que todos os criativos já estão pausados, e a CAMPANHA ligada em que todos os conjuntos já estão pausados. Só mexe no que já não estava entregando; conjunto/campanha sem nenhum filho (em montagem) fica de fora. Vai no resumo da manhã.",
+    "Pausa o CONJUNTO ligado em que todos os criativos já estão pausados ou cuja campanha está pausada, e a CAMPANHA ligada em que todos os conjuntos já estão pausados. Só mexe no que já não estava entregando; conjunto/campanha sem nenhum filho (em montagem) fica de fora. Não manda aviso.",
   when: "02h (3 lotes de 15 min)",
   calls: "3 por conta + 1 por pausa",
 });

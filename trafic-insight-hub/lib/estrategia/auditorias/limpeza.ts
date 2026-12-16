@@ -1,9 +1,10 @@
 // Dez/2026: "Limpeza da madrugada" — 1x por dia (02h, em 3 lotes de 15 min). Em cada conta da carteira:
-//   1) CONJUNTO ligado em que TODOS os criativos (anúncios) estão pausados → pausa o conjunto;
+//   1) CONJUNTO ligado em que TODOS os criativos (anúncios) estão pausados, OU cuja CAMPANHA está pausada → pausa o conjunto
+//      (dez/2026, 15/12: + campanha pausada);
 //   2) CAMPANHA ligada em que TODOS os conjuntos estão pausados (contando os pausados no passo 1) → pausa a campanha.
 // Só mexe no que já não estava entregando (nada que esteja rodando é pausado). Conjunto/campanha sem nenhum filho
 // (recém-criado, em montagem) fica de fora. Arquivados/excluídos não contam. Pausas uma de cada vez (1,5 s entre elas).
-// Vai no resumo da manhã: 1 linha por conta com o que foi pausado.
+// Dez/2026 (15/12): NÃO notifica mais (pedido do Anderson) — só pausa. O total fica no registro das Auditorias.
 
 import { metaGetAll } from "@/lib/meta/client";
 import { setEntitiesStatusSequential } from "@/lib/meta/status";
@@ -17,12 +18,12 @@ type Adset = { id: string; name?: string; status?: string; campaign_id?: string 
 type Ad = { id: string; status?: string; adset_id?: string };
 
 export async function runLimpeza(token: string, accounts: Acc[], deadline: number): Promise<CheckResult> {
-  const findings: Finding[] = [];
+  const findings: Finding[] = []; // fica vazio: a limpeza não avisa ninguém
+  let pausados = 0;
   const errors: string[] = [];
   let calls = 0;
   let skipped = 0;
   let checked = 0;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
   for (const a of accounts) {
     if (Date.now() > deadline) { skipped++; continue; }
@@ -46,8 +47,10 @@ export async function runLimpeza(token: string, accounts: Acc[], deadline: numbe
         if (!ad.adset_id || !VIVO.has(ad.status ?? "")) continue;
         adsPorConjunto.set(ad.adset_id, [...(adsPorConjunto.get(ad.adset_id) ?? []), ad]);
       }
+      const campPausada = new Set(camps.filter((c) => c.status === "PAUSED").map((c) => c.id));
       const pausarConjuntos = adsets.filter((s) => {
         if (s.status !== "ACTIVE") return false;
+        if (s.campaign_id && campPausada.has(s.campaign_id)) return true; // campanha pausada: o conjunto já não roda
         const filhos = adsPorConjunto.get(s.id) ?? [];
         return filhos.length > 0 && filhos.every((x) => x.status === "PAUSED");
       });
@@ -73,18 +76,12 @@ export async function runLimpeza(token: string, accounts: Acc[], deadline: numbe
       const res = await setEntitiesStatusSequential(token, itens.map(({ id, type }) => ({ id, type })), "PAUSED", 1500);
       calls += itens.length;
 
-      const ok = (type: "adset" | "campaign") => itens.filter((it, i) => it.type === type && res[i]?.ok).map((it) => it.name);
+      pausados += res.filter((r) => r?.ok).length;
       const falhou = itens.filter((_, i) => !res[i]?.ok);
-      const partes: string[] = [];
-      const cps = ok("campaign");
-      const cjs = ok("adset");
-      if (cps.length) partes.push(`${cps.length} campanha(s) sem conjunto ligado: ${cps.join(", ")}`);
-      if (cjs.length) partes.push(`${cjs.length} conjunto(s) sem criativo ligado: ${cjs.join(", ")}`);
-      if (falhou.length) partes.push(`⚠️ não pausou: ${falhou.map((f) => f.name).join(", ")}`);
-      findings.push({ check: "limpeza", acc: a, line: `Pausado na limpeza — ${partes.join(" · ")}`, dedupe: `limpeza:${a.id}:${today}` });
+      if (falhou.length) errors.push(`${a.name}: não pausou ${falhou.map((f) => f.name).join(", ")}`.slice(0, 200));
     } catch (e) {
       errors.push(`${a.name}: ${(e as Error).message.slice(0, 160)}`);
     }
   }
-  return { findings, calls, skipped, errors, checked };
+  return { findings, calls, skipped, errors, checked, count: pausados };
 }

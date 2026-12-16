@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { calendarSP, INVEST_BAIXO_PCT } from "@/lib/estrategia/calc";
+import { calendarSP } from "@/lib/estrategia/calc";
 import type { NovaDemanda } from "@/lib/estrategia/demandas-gestor";
 import { Btn } from "./ui";
 import type { Linha } from "./use-carteira";
@@ -20,6 +20,8 @@ export interface LinhaAviso {
 
 // Etapa 308: só avisa investimento atrasado a partir de R$ 100 abaixo do ideal até ontem.
 const AVISO_INVEST_MIN = 100;
+// Dez/2026: orçamento de hoje abaixo de 90% do ritmo médio entra no aviso (mesmo corte da Auditoria, lib/alerts/low-budget.ts)
+const LOW_BUDGET_RATIO = 0.9;
 
 type Metrica = "invest" | "diario" | "acima" | "cpa";
 // Dez/2026: cada linha do aviso também vira uma demanda (Relacionamento → Demandas), conferida pela API da Meta
@@ -128,7 +130,7 @@ export function AvisarGestores({
   }, [linhas, cal]);
 
   // Etapa 332: investimento ACIMA da meta do mês até ontem (mesma folga de R$ 100) — pra segurar o ritmo
-  // Dez/2026: orçamento de hoje abaixo de 60% do ritmo médio (verba ÷ dias do mês) — conta que não entrou no "abaixo da meta"
+  // Dez/2026: orçamento de hoje abaixo de 90% do ritmo médio (verba ÷ dias do mês) — conta que não entrou no "abaixo da meta"
   const diario = useMemo(() => {
     const itens: Item[] = [];
     const fora: string[] = [];
@@ -143,7 +145,7 @@ export function AvisarGestores({
         continue;
       }
       const ritmo = l.monthly / cal.daysInMonth;
-      if (l.dailyBudget >= ritmo * INVEST_BAIXO_PCT || jaNoMensal.has(l.id)) {
+      if (l.dailyBudget >= ritmo * LOW_BUDGET_RATIO || jaNoMensal.has(l.id)) { // mesma regra da Auditoria: abaixo de 90%
         fora.push(`${l.name} (${jaNoMensal.has(l.id) ? "já no abaixo da meta" : "ok"})`);
         continue;
       }
