@@ -5,7 +5,9 @@
 // existia) e, desde a Etapa 65, também "[TRÁFEGO]" (com ou sem acento), a
 // pedido explícito: campanha com essa tag no nome não deve aparecer em
 // nenhuma métrica/tela do Painel, igual [VAGA] já não aparecia.
-export const isVaga = (name?: string) => !!name && /(vaga|seguidores|tr[aá]fego)/i.test(name);
+// Dez/2026 (16/12): "tráfego" no NOME não tira mais a campanha do resultado — Tráfego pro WhatsApp (ex.: "PROMO | TRÁFEGO |
+// IVS RIO BRANCO 01") conta as conversas; Tráfego pro perfil/site continua fora pelo objetivo + tipo de resultado.
+export const isVaga = (name?: string) => !!name && /(vaga|seguidores)/i.test(name);
 
 // Etapa 84: só "vaga" fica fora do INVESTIMENTO por nome. Seguidores e
 // [TRÁFEGO] (que isVaga também pega) contam no investimento — só não entram em
