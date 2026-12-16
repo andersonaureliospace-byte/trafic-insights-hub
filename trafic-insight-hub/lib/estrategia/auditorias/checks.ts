@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { metaGet, metaGetAll, spDate } from "@/lib/meta/client";
 import { getAccountInsight, getAdAccounts, notStartedYet } from "@/lib/meta/insights";
-import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, leadResultOf, lifetimeToDailyEquivalent } from "@/lib/meta/shared";
+import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, isMessagingConversationType, leadResultOf, lifetimeToDailyEquivalent } from "@/lib/meta/shared";
 import { evaluateTargetingDetailed, disableLocationExpansion } from "@/lib/audit/location";
 import { setEntitiesStatusSequential } from "@/lib/meta/status";
 import { checkLowBalances } from "@/lib/alerts/balance";
@@ -138,8 +138,11 @@ export async function runExpansaoWhatsapp(
       const since = opts.full ? 0 : (lastBy.get(a.id) ?? started - 24 * 3600_000) - 10 * 60_000;
       const params: Record<string, string> = {
         fields:
-          "id,name,status,effective_status,end_time,updated_time,created_time,destination_type,promoted_object,targeting,campaign{name,effective_status},ads.effective_status(['ACTIVE']).limit(1){id}",
-        effective_status: JSON.stringify(["ACTIVE"]),
+          "id,name,status,effective_status,end_time,updated_time,created_time,destination_type,promoted_object,targeting,campaign{name,effective_status},ads.effective_status(['ACTIVE','PENDING_REVIEW','IN_PROCESS','PREAPPROVED']).limit(1){id}",
+        // Dez/2026 (16/12): conjunto recém-criado (anúncio em revisão / começa amanhã) também é conferido — antes só
+        // contava com anúncio já ATIVO, e o conjunto criado à noite com início no dia seguinte nunca era olhado
+        // (caso IVS Itaperuna, 15/12: vários conjuntos com o WhatsApp errado e nenhum aviso).
+        effective_status: JSON.stringify(["ACTIVE", "IN_PROCESS"]),
         limit: "200",
       };
       let rows: AdsetRow[];
@@ -159,7 +162,7 @@ export async function runExpansaoWhatsapp(
       calls++;
       for (const r of rows) {
         if (r.updated_time && new Date(r.updated_time).getTime() < since) continue;
-        if (String(r.effective_status ?? "ACTIVE").toUpperCase() !== "ACTIVE") continue;
+        if (!["ACTIVE", "IN_PROCESS"].includes(String(r.effective_status ?? "ACTIVE").toUpperCase())) continue;
         if (String(r.campaign?.effective_status ?? "ACTIVE").toUpperCase() !== "ACTIVE") continue;
         if ((r.ads?.data?.length ?? 0) === 0) continue;
         if (r.end_time && new Date(r.end_time).getTime() <= Date.now()) continue;
@@ -301,9 +304,12 @@ export async function runCustoAlto(db: SupabaseClient, userId: string, token: st
       const adsets = new Map<string, SetAgg>();
       for (const r of rows) {
         if (!r.ad_id || !r.adset_id) continue;
-        if (isVaga(r.campaign_name) || (r.objective && EXCLUDED_OBJECTIVES.has(r.objective))) continue;
+        if (isVaga(r.campaign_name)) continue;
+        const lr = leadResultOf(r.results, r.actions);
+        // Dez/2026 (16/12): tráfego pro WhatsApp (resultado = conversas) entra; tráfego pro perfil/site fica de fora
+        if (r.objective && EXCLUDED_OBJECTIVES.has(r.objective) && !isMessagingConversationType(lr.type)) continue;
         const spend = Number(r.spend ?? 0);
-        const conv = leadResultOf(r.results, r.actions).value ?? 0;
+        const conv = lr.value ?? 0;
         if (spend <= 0 && conv <= 0) continue;
         const day = String(r.date_start ?? today).slice(0, 10);
         const g = adsets.get(r.adset_id) ?? { ...empty(), name: r.adset_name || r.adset_id, ads: new Map<string, AdAgg>() };

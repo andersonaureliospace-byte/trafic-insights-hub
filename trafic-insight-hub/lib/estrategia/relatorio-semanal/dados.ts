@@ -67,9 +67,12 @@ type Ins = {
 
 // Uma linha de insights → gasto, conversas válidas e oferta (null = fora das ofertas).
 function lerLinha(r: Ins): { spend: number; conv: number; k: Kind } | null {
-  if (foraDasOfertas(r.adset_name, r.campaign_name, r.objective)) return null;
-  const spend = Number(r.spend) || 0;
   const res = leadResultOf(r.results, r.actions);
+  // Dez/2026 (16/12): Tráfego pro WhatsApp (resultado = conversas) conta mesmo sem o tipo no nome do conjunto;
+  // Tráfego pro perfil/site continua fora.
+  const conversa = isMessagingConversationType(res.type);
+  if (foraDasOfertas(r.adset_name, r.campaign_name, conversa ? undefined : r.objective)) return null;
+  const spend = Number(r.spend) || 0;
   const valido = isMessagingConversationType(res.type) || (!isVaga(r.campaign_name) && !(r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) && !isNonLeadResultType(res.type));
   return { spend, conv: valido ? Math.max(0, res.value ?? 0) : 0, k: kindOfName(r.adset_name ?? "") };
 }

@@ -74,7 +74,7 @@ export async function buildPlano(_db: SupabaseClient, _userId: string, accounts:
         for (const d of days.values()) spent += d.spend;
         const r = ritmoOf(a.monthly, spent, cal);
         if (r.gap != null && r.gap >= PLANO_REGRAS.verbaTol) motivos.push("investimento abaixo da meta");
-        else if (r.gap != null && -r.gap >= PLANO_REGRAS.verbaTol) motivosGrupo.push("investimento acima da meta");
+        // Dez/2026 (16/12): "investimento acima da meta" saiu da mensagem das 8h (pedido do Anderson)
       }
     }
 

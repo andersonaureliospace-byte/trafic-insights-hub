@@ -1,5 +1,5 @@
 import { metaGetAll } from "@/lib/meta/client";
-import { EXCLUDED_OBJECTIVES, isJobCampaign, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
+import { EXCLUDED_OBJECTIVES, isJobCampaign, isMessagingConversationType, isNonLeadResultType, isVaga, leadResultOf } from "@/lib/meta/shared";
 import { normAccountId } from "@/lib/meta/daily-store";
 
 // Etapa 341: gasto e resultados de HOJE (ou de um dia) de uma conta — 1 pedido à Meta. Saiu de /api/estrategia/hoje pra
@@ -28,9 +28,12 @@ export async function hojeDaConta(token: string, id: string, dia?: string): Prom
     if (isJobCampaign(r.campaign_name)) continue;
     spend += r.spend ? Number(r.spend) : 0;
     if (isVaga(r.campaign_name)) continue;
-    if (r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) continue;
     const lr = leadResultOf(r.results, r.actions);
-    if (isNonLeadResultType(lr.type)) continue;
+    // Dez/2026 (16/12): tráfego pro WhatsApp (resultado = conversas) CONTA; tráfego pro perfil/site (visita, clique) não.
+    // Antes a campanha de Tráfego saía inteira e contas como Rio Branco e Fortaleza apareciam "sem conversa".
+    const conversa = isMessagingConversationType(lr.type);
+    if (!conversa && r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) continue;
+    if (!conversa && isNonLeadResultType(lr.type)) continue;
     if (lr.value != null) results += lr.value;
   }
   return { spend, results };

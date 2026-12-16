@@ -58,7 +58,8 @@ function aggregate(rows: InsightRow[], excluded: Set<string>): AudRow[] {
   const agg = new Map<string, AudRow>();
   for (const r of rows) {
     if (!r.age || isVaga(r.campaign_name)) continue;
-    if (r.campaign_id && excluded.has(r.campaign_id)) continue;
+    // Dez/2026 (16/12): Tráfego pro WhatsApp (tem conversa) entra; Tráfego pro perfil/site não
+    if (r.campaign_id && excluded.has(r.campaign_id) && !(r.actions ?? []).some((a) => /messaging.*conversation_started/i.test(a.action_type ?? "") && Number(a.value) > 0)) continue;
     const p = parseAdsetName(r.adset_name ?? "");
     if (!p || p.payment || (p.type !== "GERAL" && p.type !== "EXAME")) continue;
     const spend = Number(r.spend) || 0;

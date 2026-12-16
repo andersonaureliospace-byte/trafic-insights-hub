@@ -118,7 +118,8 @@ export async function getCreativeCostAnalysis(
   for (const row of insightRows) {
     if (!row.ad_id) continue;
     if (isVaga(row.campaign_name)) continue;
-    if (row.campaign_id && excludedObjectiveIds.has(row.campaign_id)) continue;
+    // Dez/2026 (16/12): campanha de Tráfego que leva pro WhatsApp (tem conversa) entra; pro perfil/site não
+    if (row.campaign_id && excludedObjectiveIds.has(row.campaign_id) && !(row.actions ?? []).some((a) => /messaging.*conversation_started/i.test(a.action_type ?? "") && Number(a.value) > 0)) continue;
 
     // Devolve o status de todo criativo (ativo ou pausado) — quem decide
     // quais status entram na lista final é a rota (app/api/analysis/creatives),

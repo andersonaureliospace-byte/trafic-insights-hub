@@ -107,7 +107,7 @@ export const CHECKS: CheckInfo[] = [
   {
     id: "plano",
     name: "Plano de ação da manhã",
-    what: "\"Suas contas para olhar\": CPA alto de ontem (mostra o valor e a meta) e investimento abaixo/acima da meta (R$ 100 ou mais de diferença até ontem). CPA alto e investimento abaixo vão no WhatsApp pessoal do gestor; investimento acima vai para o grupo desta linha. Sem número cadastrado, os avisos privados também vão para o grupo.",
+    what: "\"Suas contas para olhar\": CPA alto de ontem (mostra o valor e a meta) e investimento abaixo da meta (R$ 100 ou mais de diferença até ontem), no WhatsApp pessoal do gestor. Sem número cadastrado, vai para o grupo desta linha. (Investimento acima da meta saiu em dez/2026.)",
     when: "08h (com o retrato das ofertas das 05h20, o backup da madrugada e as pausas das 07h)",
     calls: "0 (só o que já está guardado)",
   },
@@ -125,7 +125,7 @@ CHECKS.push({
   name: "Oferta faltando",
   what:
     "Conta sem criativo ativo de uma oferta que deveria ter (GERAL e PROMO sempre; EXAME salvo as contas marcadas como \"não cobrar\"; conta em Inauguração cobra só a INAUGURACAO). Vai só pro SEU WhatsApp (o número desta tela); pro gestor é o botão \"avisar gestor\" da aba Ofertas.",
-  when: "08h e 13h (com o retrato das ofertas das 05h20 e 12h)",
+  when: "13h (com o retrato das ofertas das 12h) — o das 08h saiu em dez/2026",
   calls: "0 (só o retrato guardado)",
 });
 
@@ -209,7 +209,6 @@ const AGENDA: Array<[number, Job]> = [
   ...round("expansao", 20, 0, 4),
   [hm(4, 15), { check: "prioridade", lot: 0, lots: 1, days: [1, 4] }], // segunda e quinta
   [hm(8), { check: "plano", lot: 0, lots: 1 }],
-  [hm(8), { check: "ofertas", lot: 0, lots: 1 }], // Dez/2026: oferta faltando (retrato das 05h20)
   [hm(13), { check: "ofertas", lot: 0, lots: 1 }], // e de novo com o retrato das 12h (só avisa o que for novo no dia) // Etapa 263 (nov/2026: 07h45 → 08h, aviso só em horário comercial)
   // Etapa 261: prazo de otimização (seg a sex), conferido na hora do prazo.
   [hm(9), { check: "otimizacao", lot: 0, lots: 1, variant: "sensivel", days: [1, 2, 3, 4, 5] }],
