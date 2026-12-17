@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getHubCtx, canSee } from "@/lib/hub-context";
-import { metaGetAll } from "@/lib/meta/client";
+import { metaGet, metaGetAll } from "@/lib/meta/client";
 import { sameWhatsapp } from "@/lib/estrategia/auditorias/checks";
 import { isJobCampaign } from "@/lib/meta/shared";
 
@@ -8,13 +8,33 @@ import { isJobCampaign } from "@/lib/meta/shared";
 // (inclui os que estão com anúncio em revisão ou programados pra começar) e compara com o(s) número(s) da ficha.
 export const maxDuration = 60;
 
+const CRIATIVO_BASICO = "id,name,creative{id,object_story_spec,asset_feed_spec,call_to_action_type,link_url,page_welcome_message}";
+const CRIATIVO_COMPLETO = "id,name,creative{id,object_story_spec,asset_feed_spec,call_to_action_type,link_url,page_welcome_message,wamo_whatsapp_identity_spec}";
+
+// Procura em qualquer nível um campo de WhatsApp/telefone com número (ex.: whatsapp_number, whatsapp_phone_number,
+// phone_number). Ignora links genéricos (api.whatsapp.com/send sem número).
+function acharNumero(obj: unknown, prof = 0): string | null {
+  if (!obj || typeof obj !== "object" || prof > 8) return null;
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (typeof v === "string" && /whatsapp.*(number|phone)|phone_number|wa_number/i.test(k) && v.replace(/\D/g, "").length >= 10) return v;
+    if (typeof v === "string" && /wa\.me\/(\d{10,13})|phone=(\d{10,13})/.test(v)) return (v.match(/(\d{10,13})/) ?? [])[1] ?? null;
+  }
+  for (const v of Object.values(obj as Record<string, unknown>)) {
+    if (v && typeof v === "object") {
+      const n = acharNumero(v, prof + 1);
+      if (n) return n;
+    }
+  }
+  return null;
+}
+
 type Row = {
   id: string;
   name?: string;
   effective_status?: string;
   start_time?: string;
   destination_type?: string;
-  promoted_object?: { whatsapp_phone_number?: string };
+  promoted_object?: { whatsapp_phone_number?: string; page_id?: string };
   campaign?: { name?: string; effective_status?: string };
   ads?: { data?: Array<{ id: string }> };
 };
@@ -37,10 +57,36 @@ export async function POST(request: Request) {
       limit: "200",
     }, 5);
 
-    const conjuntos = rows
-      .filter((r) => (r.ads?.data?.length ?? 0) > 0 && String(r.campaign?.effective_status ?? "ACTIVE").toUpperCase() !== "PAUSED")
+    // Dez/2026 (17/12): anúncio com "Destinos das mensagens" (Messenger/Instagram/WhatsApp, ex.: Itaperuna) não grava o
+    // número no conjunto. Aí o Hub abre o CRIATIVO do anúncio e procura o número escolhido nele (qualquer campo de
+    // WhatsApp/telefone, ex.: call_to_action.value.whatsapp_number, wamo_whatsapp_identity_spec.whatsapp_phone_number).
+    // NÃO usa o número da Página. Sem número no anúncio → "sem número" + o raio-x do que a Meta devolveu.
+    const vivos = rows.filter((r) => (r.ads?.data?.length ?? 0) > 0 && String(r.campaign?.effective_status ?? "ACTIVE").toUpperCase() !== "PAUSED");
+    const semNum = vivos.filter((r) => !r.promoted_object?.whatsapp_phone_number);
+    const doAnuncio = new Map<string, { numero: string | null; raiox: unknown }>();
+    await Promise.all(
+      semNum.slice(0, 40).map(async (r) => {
+        const adId = r.ads?.data?.[0]?.id;
+        if (!adId) return;
+        let ad: Record<string, unknown> | null = null;
+        for (const campos of [CRIATIVO_COMPLETO, CRIATIVO_BASICO]) {
+          try {
+            ad = await metaGet<Record<string, unknown>>(token, `/${adId}`, { fields: campos });
+            break;
+          } catch {
+            /* campo não liberado nessa conta: tenta sem ele */
+          }
+        }
+        doAnuncio.set(r.id, { numero: ad ? acharNumero(ad) : null, raiox: ad });
+      }),
+    );
+
+    const conjuntos = vivos
       .map((r) => {
-        const numero = r.promoted_object?.whatsapp_phone_number ?? null;
+        const doConjunto = r.promoted_object?.whatsapp_phone_number ?? null;
+        const anuncio = doConjunto ? null : doAnuncio.get(r.id);
+        const numero = doConjunto ?? anuncio?.numero ?? null;
+        const origem: "conjunto" | "anuncio" | null = doConjunto ? "conjunto" : numero ? "anuncio" : null;
         const vaga = isJobCampaign(r.campaign?.name) || isJobCampaign(r.name);
         const situacao: "igual" | "diferente" | "sem_numero" | "sem_ficha" | "vaga" = vaga
           ? "vaga"
@@ -58,6 +104,8 @@ export async function POST(request: Request) {
           numero,
           destino: r.destination_type ?? null,
           programado: !!r.start_time && Date.parse(r.start_time) > Date.now(),
+          origem,
+          raiox: !numero ? (anuncio?.raiox ?? { promoted_object: r.promoted_object ?? null, destination_type: r.destination_type ?? null }) : undefined,
           situacao,
         };
       })

@@ -16,6 +16,8 @@ interface Conjunto {
   campanha: string;
   numero: string | null;
   programado: boolean;
+  origem?: "conjunto" | "anuncio" | null;
+  raiox?: unknown; // o que a Meta devolveu do conjunto/anúncio quando não achou número (pra descobrir onde ele está)
   situacao: Situacao;
 }
 interface Resultado {
@@ -88,7 +90,14 @@ function Grupos({ r }: { r: Resultado }) {
                   {" "}
                   · {c.campanha}
                   {c.programado ? " · programado" : ""}
+                  {c.origem === "anuncio" ? " · número escolhido no anúncio" : ""}
                 </span>
+                {c.raiox ? (
+                  <details className="mt-0.5">
+                    <summary className="cursor-pointer text-[11px] text-blue-600 dark:text-blue-400">🔍 raio-x (o que a Meta devolveu)</summary>
+                    <pre className="mt-1 max-h-60 overflow-auto rounded bg-zinc-100 p-2 text-[10px] leading-tight dark:bg-white/[0.05]">{JSON.stringify(c.raiox, null, 1)}</pre>
+                  </details>
+                ) : null}
               </li>
             ))}
           </ul>
