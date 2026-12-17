@@ -6,6 +6,7 @@ import { Card } from "@/components/estrategia/ui";
 import { AUTOMATION_CATALOG } from "@/lib/automation-catalog";
 import { DEFAULT_PAUSED, isEnabled, STANDBY_KEEP, SWITCHES_PREF_KEY, type Switches } from "@/lib/automation-switches-shared";
 import { AuditoriasConfig } from "@/components/estrategia/auditorias-config";
+import { WhatsappConjuntos } from "@/components/estrategia/whatsapp-conjuntos";
 import { OPERATIONAL_STANDBY } from "@/lib/estrategia/auditorias/config";
 
 // Etapa 238: liga/pausa de cada automação. O n8n continua chamando no horário; pausada aqui, ela não faz nada.
@@ -99,6 +100,8 @@ export default function AutomacoesPage() {
     <div className="flex flex-col">
       <PageHeader noFilter title="Automações" sub="Auditorias do Hub estratégico · as automações antigas do Hub operacional ficam em standby" />
       <div className="flex flex-col gap-4 p-4 lg:p-6">
+        {/* Dez/2026: WhatsApp de todos os conjuntos ativos de uma conta × ficha */}
+        <WhatsappConjuntos />
         {/* Etapa 257 */}
         <AuditoriasConfig />
         <details className="rounded-xl border border-zinc-200 dark:border-white/10">
