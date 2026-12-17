@@ -6,6 +6,7 @@ import { loadClientes, type Cliente } from "@/components/estrategia/use-carteira
 import { Btn, Card, Pill, fmtBRL } from "@/components/estrategia/ui";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { GestorErros } from "@/components/estrategia/gestor-erros";
+import { GestoresGraficos } from "@/components/estrategia/gestores-graficos";
 
 // Etapa 239: Configurações → Gestores. Cadastro (nome + WhatsApp) e atribuição de contas em massa.
 // Renomear um gestor troca o nome em todas as contas dele; excluir deixa as contas dele sem responsável.
@@ -284,6 +285,12 @@ export default function GestoresPage() {
   return (
     <div className="flex flex-col">
       <PageHeader noFilter title="Gestores" sub="Cadastre os gestores e escolha quem cuida de cada conta" />
+      {/* Dez/2026: quadro com a divisão da carteira (gestor × prioridade) */}
+      {clientes?.length ? (
+        <div className="px-4 pt-4 lg:px-6">
+          <GestoresGraficos clientes={clientes} />
+        </div>
+      ) : null}
       <div className="grid gap-4 p-4 lg:p-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
         {/* Cadastro */}
         <div className="flex flex-col gap-4">
