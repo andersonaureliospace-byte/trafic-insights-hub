@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
+import { billingHubUrl } from "@/lib/meta/ads-manager-link";
 import type { AlertasServer } from "./alertas";
 import type { Linha } from "./use-carteira";
 import { Card, fmtBRL } from "./ui";
@@ -125,7 +125,7 @@ export function CobrancasLista({
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <a
-                                href={adsManagerUrl(r.l.id)}
+                                href={billingHubUrl(r.l.id) /* Dez/2026: abre direto em Cobranças e Pagamentos da conta */}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}

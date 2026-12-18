@@ -84,6 +84,8 @@ export function billingHubUrl(accountId: string, businessId?: string | null): st
     asset_id: numericId,
     payment_account_id: numericId,
   });
-  if (businessId) params.set("business_id", businessId);
+  // Dez/2026: sem business_id informado, usa o que o Hub já sabe da conta (mesmo mapa do link do Gerenciador).
+  const biz = businessId ?? businessByAccount.get(numericId);
+  if (biz) params.set("business_id", biz);
   return `https://adsmanager.facebook.com/adsmanager/billing_hub/accounts/details?${params.toString()}`;
 }
