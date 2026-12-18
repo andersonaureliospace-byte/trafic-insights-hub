@@ -272,6 +272,8 @@ export function FichaCliente({
 }) {
   const { gestores, role } = useEstr();
   const somenteLeitura = role === "gestor";
+  const [boletimEnv, setBoletimEnv] = useState<"confirmar" | "enviando" | null>(null);
+  const [boletimMsg, setBoletimMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { options } = usePriorityOptions();
   const [dados, setDados] = useState<Dados | null | undefined>(undefined);
   const [form, setForm] = useState<Form | null>(null);
@@ -365,6 +367,23 @@ export function FichaCliente({
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
       setSaving(false);
+    }
+  }
+
+  // 18/12/2026: envio manual do boletim só desta conta (2 cliques: o 1º arma, o 2º manda).
+  async function enviarBoletim() {
+    if (!dados) return;
+    if (boletimEnv !== "confirmar") { setBoletimEnv("confirmar"); setBoletimMsg(null); return; }
+    setBoletimEnv("enviando");
+    try {
+      const d = await fetch("/api/estrategia/boletim/enviar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountIds: [dados.c.id] }) }).then((r) => r.json());
+      if (d.error) throw new Error(d.error);
+      if (d.erros?.length) throw new Error(d.erros[0]);
+      setBoletimMsg({ ok: true, text: "Boletim enviado." });
+    } catch (e) {
+      setBoletimMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBoletimEnv(null);
     }
   }
 
@@ -555,6 +574,15 @@ export function FichaCliente({
             Boletim diário <span className="text-xs text-zinc-500">(08h no grupo do cliente, seg a sáb{form.whatsapp2.trim() ? " · separado IVS/Clínica" : ""})</span>
           </label>
           {form.boletim && !dados?.grupo ? <span className="text-xs text-red-500">Sem grupo do cliente vinculado: o boletim não tem pra onde ir.</span> : null}
+          {!somenteLeitura && dados?.grupo ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Btn onClick={() => void enviarBoletim()} disabled={boletimEnv === "enviando"}>
+                {boletimEnv === "confirmar" ? `Confirmar envio no grupo "${dados.grupo}"` : boletimEnv === "enviando" ? "Enviando…" : "Enviar boletim agora"}
+              </Btn>
+              {boletimEnv === "confirmar" ? <button type="button" className="text-xs text-zinc-500 underline" onClick={() => setBoletimEnv(null)}>cancelar</button> : null}
+              {boletimMsg ? <span className={`text-xs ${boletimMsg.ok ? "text-emerald-600" : "text-red-500"}`}>{boletimMsg.text}</span> : null}
+            </div>
+          ) : null}
           <Field label="Ofertas que a conta anuncia">
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
               <span className="flex items-center gap-2 text-zinc-500">

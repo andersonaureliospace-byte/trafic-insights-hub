@@ -81,6 +81,47 @@ export function textoBoletim(acc: { name: string; separar: boolean }, periodo: s
   return `${topo}\n\n*${acc.name}*\n${linhas(n.ivs)}\n\n*Clínica*\n${linhas(n.clinica)}\n\n*Total*\n${linhas(total)}`;
 }
 
+async function enviarUm(
+  db: SupabaseClient,
+  userId: string,
+  token: string,
+  creds: { api_url: string; token: string },
+  a: Acc,
+  periodo: { since: string; until: string; texto: string },
+): Promise<string> {
+  const grupo = await resolveClientGroup(db, userId, a.id);
+  if (!grupo) throw new Error("sem grupo do cliente vinculado");
+  const n = await numeros(token, a.id, periodo);
+  await sendText(creds, grupo.id, textoBoletim({ name: a.name, separar: !!a.whatsapp2 }, periodo.texto, n));
+  return grupo.name;
+}
+
+// 18/12/2026: envio MANUAL pra contas escolhidas (botão "Enviar boletim agora" da ficha). Manda mesmo com a chave
+// automática desligada e mesmo que o automático já tenha ido hoje. Mesmo período e texto do automático.
+export async function enviarBoletimManual(
+  db: SupabaseClient,
+  userId: string,
+  token: string,
+  contas: Acc[],
+  deadline: number,
+): Promise<{ enviados: Array<{ cliente: string; grupo: string }>; erros: string[] }> {
+  const periodo = periodoBoletim(calendarSP().today);
+  const inst = await requireWhatsappInstance(db as never, userId);
+  const creds = { api_url: inst.api_url, token: inst.token };
+  const enviados: Array<{ cliente: string; grupo: string }> = [];
+  const erros: string[] = [];
+  for (const [i, a] of contas.entries()) {
+    if (Date.now() > deadline) { erros.push(`${a.name}: sem tempo — envie de novo`); continue; }
+    try {
+      enviados.push({ cliente: a.name, grupo: await enviarUm(db, userId, token, creds, a, periodo) });
+    } catch (e) {
+      erros.push(`${a.name}: ${(e as Error).message.slice(0, 150)}`);
+    }
+    if (i < contas.length - 1) await sleep(3000);
+  }
+  return { enviados, erros };
+}
+
 export async function runBoletim(db: SupabaseClient, userId: string, token: string, carteira: Acc[], deadline: number): Promise<CheckResult> {
   const errors: string[] = [];
   let calls = 0;
@@ -105,11 +146,8 @@ export async function runBoletim(db: SupabaseClient, userId: string, token: stri
   for (const a of contas) {
     if (Date.now() > deadline - 6000) { skipped++; continue; } // fica pra batida das 08h15
     try {
-      const grupo = await resolveClientGroup(db, userId, a.id);
-      if (!grupo) throw new Error("sem grupo do cliente vinculado");
-      const n = await numeros(token, a.id, periodo);
+      await enviarUm(db, userId, token, creds, a, periodo);
       calls++;
-      await sendText(creds, grupo.id, textoBoletim({ name: a.name, separar: !!a.whatsapp2 }, periodo.texto, n));
       enviados++;
       jaFoi.add(norm(a.id));
       await salvar();
