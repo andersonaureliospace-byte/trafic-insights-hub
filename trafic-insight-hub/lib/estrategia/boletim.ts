@@ -77,8 +77,9 @@ const linhas = (b: Bloco) =>
 export function textoBoletim(acc: { name: string; separar: boolean }, periodo: string, n: { ivs: Bloco; clinica: Bloco }): string {
   const topo = `Bom dia!\nSegue o boletim diário de conversas iniciadas ${periodo}.`;
   const total = { spend: n.ivs.spend + n.clinica.spend, conv: n.ivs.conv + n.clinica.conv };
-  if (!acc.separar) return `${topo}\n\n${linhas(total)}`;
-  return `${topo}\n\n*${acc.name}*\n${linhas(n.ivs)}\n\n*Clínica*\n${linhas(n.clinica)}\n\n*Total*\n${linhas(total)}`;
+  const fim = "Podem me confirmar quantas conversas iniciadas teve?"; // 18/12: pergunta no fim (pedido do Anderson)
+  if (!acc.separar) return `${topo}\n\n${linhas(total)}\n\n${fim}`;
+  return `${topo}\n\n*${acc.name}*\n${linhas(n.ivs)}\n\n*Clínica*\n${linhas(n.clinica)}\n\n*Total*\n${linhas(total)}\n\n${fim}`;
 }
 
 async function enviarUm(
