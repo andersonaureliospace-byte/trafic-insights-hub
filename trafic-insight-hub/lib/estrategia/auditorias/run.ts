@@ -34,6 +34,7 @@ import { runPlano } from "./plano";
 import { runOtimizacao } from "./otimizacao";
 import { runOfertasFaltando } from "./ofertas";
 import { runLimpeza } from "./limpeza";
+import { runBoletim } from "@/lib/estrategia/boletim";
 import { gerarRelatorios } from "@/lib/estrategia/relatorio-semanal/gerar";
 import { conferirDemandas, avisoDemandas } from "@/lib/estrategia/demandas-gestor";
 import { tarefasDeAlertas } from "@/lib/estrategia/demandas";
@@ -197,6 +198,10 @@ export async function runTick(db: SupabaseClient, userId: string, opts: { minute
             break;
           case "ofertas":
             res = await runOfertasFaltando(db, userId, lot);
+            break;
+          case "boletim":
+            // a carteira toda (só os ligados na ficha); 08h15 manda o que não coube às 08h
+            res = await runBoletim(db, userId, t, carteira, deadline);
             break;
           case "limpeza":
             res = await runLimpeza(t, lot, deadline);

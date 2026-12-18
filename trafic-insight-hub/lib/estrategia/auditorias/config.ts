@@ -22,7 +22,8 @@ export type CheckId =
   | "ofertas"
   | "limpeza"
   | "relatorio_semanal"
-  | "demandas";
+  | "demandas"
+  | "boletim";
 
 export interface CheckInfo {
   id: CheckId;
@@ -139,6 +140,15 @@ CHECKS.push({
 });
 
 CHECKS.push({
+  id: "boletim",
+  name: "Boletim diário (grupo do cliente)",
+  what:
+    "Conversas iniciadas e custo por conversa do dia anterior, no grupo do cliente. Só clientes com a chave \"Boletim diário\" ligada na ficha. Na segunda soma sábado e domingo. Cliente com WhatsApp 2 sai separado (campanha com EXAME/EXAMES/CLINICA = Clínica) e com o total. VAGA fica de fora.",
+  when: "Segunda a sábado, 08h (e 08h15 pro que não coube)",
+  calls: "1 por cliente ligado",
+});
+
+CHECKS.push({
   id: "limpeza",
   name: "Limpeza da madrugada",
   what:
@@ -229,6 +239,9 @@ const AGENDA: Array<[number, Job]> = [
   // Dez/2026: demandas dos gestores — confere às 16h; às 16h15 só o que sobrou (lot 1)
   [hm(16), { check: "demandas", lot: 0, lots: 1 }],
   [hm(16, 15), { check: "demandas", lot: 1, lots: 2 }],
+  // 18/12/2026: Boletim diário no grupo do cliente — 08h de segunda a sábado; 08h15 manda o que não coube.
+  [hm(8), { check: "boletim", lot: 0, lots: 2, days: [1, 2, 3, 4, 5, 6] }],
+  [hm(8, 15), { check: "boletim", lot: 1, lots: 2, days: [1, 2, 3, 4, 5, 6] }],
 ];
 
 export function jobsAt(minuteOfDay: number, weekday?: number): Job[] {
@@ -271,6 +284,7 @@ const CALLS_PER_ACCOUNT: Record<CheckId, number> = {
   limpeza: 3,
   relatorio_semanal: 0, // conta à parte (2 a 4 por conta, só na segunda de madrugada)
   demandas: 0, // conta à parte (só contas com demanda aberta)
+  boletim: 0, // conta à parte (só clientes com o boletim ligado)
 };
 export function estimatedCallsByHour(accounts: number, enabled: (c: CheckId) => boolean): number[] {
   const out = Array.from({ length: 24 }, () => 0);

@@ -81,6 +81,7 @@ interface Form {
   exame: boolean;
   promo: boolean;
   sensivel: boolean;
+  boletim: boolean; // 18/12/2026: Boletim diário no grupo do cliente
 }
 
 const num = parseMoneyInput;
@@ -213,16 +214,18 @@ interface Dados {
   alertThreshold: number | null;
   flags: OfferFlags | undefined;
   sens: boolean;
+  boletim: boolean;
   grupo: string | null;
 }
 
 async function carregar(id: string): Promise<Dados | null> {
-  const [list, p, f, sv, chats] = await Promise.all([
+  const [list, p, f, sv, chats, bv] = await Promise.all([
     loadClientes(),
     fetch("/api/pix-accounts", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
     loadOfferFlags().catch(() => ({}) as Record<string, OfferFlags>),
     fetch("/api/estrategia/prefs?key=contas_sensiveis", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
     fetch("/api/wa/chats", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+    fetch("/api/estrategia/prefs?key=boletim_diario", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
   ]);
   const c = list.find((x) => x.id === normId(id));
   if (!c) return null;
@@ -231,7 +234,7 @@ async function carregar(id: string): Promise<Dados | null> {
     (x.ad_account_ids ?? []).some((a) => normId(a) === c.id),
   );
   const sensMap = sv?.value && typeof sv.value === "object" ? (sv.value as Record<string, boolean>) : {};
-  return { c, pay: payRow?.payment_type ?? null, alertThreshold: payRow?.alert_threshold ?? null, flags: f[c.id], sens: !!sensMap[c.id], grupo: chat?.name?.trim() || c.waGroup || null };
+  return { c, pay: payRow?.payment_type ?? null, alertThreshold: payRow?.alert_threshold ?? null, flags: f[c.id], sens: !!sensMap[c.id], boletim: !!((bv?.value ?? {}) as Record<string, boolean>)[c.id], grupo: chat?.name?.trim() || c.waGroup || null };
 }
 
 function formOf(d: Dados): Form {
@@ -250,6 +253,7 @@ function formOf(d: Dados): Form {
     exame: d.flags?.exame !== false, // Dez/2026: Exame obrigatório por padrão (desmarca quem não anuncia)
     promo: true, // Dez/2026: PROMO é obrigatória pra todas
     sensivel: d.sens,
+    boletim: d.boletim,
   };
 }
 
@@ -335,6 +339,14 @@ export function FichaCliente({
         if (form.sensivel) next[cur.id] = true;
         else delete next[cur.id];
         const d = await fetch("/api/estrategia/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "contas_sensiveis", value: next }) }).then((r) => r.json());
+        if (d.error) throw new Error(d.error);
+      }
+      if (dados.boletim !== form.boletim) {
+        const latest = await fetch("/api/estrategia/prefs?key=boletim_diario", { cache: "no-store" }).then((r) => r.json());
+        const next = { ...((latest?.value as Record<string, boolean> | null) ?? {}) };
+        if (form.boletim) next[cur.id] = true;
+        else delete next[cur.id];
+        const d = await fetch("/api/estrategia/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "boletim_diario", value: next }) }).then((r) => r.json());
         if (d.error) throw new Error(d.error);
       }
       const alertThreshold = num(form.alertThreshold);
@@ -538,6 +550,11 @@ export function FichaCliente({
             <input type="checkbox" checked={form.sensivel} onChange={(e) => setForm({ ...form, sensivel: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
             Conta sensível <span className="text-xs text-zinc-500">(otimizar até as 09h)</span>
           </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.boletim} onChange={(e) => setForm({ ...form, boletim: e.target.checked })} disabled={somenteLeitura} className="h-4 w-4 accent-blue-600" />
+            Boletim diário <span className="text-xs text-zinc-500">(08h no grupo do cliente, seg a sáb{form.whatsapp2.trim() ? " · separado IVS/Clínica" : ""})</span>
+          </label>
+          {form.boletim && !dados?.grupo ? <span className="text-xs text-red-500">Sem grupo do cliente vinculado: o boletim não tem pra onde ir.</span> : null}
           <Field label="Ofertas que a conta anuncia">
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
               <span className="flex items-center gap-2 text-zinc-500">
