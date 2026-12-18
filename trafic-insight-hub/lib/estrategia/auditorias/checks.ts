@@ -7,6 +7,7 @@ import { getAccountInsight, getAdAccounts, notStartedYet } from "@/lib/meta/insi
 import { isVaga, isJobCampaign, EXCLUDED_OBJECTIVES, isMessagingConversationType, leadResultOf, lifetimeToDailyEquivalent } from "@/lib/meta/shared";
 import { evaluateTargetingDetailed, disableLocationExpansion } from "@/lib/audit/location";
 import { setEntitiesStatusSequential } from "@/lib/meta/status";
+import { numeroDaPagina, paginaDoAnuncio } from "@/lib/meta/whatsapp-pagina";
 import { checkLowBalances } from "@/lib/alerts/balance";
 import { isBudgetAtMostRatioOfRitmo } from "@/lib/alerts/low-budget";
 import { ritmo } from "@/lib/meta/ritmo";
@@ -160,6 +161,7 @@ export async function runExpansaoWhatsapp(
         calls++;
       }
       calls++;
+      const numPagina = new Map<string, string | null>(); // WhatsApp principal de cada Página (1 consulta por Página)
       for (const r of rows) {
         if (r.updated_time && new Date(r.updated_time).getTime() < since) continue;
         if (!["ACTIVE", "IN_PROCESS"].includes(String(r.effective_status ?? "ACTIVE").toUpperCase())) continue;
@@ -194,7 +196,21 @@ export async function runExpansaoWhatsapp(
 
         // Etapa 331: campanha de VAGA usa outro número (do RH) — não confere o WhatsApp
         if (opts.whatsapp && !isJobCampaign(r.campaign?.name) && !isJobCampaign(r.name)) {
-          const num = r.promoted_object?.whatsapp_phone_number;
+          let num = r.promoted_object?.whatsapp_phone_number;
+          // Dez/2026 (17/12): conjunto sem número escolhido usa o WhatsApp principal da Página → confere esse.
+          let daPagina = false;
+          if (!num) {
+            const pid = r.promoted_object?.page_id ?? (r.ads?.data?.[0]?.id ? await paginaDoAnuncio(token, r.ads.data[0].id) : null);
+            calls++;
+            if (pid) {
+              if (!numPagina.has(pid)) {
+                numPagina.set(pid, (await numeroDaPagina(token, pid)).numero);
+                calls++;
+              }
+              num = numPagina.get(pid) ?? undefined;
+              daPagina = !!num;
+            }
+          }
           // Etapa 295: ficha sem WhatsApp → avisa (antes pulava calado e nunca comparava)
           if (num && !a.whatsapp) {
             findings.push({
@@ -208,7 +224,7 @@ export async function runExpansaoWhatsapp(
             findings.push({
               check: "whatsapp",
               acc: a,
-              line: `${nome}: WhatsApp do conjunto ${num} ≠ ficha ${a.whatsapp}${a.whatsapp2 ? ` / ${a.whatsapp2}` : ""}`,
+              line: `${nome}: WhatsApp ${daPagina ? "da Página (conjunto no padrão)" : "do conjunto"} ${num} ≠ ficha ${a.whatsapp}${a.whatsapp2 ? ` / ${a.whatsapp2}` : ""}`,
               dedupe: `whatsapp:${r.id}:${digits(num)}`,
             });
           }

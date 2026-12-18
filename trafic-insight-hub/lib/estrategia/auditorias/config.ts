@@ -142,8 +142,8 @@ CHECKS.push({
   id: "limpeza",
   name: "Limpeza da madrugada",
   what:
-    "Pausa o CONJUNTO ligado em que todos os criativos já estão pausados ou cuja campanha está pausada, e a CAMPANHA ligada em que todos os conjuntos já estão pausados. Só mexe no que já não estava entregando; conjunto/campanha sem nenhum filho (em montagem) fica de fora. Não manda aviso.",
-  when: "02h (3 lotes de 15 min)",
+    "Busca só o que está ativo. Pausa o CONJUNTO ligado sem nenhum criativo ativo (todos pausados ou com erro; em análise conta como ativo) ou cuja campanha está pausada, e a CAMPANHA ligada sem nenhum conjunto ativo. Se fosse desligar a conta inteira, não mexe. Não manda aviso.",
+  when: "01h às 03h30 (6 lotes, de 30 em 30 min)",
   calls: "3 por conta + 1 por pausa",
 });
 
@@ -188,7 +188,10 @@ function round(check: CheckId, startH: number, startM: number, lots: number, var
 // Etapa 258: agenda montada pelo usuário no Planejador de Auditorias (05/11/2026). Resumos às 08h, 13h e 17h.
 const AGENDA: Array<[number, Job]> = [
   [hm(4), { check: "verba_mensal", lot: 0, lots: 1 }],
-  ...round("limpeza", 2, 0, 3), // Dez/2026: limpeza da madrugada (campanha/conjunto sem nada ligado)
+  // Dez/2026: limpeza da madrugada (campanha/conjunto sem nada ligado). 18/12: 6 lotes (~7 contas cada), 30 min entre
+  // eles, de 01h a 03h30 — antes eram 3 lotes de 15 em 15 min: o lote seguinte batia no limite de requisições da Meta e o
+  // último estourava o tempo da Vercel (504). Termina antes das 04h (verba mensal, prioridade e saldo).
+  ...[0, 1, 2, 3, 4, 5].map((i) => [hm(1) + i * 30, { check: "limpeza", lot: i, lots: 6 }] as [number, Job]),
   [hm(4, 30), { check: "saldo", lot: 0, lots: 1 }],
   ...round("expansao", 6, 0, 4),
   ...round("custo", 7, 0, 4),

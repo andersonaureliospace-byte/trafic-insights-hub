@@ -16,7 +16,7 @@ interface Conjunto {
   campanha: string;
   numero: string | null;
   programado: boolean;
-  origem?: "conjunto" | "anuncio" | null;
+  origem?: "conjunto" | "anuncio" | "pagina" | null;
   raiox?: unknown; // o que a Meta devolveu do conjunto/anúncio quando não achou número (pra descobrir onde ele está)
   situacao: Situacao;
 }
@@ -70,7 +70,7 @@ function Grupos({ r }: { r: Resultado }) {
           com o WhatsApp <b className="tabular-nums">{fmtNum(g.numero)}</b>
         </>
       ) : (
-        <b className="text-amber-700 dark:text-amber-300">sem WhatsApp no conjunto</b>
+        <b className="text-amber-700 dark:text-amber-300">sem WhatsApp (nem no conjunto, nem na Página)</b>
       )}{" "}
       {selo(g.situacao)}
     </>
@@ -90,7 +90,7 @@ function Grupos({ r }: { r: Resultado }) {
                   {" "}
                   · {c.campanha}
                   {c.programado ? " · programado" : ""}
-                  {c.origem === "anuncio" ? " · número escolhido no anúncio" : ""}
+                  {c.origem === "anuncio" ? " · número escolhido no anúncio" : c.origem === "pagina" ? " · padrão: WhatsApp principal da Página" : ""}
                 </span>
                 {c.raiox ? (
                   <details className="mt-0.5">

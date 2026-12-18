@@ -3,6 +3,7 @@ import { getHubCtx, canSee } from "@/lib/hub-context";
 import { metaGet, metaGetAll } from "@/lib/meta/client";
 import { sameWhatsapp } from "@/lib/estrategia/auditorias/checks";
 import { isJobCampaign } from "@/lib/meta/shared";
+import { acharPagina, numeroDaPagina } from "@/lib/meta/whatsapp-pagina";
 
 // Dez/2026: Configurações → Automações → "WhatsApp dos conjuntos". Lista o WhatsApp de cada conjunto ativo de UMA conta
 // (inclui os que estão com anúncio em revisão ou programados pra começar) e compara com o(s) número(s) da ficha.
@@ -60,10 +61,11 @@ export async function POST(request: Request) {
     // Dez/2026 (17/12): anúncio com "Destinos das mensagens" (Messenger/Instagram/WhatsApp, ex.: Itaperuna) não grava o
     // número no conjunto. Aí o Hub abre o CRIATIVO do anúncio e procura o número escolhido nele (qualquer campo de
     // WhatsApp/telefone, ex.: call_to_action.value.whatsapp_number, wamo_whatsapp_identity_spec.whatsapp_phone_number).
-    // NÃO usa o número da Página. Sem número no anúncio → "sem número" + o raio-x do que a Meta devolveu.
+    // Ainda sem número → o gestor deixou o padrão, então vale o WhatsApp PRINCIPAL da Página do anúncio (17/12, pedido
+    // do Anderson: quando o número não é escolhido no conjunto, a Meta usa o da Página e não grava nada no conjunto).
     const vivos = rows.filter((r) => (r.ads?.data?.length ?? 0) > 0 && String(r.campaign?.effective_status ?? "ACTIVE").toUpperCase() !== "PAUSED");
     const semNum = vivos.filter((r) => !r.promoted_object?.whatsapp_phone_number);
-    const doAnuncio = new Map<string, { numero: string | null; raiox: unknown }>();
+    const doAnuncio = new Map<string, { numero: string | null; raiox: unknown; pagina: string | null }>();
     await Promise.all(
       semNum.slice(0, 40).map(async (r) => {
         const adId = r.ads?.data?.[0]?.id;
@@ -77,16 +79,21 @@ export async function POST(request: Request) {
             /* campo não liberado nessa conta: tenta sem ele */
           }
         }
-        doAnuncio.set(r.id, { numero: ad ? acharNumero(ad) : null, raiox: ad });
+        doAnuncio.set(r.id, { numero: ad ? acharNumero(ad) : null, raiox: ad, pagina: r.promoted_object?.page_id ?? (ad ? acharPagina(ad) : null) });
       }),
     );
+
+    const paginas = new Map<string, { numero: string | null; erro?: string }>();
+    const idsPagina = [...new Set([...doAnuncio.values()].filter((a) => !a.numero && a.pagina).map((a) => a.pagina as string))];
+    await Promise.all(idsPagina.map(async (pid) => paginas.set(pid, await numeroDaPagina(token, pid))));
 
     const conjuntos = vivos
       .map((r) => {
         const doConjunto = r.promoted_object?.whatsapp_phone_number ?? null;
         const anuncio = doConjunto ? null : doAnuncio.get(r.id);
-        const numero = doConjunto ?? anuncio?.numero ?? null;
-        const origem: "conjunto" | "anuncio" | null = doConjunto ? "conjunto" : numero ? "anuncio" : null;
+        const pag = !doConjunto && !anuncio?.numero && anuncio?.pagina ? paginas.get(anuncio.pagina) : undefined;
+        const numero = doConjunto ?? anuncio?.numero ?? pag?.numero ?? null;
+        const origem: "conjunto" | "anuncio" | "pagina" | null = doConjunto ? "conjunto" : anuncio?.numero ? "anuncio" : pag?.numero ? "pagina" : null;
         const vaga = isJobCampaign(r.campaign?.name) || isJobCampaign(r.name);
         const situacao: "igual" | "diferente" | "sem_numero" | "sem_ficha" | "vaga" = vaga
           ? "vaga"
@@ -105,7 +112,7 @@ export async function POST(request: Request) {
           destino: r.destination_type ?? null,
           programado: !!r.start_time && Date.parse(r.start_time) > Date.now(),
           origem,
-          raiox: !numero ? (anuncio?.raiox ?? { promoted_object: r.promoted_object ?? null, destination_type: r.destination_type ?? null }) : undefined,
+          raiox: !numero ? (anuncio ? { pagina: anuncio.pagina, erroPagina: pag?.erro ?? null, anuncio: anuncio.raiox } : { promoted_object: r.promoted_object ?? null, destination_type: r.destination_type ?? null }) : undefined,
           situacao,
         };
       })
