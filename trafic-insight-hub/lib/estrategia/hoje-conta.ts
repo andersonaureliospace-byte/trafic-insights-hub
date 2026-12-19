@@ -14,14 +14,30 @@ type Row = {
 
 // dia = undefined → hoje; "YYYY-MM-DD" → aquele dia (usado só quando o backup ainda não tem ontem)
 export async function hojeDaConta(token: string, id: string, dia?: string): Promise<{ spend: number; results: number }> {
-  const rows = await metaGetAll<Row>(token, `/act_${normAccountId(id)}/insights`, {
-    fields: "campaign_name,objective,spend,results,actions",
-    ...(dia ? { time_range: JSON.stringify({ since: dia, until: dia }) } : { date_preset: "today" }),
-    // por conjunto: em CBO com otimizações diferentes o resultado da campanha vem misturado (Etapa 304)
-    level: "adset",
-    limit: "500",
-    use_unified_attribution_setting: "true",
-  });
+  const periodo: Record<string, string> = dia ? { time_range: JSON.stringify({ since: dia, until: dia }) } : { date_preset: "today" };
+  const buscar = () =>
+    metaGetAll<Row>(token, `/act_${normAccountId(id)}/insights`, {
+      fields: "campaign_name,objective,spend,results,actions",
+      ...periodo,
+      // por conjunto: em CBO com otimizações diferentes o resultado da campanha vem misturado (Etapa 304)
+      level: "adset",
+      limit: "500",
+      use_unified_attribution_setting: "true",
+    });
+  let rows = await buscar();
+  // Dez/2026 (19/12): às vezes a Meta devolve a lista VAZIA por conjunto mesmo com a conta gastando (IVS Curitibanos às
+  // 10h38: R$ 0 no Hub, ~R$ 17 na Meta) — e o zero ficava guardado por 2 horas. Lista vazia agora é conferida: tenta de
+  // novo e, se continuar vazia, pergunta o gasto da conta inteira. Se a conta gastou, é falha da Meta: dá erro (a tela
+  // mantém o número anterior e nada é guardado). Se a conta não gastou mesmo, o zero vale.
+  if (rows.length === 0) {
+    rows = await buscar();
+    if (rows.length === 0) {
+      const conta = await metaGetAll<{ spend?: string }>(token, `/act_${normAccountId(id)}/insights`, { fields: "spend", ...periodo, level: "account" });
+      const gasto = conta.reduce((t, r) => t + (r.spend ? Number(r.spend) : 0), 0);
+      if (gasto > 0) throw new Error(`A Meta não devolveu os conjuntos (a conta gastou R$ ${gasto.toFixed(2)})`);
+      return { spend: 0, results: 0 };
+    }
+  }
   let spend = 0;
   let results = 0;
   for (const r of rows) {
