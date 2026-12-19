@@ -208,7 +208,20 @@ export async function sendDigest(db: SupabaseClient, userId: string, cfg: AuditC
   if (ofertasMeu.length && meu) {
     try {
       const inst0 = await requireWhatsappInstance(db as never, userId);
-      const txt = [`${ROBO} 🏷️ *Ofertas sem criativo ativo*`, "", ...ofertasMeu.map((f) => `• ${f.client_name}${f.responsible ? ` (${f.responsible})` : ""}: ${f.line}`)].join("\n");
+      // Dez/2026 (19/12): separado por oferta que falta (Sem promo / Sem exame / Sem geral), só o nome da conta.
+      // Conta em Inauguração entra em "Sem geral" (a coluna GERAL junta GERAL + INAUGURACAO).
+      const grupos: Array<{ titulo: string; re: RegExp }> = [
+        { titulo: "Sem promo", re: /\bPROMO\b/ },
+        { titulo: "Sem exame", re: /\bEXAME\b/ },
+        { titulo: "Sem geral", re: /\b(GERAL|INAUGURACAO)\b/ },
+      ];
+      const blocos = grupos
+        .map((g) => {
+          const nomes = [...new Set(ofertasMeu.filter((f) => g.re.test(f.line ?? "")).map((f) => f.client_name))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+          return nomes.length ? [`*${g.titulo}*`, ...nomes].join("\n") : null;
+        })
+        .filter(Boolean) as string[];
+      const txt = [`${ROBO} 🏷️ *Ofertas sem criativo ativo*`, "", blocos.join("\n\n")].join("\n");
       for (const part of chunks(txt)) await sendText({ api_url: inst0.api_url, token: inst0.token }, meu, part);
       await db.from("estr_digest_items").update({ sent_at: new Date().toISOString() }).in("id", ofertasMeu.map((f) => f.id));
       fichaEnviadas += ofertasMeu.length;

@@ -81,7 +81,7 @@ export const CHECKS: CheckInfo[] = [
     id: "verba_diaria",
     name: "Investimento diário baixo",
     what: "Orçamento diário ligado abaixo de 90% do Ritmo.",
-    when: "16h–16h30",
+    when: "Seg a qui · 16h–16h30 (sexta a domingo não roda)",
     calls: "2 por conta",
   },
   {
@@ -216,7 +216,8 @@ const AGENDA: Array<[number, Job]> = [
   ...round("expansao", 15, 0, 4),
   ...round("cpa_dia", 15, 30, 1, "evening"),
   [hm(15, 45), { check: "saldo", lot: 0, lots: 1 }],
-  ...round("verba_diaria", 16, 0, 2),
+  // Dez/2026 (19/12): de sexta a domingo não roda (pedido do Anderson) — só de segunda a quinta.
+  ...round("verba_diaria", 16, 0, 2).map(([t, j]) => [t, { ...j, days: [1, 2, 3, 4] }] as [number, Job]),
   ...round("custo", 19, 0, 4),
   ...round("erros", 19, 0, 4),
   ...round("expansao", 20, 0, 4),
