@@ -40,6 +40,7 @@ const PARAR_REFAZER = { v: false };
 interface DadosRelatorio {
   encontrado?: string;
   contexto?: string | null;
+  conversa?: { resumo: string | null; comoChamar: string | null; nota: string | null; pessoas: string[] } | null; // dez/2026
   fatos?: {
     periodo?: string;
     situacao?: string;
@@ -63,6 +64,13 @@ function ConferenciaRelatorio({ d }: { d: DadosRelatorio }) {
       <div><b>{f.periodo}</b> · {sit} · {f.conversas} conversas a {f.custo_medio} (antes: {f.conversas_periodo_anterior} a {f.custo_medio_periodo_anterior})</div>
       {f.oferta_que_mais_puxou ? <div>Mais puxou: {f.oferta_que_mais_puxou.nome} ({f.oferta_que_mais_puxou.conversas ?? f.oferta_que_mais_puxou.contatos}){f.oferta_mais_fraca ? ` · mais fraca: ${f.oferta_mais_fraca.nome}` : ""}</div> : null}
       <div>O Hub encontrou ({f.gestor}): {d.encontrado ?? "—"}</div>
+      {d.conversa ? (
+        <div className="mt-1 border-t border-dashed border-zinc-300 pt-1 dark:border-white/15">
+          <div>💬 Conversa da semana: {d.conversa.resumo ?? "sem resumo"}</div>
+          {d.conversa.comoChamar || d.conversa.pessoas?.length ? <div>Nomes: {[d.conversa.comoChamar, ...(d.conversa.pessoas ?? [])].filter(Boolean).join(", ")}</div> : null}
+          {d.conversa.nota ? <div>Nota da ficha: {d.conversa.nota}</div> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

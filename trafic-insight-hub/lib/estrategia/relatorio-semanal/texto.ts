@@ -2,6 +2,7 @@
 // números da semana (dados.ts), do que o gestor fez e dos tópicos de contexto que o estrategista escreve no domingo.
 // Regras combinadas com o Anderson (13/12/2026) — mexer aqui muda o tom de todos os relatórios.
 
+import type { ConversaCliente } from "./conversa";
 import { llmJson } from "@/lib/ai/llm";
 import { KINDS, type Bloco, type Kind, type SemanaDados } from "./dados";
 
@@ -58,7 +59,7 @@ TOM E FORMA
 - Use SOMENTE os números e fatos fornecidos. Nunca invente número, nome, oferta ou ação.
 
 ESTRUTURA (nessa ordem, um bloco por item, com linha em branco entre os blocos)
-1. Saudação: "Bom dia, pessoal. Tudo bem?"
+1. Saudação: "Bom dia, pessoal. Tudo bem?". Se houver "como_chamar", use ele no lugar de "pessoal" (ex.: "Bom dia, Pedro. Tudo bem?"). Se não houver, pode usar o primeiro nome de quem mais conversa segundo "conversa_da_semana" (no máximo dois nomes); na dúvida, "pessoal".
 2. Uma frase dizendo que segue o resumo das campanhas entre as datas do período.
 3. Os números numa frase só: conversas e custo médio por conversa do período, comparados com o período anterior. Ex.: "Foram *182 conversas*, com custo médio de *R$ 9,40* cada, contra 151 a R$ 11,20 no período anterior." Em seguida, uma frase interpretando (melhora, estabilidade ou queda) em linguagem simples.
 4. A oferta que mais puxou o resultado (com o número de conversas dela) e, se houver, a oferta mais fraca do período, dizendo que está recebendo ajustes. Use EXATAMENTE os nomes de oferta fornecidos.
@@ -70,6 +71,13 @@ ESTRUTURA (nessa ordem, um bloco por item, com linha em branco entre os blocos)
    - Situação "melhora" ou "estavel": o foco dos próximos dias para manter ou melhorar o resultado.
 7. Fechamento curto e acolhedor, em uma ou duas frases: se "melhora" ou "estavel", mostre satisfação com o resultado e que seguimos acompanhando de perto; se "piora", acolha a preocupação e reforce a atenção total à conta. Termine dizendo que qualquer novidade será trazida aqui no grupo. NÃO agradeça a parceria nem use frases de agradecimento genéricas.
 
+PERSONALIZAÇÃO (só quando vier "conversa_da_semana", "como_chamar" ou "nota_interna")
+- "conversa_da_semana" é um resumo do que o cliente falou no grupo durante a semana. Use NO MÁXIMO UM ou DOIS detalhes reais dele, encaixados com naturalidade no bloco 3 (interpretação dos números) ou no bloco 6 (próximos passos). Ex.: "Como o Pedro comentou, o feirão fez diferença, e isso aparece nos números."
+- Nunca invente nada além do resumo. Nunca cite reclamação, cobrança, atraso, problema ou assunto delicado: isso se trata na conversa, não no relatório. Se o resumo não tiver nada positivo ou útil, ignore-o.
+- Só use nomes de pessoas que estejam em "como_chamar", "pessoas_do_grupo" ou "conversa_da_semana". Nunca chame ninguém pelo nome do WhatsApp por conta própria.
+- "nota_interna" é uma orientação do estrategista sobre esse cliente (tom, cuidados). Siga, mas NUNCA mencione ou copie a nota no texto.
+- Mantenha toda a ESTRUTURA e o tamanho; a personalização é um toque, não um bloco a mais.
+
 Responda SOMENTE com JSON: {"texto": "..."}`;
 
 export interface EntradaTexto {
@@ -77,6 +85,7 @@ export interface EntradaTexto {
   gestor: string | null;
   dados: SemanaDados;
   contexto: string | null;
+  conversa?: ConversaCliente | null; // dez/2026: resumo da conversa da semana + como chamar + nota (conversa.ts)
 }
 
 export function fatosParaIA(e: EntradaTexto) {
@@ -110,6 +119,10 @@ export function fatosParaIA(e: EntradaTexto) {
     oferta_mais_fraca: pior ? { nome: NOME_OFERTA[pior] } : null,
     acoes_do_gestor: acoes.slice(0, 3),
     contexto_do_periodo: e.contexto?.trim() || null,
+    conversa_da_semana: e.conversa?.resumo ?? null,
+    como_chamar: e.conversa?.comoChamar ?? null,
+    pessoas_do_grupo: e.conversa?.pessoas?.length ? e.conversa.pessoas : null,
+    nota_interna: e.conversa?.nota ?? null,
   };
 }
 

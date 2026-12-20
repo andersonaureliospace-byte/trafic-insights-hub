@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 // Dez/2026: revisão dos Relatórios semanais no celular (/m/relatorios). Simples: lê o texto, corrige se quiser,
 // confere o gráfico e marca "Revisado". O envio continua no computador (Feedback → "Enviar todos os aprovados").
 
-type Item = { id: string; cliente: string; titulo: string | null; texto: string; revisado: boolean; imagem: string | null };
+type Item = { id: string; cliente: string; titulo: string | null; texto: string; revisado: boolean; imagem: string | null; conversa?: string | null };
 type Filtro = "pendentes" | "revisados" | "todos";
 
 async function api(body: Record<string, unknown>) {
@@ -87,6 +87,12 @@ function Cartao({ item, onMuda }: { item: Item; onMuda: (i: Item) => void }) {
           {ocupado === "refazer" ? "A IA está reescrevendo..." : "✨ Refazer texto e gráfico"}
         </button>
       </div>
+
+      {item.conversa ? (
+        <div className="mt-3 rounded-xl bg-indigo-50 p-3 text-xs leading-relaxed text-indigo-900">
+          <b>💬 Conversa da semana</b> (não vai pro cliente): {item.conversa}
+        </div>
+      ) : null}
 
       <textarea
         value={texto}

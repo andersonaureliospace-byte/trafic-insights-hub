@@ -78,6 +78,8 @@ interface Form {
   alertThreshold: string;
   whatsapp: string;
   whatsapp2: string; // nov/2026: segundo WhatsApp (opcional)
+  comoChamar: string; // dez/2026: como chamar no relatório semanal
+  nota: string; // dez/2026: nota pra IA do relatório (não vai pro cliente)
   exame: boolean;
   promo: boolean;
   sensivel: boolean;
@@ -250,6 +252,8 @@ function formOf(d: Dados): Form {
     alertThreshold: d.alertThreshold != null ? String(d.alertThreshold).replace(".", ",") : "",
     whatsapp: c.whatsapp ?? "",
     whatsapp2: c.whatsapp2 ?? "",
+    comoChamar: c.comoChamar ?? "",
+    nota: c.notaRelacionamento ?? "",
     exame: d.flags?.exame !== false, // Dez/2026: Exame obrigatório por padrão (desmarca quem não anuncia)
     promo: true, // Dez/2026: PROMO é obrigatória pra todas
     sensivel: d.sens,
@@ -321,6 +325,8 @@ export function FichaCliente({
       if (form.name.trim() !== cur.name) body.client_name = form.name.trim();
       if (form.whatsapp.trim() !== (cur.whatsapp ?? "")) body.whatsapp_contact = form.whatsapp.trim() || null;
       if (form.whatsapp2.trim() !== (cur.whatsapp2 ?? "")) body.whatsapp_contact_2 = form.whatsapp2.trim() || null;
+      if (form.comoChamar.trim() !== (cur.comoChamar ?? "")) body.como_chamar = form.comoChamar.trim() || null;
+      if (form.nota.trim() !== (cur.notaRelacionamento ?? "")) body.nota_relacionamento = form.nota.trim() || null;
       const before = statusOf(cur);
       if (form.status !== before) {
         body.active = form.status !== "pausado";
@@ -551,6 +557,28 @@ export function FichaCliente({
               />
             </Field>
           </div>
+          {/* Dez/2026: relatório semanal personalizado — valem mais que os nomes descobertos no WhatsApp */}
+          <Field label="Como chamar no relatório (opcional)" htmlFor={`f-chamar-${cur.id}`}>
+            <input
+              id={`f-chamar-${cur.id}`}
+              placeholder="Ex.: Pedro · Seu Pedro e Cris"
+              value={form.comoChamar}
+              onChange={(e) => setForm({ ...form, comoChamar: e.target.value })}
+              disabled={somenteLeitura}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Nota pra IA do relatório (não vai pro cliente)" htmlFor={`f-nota-${cur.id}`}>
+            <textarea
+              id={`f-nota-${cur.id}`}
+              rows={2}
+              placeholder="Ex.: dono gosta de números · não falar de valores com a gerente"
+              value={form.nota}
+              onChange={(e) => setForm({ ...form, nota: e.target.value })}
+              disabled={somenteLeitura}
+              className={inputCls}
+            />
+          </Field>
           {["pix", "boleto", "hybrid"].includes(form.payment) ? (
             <Field label="Limite para alerta de saldo (R$)" htmlFor={`f-limite-saldo-${cur.id}`} pend={pend.has("Limite para alerta de saldo")}>
               <input

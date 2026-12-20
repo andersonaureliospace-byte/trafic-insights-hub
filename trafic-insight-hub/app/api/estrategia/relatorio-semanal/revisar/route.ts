@@ -4,6 +4,7 @@ import { loadCarteira } from "@/lib/estrategia/auditorias/run";
 import { publicUrl } from "@/lib/feedbacks/core";
 import { dadosDaSemana, resumoFeito, type Dia } from "@/lib/estrategia/relatorio-semanal/dados";
 import { escreverRelatorio, fatosParaIA } from "@/lib/estrategia/relatorio-semanal/texto";
+import { conversaDoCliente } from "@/lib/estrategia/relatorio-semanal/conversa";
 import { CONTEXTO_SEMANA_KEY } from "@/lib/estrategia/relatorio-semanal/gerar";
 import { salvarGraficoSemana } from "@/lib/estrategia/relatorio-semanal/grafico";
 
@@ -37,7 +38,7 @@ export async function GET() {
     const desde = new Date(Date.now() - 10 * 86_400_000).toISOString();
     const { data, error } = await ctx.db
       .from("client_feedbacks")
-      .select("id, ad_account_id, client_name, titulo, resumo, status, created_at, verified_at, prints")
+      .select("id, ad_account_id, client_name, titulo, resumo, status, created_at, verified_at, prints, dados")
       .eq("user_id", ctx.ownerId)
       .ilike("titulo", "%Relatório semanal%")
       .neq("status", "enviado")
@@ -52,6 +53,7 @@ export async function GET() {
       texto: r.resumo ?? "",
       revisado: !!r.verified_at,
       imagem: r.prints?.length ? publicUrl(ctx.db as never, r.prints[0].path) : null,
+      conversa: (r as { dados?: { conversa?: { resumo?: string | null } | null } | null }).dados?.conversa?.resumo ?? null, // dez/2026
     }));
     return NextResponse.json({ itens });
   } catch (e) {
@@ -131,7 +133,8 @@ export async function POST(request: Request) {
       const dados = await dadosDaSemana(token, accId, ymdSP(fb.created_at));
       const cliente = fb.client_name ?? acc?.name ?? accId;
       const gestor = acc?.responsible ?? null;
-      const texto = await escreverRelatorio({ cliente, gestor, dados, contexto });
+      const conversa = await conversaDoCliente(ctx.db, ctx.ownerId, accId);
+      const texto = await escreverRelatorio({ cliente, gestor, dados, contexto, conversa });
       const ideal = acc?.cpaTarget ?? null;
       // soTexto (botão "Refazer pendentes" do computador): só o texto, a imagem fica como está
       const img = b.soTexto ? null : await salvarGraficoSemana(ctx.db, ctx.ownerId, { cliente, dias: dados.porDia ?? [], ideal, totais: dados.semanaAtual });
@@ -139,7 +142,7 @@ export async function POST(request: Request) {
       const base = img
         ? { resumo: texto, prints: [img, ...atuais], updated_at: agora, verified_at: null }
         : { resumo: texto, updated_at: agora, verified_at: null };
-      const extra = { ia_texto: texto, dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente, gestor, dados, contexto }), contexto, cpaIdeal: ideal } };
+      const extra = { ia_texto: texto, dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente, gestor, dados, contexto, conversa }), contexto, conversa, cpaIdeal: ideal } };
       let up = await ctx.db.from("client_feedbacks").update({ ...base, ...extra }).eq("id", id).eq("user_id", ctx.ownerId);
       if (up.error && /ia_texto|dados|column/i.test(up.error.message)) up = await ctx.db.from("client_feedbacks").update(base).eq("id", id).eq("user_id", ctx.ownerId);
       if (up.error) throw new Error(up.error.message);

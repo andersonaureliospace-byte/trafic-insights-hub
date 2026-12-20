@@ -22,6 +22,8 @@ export interface Cliente {
   clientSince: string | null;
   whatsapp: string | null;
   whatsapp2: string | null; // nov/2026: segundo WhatsApp (opcional)
+  comoChamar?: string | null; // dez/2026: como chamar no relatório semanal (SQL 0067)
+  notaRelacionamento?: string | null; // dez/2026: nota pra IA do relatório (não vai pro cliente)
   waGroup: string | null; // Etapa 248: nome do grupo de WhatsApp do cliente (pesquisa)
   // Etapa 356: CPA médio dos últimos 90 dias (calculado no dia 1 de cada mês). null = ainda não calculado / sem resultado.
   cpa90d: number | null; // arredondado pra cima (real inteiro)
@@ -43,6 +45,8 @@ export interface Binding {
   client_since?: string | null;
   whatsapp_contact?: string | null;
   whatsapp_contact_2?: string | null;
+  como_chamar?: string | null;
+  nota_relacionamento?: string | null;
   wa_group_name?: string | null;
   cpa_90d?: number | string | null;
   cpa_90d_exact?: number | string | null;
@@ -69,6 +73,8 @@ export function clienteFrom(b: Binding, selected: Set<string>): Cliente {
     clientSince: b.client_since ?? null,
     whatsapp: b.whatsapp_contact ?? null,
     whatsapp2: b.whatsapp_contact_2?.trim() || null,
+    comoChamar: b.como_chamar?.trim() || null,
+    notaRelacionamento: b.nota_relacionamento?.trim() || null,
     waGroup: b.wa_group_name?.trim() || null,
     cpa90d: b.cpa_90d != null ? Number(b.cpa_90d) : null,
     cpa90dExact: b.cpa_90d_exact != null ? Number(b.cpa_90d_exact) : null,

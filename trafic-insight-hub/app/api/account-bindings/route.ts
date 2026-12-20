@@ -47,6 +47,7 @@ export async function PATCH(request: Request) {
     const fichaFields = [
       "client_name", "cpa_target", "monthly_investment", "daily_investment_target", "priority",
       "wa_group_id", "wa_group_name", "meta_leads", "whatsapp_contact", "whatsapp_contact_2",
+      "como_chamar", "nota_relacionamento",
       "address", "responsible", "client_since", "active", "archived",
     ];
     if (ctx.isGestor && fichaFields.some((key) => key in body)) {
@@ -80,6 +81,8 @@ export async function PATCH(request: Request) {
       "meta_leads",
       "whatsapp_contact",
       "whatsapp_contact_2", // nov/2026: segundo WhatsApp do cliente (SQL 0048)
+      "como_chamar", // dez/2026: relatório semanal personalizado (SQL 0067)
+      "nota_relacionamento",
       "address",
       "sort_order",
       // Etapa 238: ficha do cliente no Hub estratégico.

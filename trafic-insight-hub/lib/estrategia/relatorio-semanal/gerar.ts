@@ -12,6 +12,7 @@ import { gravarAgendados, lerAgendados } from "@/lib/feedbacks/agendados";
 import { ROTINA_HORA_UTC, ROTINA_TITULO } from "@/lib/estrategia/rotina-clientes/gerar";
 import { dadosDaSemana, resumoFeito, semanasFechadas, type Dia } from "./dados";
 import { escreverRelatorio, fatosParaIA } from "./texto";
+import { conversaDoCliente } from "./conversa";
 import { salvarGraficoSemana } from "./grafico";
 
 export const CONTEXTO_SEMANA_KEY = "feedback_contexto_semana"; // { texto, em } — tópicos que o estrategista escreve no domingo
@@ -125,9 +126,10 @@ export async function gerarRelatorios(
         out.pulados.push({ cliente: acc.name, motivo: "sem veiculação nas duas semanas" });
         continue;
       }
+      const conversa = await conversaDoCliente(db, ownerId, acc.id); // dez/2026: resumo da conversa + como chamar + nota
       let texto: string;
       try {
-        texto = await escreverRelatorio({ cliente: acc.name, gestor: acc.responsible, dados, contexto });
+        texto = await escreverRelatorio({ cliente: acc.name, gestor: acc.responsible, dados, contexto, conversa });
       } catch (e) {
         const msg = (e as Error).message;
         out.erros.push({ cliente: acc.name, erro: msg.slice(0, 200) });
@@ -145,7 +147,7 @@ export async function gerarRelatorios(
       }
       const extra = {
         ia_texto: texto,
-        dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente: acc.name, gestor: acc.responsible, dados, contexto }), contexto, cpaIdeal: acc.cpaTarget, erroGrafico },
+        dados: { ...dados, encontrado: resumoFeito(dados.feito), fatos: fatosParaIA({ cliente: acc.name, gestor: acc.responsible, dados, contexto, conversa }), contexto, conversa, cpaIdeal: acc.cpaTarget, erroGrafico },
       };
       const base = {
         user_id: ownerId,
