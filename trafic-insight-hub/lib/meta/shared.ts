@@ -7,12 +7,15 @@
 // nenhuma métrica/tela do Painel, igual [VAGA] já não aparecia.
 // Dez/2026 (16/12): "tráfego" no NOME não tira mais a campanha do resultado — Tráfego pro WhatsApp (ex.: "PROMO | TRÁFEGO |
 // IVS RIO BRANCO 01") conta as conversas; Tráfego pro perfil/site continua fora pelo objetivo + tipo de resultado.
-export const isVaga = (name?: string) => !!name && /(vaga|seguidores)/i.test(name);
+// Dez/2026 (21/12): "vaga" só como PALAVRA (singular). Antes "ULTIMAS VAGAS" (nome de oferta) caía como campanha de
+// vaga de emprego e o conjunto sumia das conversas (IVS Blumenau: 90 no Hub × 96 na Meta). Mesmo critério de
+// lib/offers/scan.ts e lib/naming/scan.ts (/\bvaga\b/).
+export const isVaga = (name?: string) => !!name && /\bvaga\b|seguidores/i.test(name);
 
 // Etapa 84: só "vaga" fica fora do INVESTIMENTO por nome. Seguidores e
 // [TRÁFEGO] (que isVaga também pega) contam no investimento — só não entram em
 // resultado/CPA (aí continua valendo isVaga, como sempre).
-export const isJobCampaign = (name?: string) => !!name && /vaga/i.test(name);
+export const isJobCampaign = (name?: string) => !!name && /\bvaga\b/i.test(name);
 
 export const EXCLUDED_OBJECTIVES = new Set([
   "OUTCOME_AWARENESS",
