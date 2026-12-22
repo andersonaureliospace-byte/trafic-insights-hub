@@ -27,7 +27,7 @@ export default function TrocarSenhaPage() {
       await createClient().auth.refreshSession().catch(() => {});
       // recarga completa de propósito: o proxy precisa ver a sessão já sem a senha provisória
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.href = "/estrategia/trafego";
+      window.location.href = "/estrategia/inicio";
     } catch (err) {
       setError((err as Error).message);
       setLoading(false);

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { calendarSP } from "@/lib/estrategia/calc";
-import type { NovaDemanda } from "@/lib/estrategia/demandas-gestor";
+import type { NovaDemanda, OfertaKind } from "@/lib/estrategia/demandas-gestor";
 import { Btn } from "./ui";
 import type { Linha } from "./use-carteira";
 
@@ -23,7 +23,8 @@ const AVISO_INVEST_MIN = 100;
 // Dez/2026: orçamento de hoje abaixo de 90% do ritmo médio entra no aviso (mesmo corte da Auditoria, lib/alerts/low-budget.ts)
 const LOW_BUDGET_RATIO = 0.9;
 
-type Metrica = "invest" | "diario" | "acima" | "cpa";
+export type Metrica = "invest" | "diario" | "acima" | "cpa" | "oferta";
+const OFERTA_NOME: Record<OfertaKind, string> = { geral: "GERAL", promo: "PROMO", exame: "EXAME", inauguracao: "INAUGURAÇÃO" };
 // Dez/2026: cada linha do aviso também vira uma demanda (Relacionamento → Demandas), conferida pela API da Meta
 type Item = { l: Linha; linha: string; demanda: NovaDemanda };
 const base = (l: Linha) => ({ ad_account_id: l.id, client_name: l.name, responsavel: l.responsible ?? null });
@@ -60,17 +61,21 @@ export function AvisarGestores({
   linhas,
   periodLabel,
   dataAt = null,
+  metricasIniciais,
+  ofertasFaltando,
   onClose,
 }: {
   linhas: LinhaAviso[];
   periodLabel: string;
   dataAt?: number | null;
+  metricasIniciais?: Metrica[]; // Dez/2026 (Início): abre só com o assunto clicado
+  ofertasFaltando?: Record<string, OfertaKind[]>; // Dez/2026 (Início): conta → ofertas sem conjunto ativo
   onClose: () => void;
 }) {
   // Mesmo dia em que os números foram buscados (ver Acompanhamento) — o "até ontem" tem que bater com a meta do período.
   const cal = useMemo(() => calendarSP(dataAt ? new Date(dataAt) : undefined), [dataAt]);
   const mes = useMemo(() => new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "America/Sao_Paulo" }).format(new Date()), []);
-  const [metricas, setMetricas] = useState<Set<Metrica>>(new Set(["invest", "diario", "acima", "cpa"]));
+  const [metricas, setMetricas] = useState<Set<Metrica>>(() => new Set(metricasIniciais ?? ["invest", "diario", "acima", "cpa"]));
   const gestoresDasContas = useMemo(
     () => [...new Set(linhas.map((x) => x.l.responsible).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [linhas],
@@ -204,6 +209,19 @@ export function AvisarGestores({
     return { itens, fora };
   }, [linhas, periodLabel]);
 
+  // Dez/2026 (Início): oferta sem conjunto ativo na última leitura
+  const oferta = useMemo(() => {
+    const itens: Item[] = [];
+    for (const { l } of linhas) {
+      const faltam = ofertasFaltando?.[l.id] ?? [];
+      if (!faltam.length) continue;
+      const nomes = faltam.map((k) => OFERTA_NOME[k]);
+      const falta = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0];
+      itens.push({ l, linha: `• ${l.name} — sem criativos de ${falta} no momento`, demanda: { ...base(l), tipo: "oferta", titulo: `Ativar criativos de ${falta}`, alvo: { ofertas: faltam } } });
+    }
+    return { itens };
+  }, [linhas, ofertasFaltando]);
+
   // ---- monta as mensagens: uma por gestor (só as contas dele) e, se ligado, uma pro grupo separada por gestor ----
   const GRUPO = "__grupo__";
   const secoes = useMemo(
@@ -214,13 +232,15 @@ export function AvisarGestores({
       const di = metricas.has("diario") ? diario.itens.filter(de) : [];
       const ac = metricas.has("acima") ? acima.itens.filter(de) : [];
       const cp = metricas.has("cpa") ? cpa.itens.filter(de) : [];
+      const of = metricas.has("oferta") ? oferta.itens.filter(de) : [];
       if (inv.length) out.push(`${titulo(`Investimento abaixo da meta (${mes})`)}\n${inv.map((x) => x.linha).join("\n")}`);
       if (di.length) out.push(`${titulo("Orçamento de hoje abaixo do ritmo")}\n${di.map((x) => x.linha).join("\n")}`);
       if (ac.length) out.push(`${titulo(`Investimento acima da meta (${mes})`)}\n${ac.map((x) => x.linha).join("\n")}`);
       if (cp.length) out.push(`${titulo(`CPA alto (${periodLabel})`)}\n${cp.map((x) => x.linha).join("\n")}`);
+      if (of.length) out.push(`${titulo("Ofertas sem criativo ativo")}\n${of.map((x) => x.linha).join("\n")}`);
       return out;
     },
-    [metricas, invest, diario, acima, cpa, mes, periodLabel],
+    [metricas, invest, diario, acima, cpa, oferta, mes, periodLabel],
   );
   const msgs = useMemo(() => {
     const list: Array<{ key: string; para: string; text: string }> = [];
@@ -282,6 +302,7 @@ export function AvisarGestores({
         ...(metricas.has("diario") ? diario.itens : []),
         ...(metricas.has("acima") ? acima.itens : []),
         ...(metricas.has("cpa") ? cpa.itens : []),
+        ...(metricas.has("oferta") ? oferta.itens : []),
       ].filter((x) => okGrupo || okGestor.has(x.l.responsible ?? SEM));
       if (todas.length) {
         const agora = new Date().toISOString();
@@ -354,6 +375,11 @@ export function AvisarGestores({
               <button className={chip(metricas.has("cpa"))} aria-pressed={metricas.has("cpa")} onClick={() => toggleM("cpa")}>
                 CPA alto ({periodLabel}) · {cpa.itens.length}
               </button>
+              {ofertasFaltando ? (
+                <button className={chip(metricas.has("oferta"))} aria-pressed={metricas.has("oferta")} onClick={() => toggleM("oferta")}>
+                  Oferta faltando · {oferta.itens.length}
+                </button>
+              ) : null}
             </div>
           </div>
 

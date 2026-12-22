@@ -257,7 +257,7 @@ export function EstrategiaShell({
         >
           {/* Dez/2026: no celular o menu desce pra uma segunda linha que rola pro lado */}
           <div className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 px-3 md:h-14 md:flex-nowrap lg:px-6">
-            <Link href="/estrategia/trafego" className="flex shrink-0 items-center gap-2 pr-1" aria-label="Trafic Insight Hub — início">
+            <Link href={isGestor ? "/estrategia/trafego" : "/estrategia/inicio"} className="flex shrink-0 items-center gap-2 pr-1" aria-label="Trafic Insight Hub — início">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white dark:bg-blue-400 dark:text-[#071225]">
                 <IconLogo size={16} />
               </span>
@@ -266,6 +266,7 @@ export function EstrategiaShell({
             {/* Etapa 370: só o master troca entre SPEED (este Hub) e HYPE (prospecção de sites) */}
             {role === "master" ? <AgencySwitch active="speed" /> : null}
             <nav aria-label="Principal" className="order-last -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-0.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:overflow-visible md:px-0 md:pb-0">
+              {isGestor ? null : <Item href="/estrategia/inicio">Início</Item>}
               <Item href="/estrategia/trafego">Acompanhamento</Item>
               {isGestor ? (
                 <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>

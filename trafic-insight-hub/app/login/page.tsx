@@ -22,7 +22,7 @@ export default function LoginPage() {
       setError("E-mail ou senha incorretos.");
       return;
     }
-    router.push("/estrategia/trafego"); // Etapa 238 · dez/2026: o app do celular também abre o Hub
+    router.push("/estrategia/inicio"); // Dez/2026: Início do estrategista (o gestor é levado pro Acompanhamento pelo proxy)
     router.refresh();
   }
 

@@ -117,7 +117,7 @@ export async function proxy(request: NextRequest) {
 
   if (user && pathname === "/login") {
     const url = request.nextUrl.clone();
-    url.pathname = "/estrategia/trafego"; // Etapa 238: Hub estratégico é a tela inicial
+    url.pathname = "/estrategia/inicio"; // Dez/2026: Início é a tela inicial (gestor cai no Acompanhamento, regra acima)
     return NextResponse.redirect(url);
   }
 

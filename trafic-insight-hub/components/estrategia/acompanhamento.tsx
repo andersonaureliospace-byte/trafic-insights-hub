@@ -104,7 +104,7 @@ export function Otimizacao({ acts, failed, now }: { acts: ActivityItem[] | undef
 // Balão da descrição (o mesmo quadro do Foco), ao lado do botão.
 // Etapa 296: o botão "Ficha" abre a ficha do cliente num painel lateral à direita (como em Clientes), com a descrição do Asana
 // embaixo. O quadro continua visível e clicável; clicar em "Ficha" de outra linha troca o cliente do painel.
-function FichaLateral({ l, onClose, onSaved, readOnly = false }: { l: Linha; onClose: () => void; onSaved?: () => void; readOnly?: boolean }) {
+export function FichaLateral({ l, onClose, onSaved, readOnly = false }: { l: Linha; onClose: () => void; onSaved?: () => void; readOnly?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);

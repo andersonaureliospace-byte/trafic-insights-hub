@@ -9,7 +9,7 @@ export function AgencySwitch({ active }: { active: "speed" | "hype" }) {
   const off = "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/5 dark:hover:text-zinc-100";
   return (
     <div className="mr-2 inline-flex shrink-0 overflow-hidden rounded-md border border-zinc-300 dark:border-white/15" role="group" aria-label="Agência">
-      <Link href="/estrategia/trafego" className={`${base} ${active === "speed" ? on : off}`} aria-current={active === "speed" ? "page" : undefined}>
+      <Link href="/estrategia/inicio" className={`${base} ${active === "speed" ? on : off}`} aria-current={active === "speed" ? "page" : undefined}>
         SPEED
       </Link>
       <Link href="/hype/prospeccao" className={`${base} border-l border-zinc-300 dark:border-white/15 ${active === "hype" ? on : off}`} aria-current={active === "hype" ? "page" : undefined}>

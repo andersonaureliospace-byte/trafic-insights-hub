@@ -12,5 +12,5 @@ export default async function RootPage() {
   if (!user) redirect("/login");
 
   // Dez/2026: o celular também abre o Hub (agora ele se ajusta à tela). A versão simplificada antiga continua em /m.
-  redirect("/estrategia/trafego"); // Etapa 238: o Hub estratégico virou a tela inicial
+  redirect("/estrategia/inicio"); // Dez/2026: abre no Início (o gestor é levado pro Acompanhamento pelo proxy)
 }
