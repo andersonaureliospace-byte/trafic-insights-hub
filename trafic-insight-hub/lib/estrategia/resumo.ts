@@ -8,6 +8,7 @@ import { calendarSP, cpaOf, investimentoBaixo, ritmoOf, type Sum } from "@/lib/e
 import { offerStatuses, type OfferMetric, type OffersSummary } from "@/lib/offers/rule";
 import { anunciaExame, type ColunaOferta } from "@/lib/offers/obrigatorias";
 import type { AccountNumbers } from "@/lib/estrategia/calc";
+import { computeSpeed, type SpeedCpa, type SpeedInvest } from "@/lib/meta/speed";
 
 export const CPA_ALTO = 5; // R$ acima do ideal
 export const MES_FAIXA = 100; // R$ de diferença até ontem
@@ -93,4 +94,31 @@ export function ofertaDaConta(l: ContaResumo, col: ColunaOferta): OfertaDaConta 
   }
   const situacao: SituacaoOferta = ativa ? "ativa" : !cobra ? "nao_cobra" : lista.includes("INATIVO") ? "pausada" : "sem";
   return { situacao, metric, alto: ativa && (acimaDoIdeal(metric, l.cpaTarget) ?? -Infinity) > CPA_ALTO };
+}
+
+// Metas do mês: a régua da Speed (lib/meta/speed.ts), a mesma que conta na bonificação dos gestores.
+// CPA do mês: até o ideal = ok; até R$ 1,20 acima = aceitável; mais que isso = acima. Investimento: gasto até ontem contra
+// o ideal até hoje, com 2% de folga. Conta na meta = investimento ok + CPA ok ou aceitável.
+export interface MetaDoMes {
+  cpa: SpeedCpa | null; // null = sem gasto no mês ou sem CPA ideal
+  invest: SpeedInvest | null; // null = sem verba cadastrada ou dia 01 (ainda não tem "até ontem")
+  cpaMes: number | null; // Infinity = gastou e não teve conversa
+  cpaDiff: number | null;
+  gasto: number | null; // até ontem
+  idealHoje: number | null;
+  desvio: number | null; // fração do ideal até hoje (0,05 = 5% acima)
+}
+export function metaDoMes(l: ContaResumo, now?: Date): MetaDoMes {
+  const n = l.nums;
+  if (!n || l.priority === "inauguracao") return { cpa: null, invest: null, cpaMes: null, cpaDiff: null, gasto: null, idealHoje: null, desvio: null };
+  const cpaMes = cpaOf(n.month);
+  const r = computeSpeed({ monthlyTarget: l.monthly, spentSoFar: n.monthSpend, spentUntilYesterday: n.untilYesterday, cpa: cpaMes, cpaTarget: l.cpaTarget }, now);
+  return { cpa: r.cpaStatus, invest: r.day > 1 ? r.investStatus : null, cpaMes, cpaDiff: r.cpaDiff, gasto: n.untilYesterday, idealHoje: r.idealToday, desvio: r.speedDiffPct };
+}
+export type MetaGeral = "na_meta" | "falta_cpa" | "falta_invest" | "fora_duas";
+export function metaGeral(m: MetaDoMes): MetaGeral | null {
+  if (!m.cpa || !m.invest) return null;
+  const c = m.cpa !== "high";
+  const i = m.invest === "ok";
+  return c && i ? "na_meta" : i ? "falta_cpa" : c ? "falta_invest" : "fora_duas";
 }

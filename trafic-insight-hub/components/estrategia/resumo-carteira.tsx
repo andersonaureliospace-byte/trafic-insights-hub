@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { usePriorityOptions } from "@/lib/priority-context";
 import { calendarSP, cpaOf, cpaSortKey, ritmoOf, type CpaPeriod } from "@/lib/estrategia/calc";
-import { CPA_ALTO, MES_FAIXA, acimaDoIdeal, ofertaDaConta, tiposDaConta, type OfertaDaConta, type TipoConta } from "@/lib/estrategia/resumo";
+import { CPA_ALTO, MES_FAIXA, acimaDoIdeal, metaDoMes, metaGeral, ofertaDaConta, tiposDaConta, type MetaDoMes, type MetaGeral, type OfertaDaConta, type TipoConta } from "@/lib/estrategia/resumo";
+import { SPEED_CPA_ACCEPTABLE } from "@/lib/meta/speed";
 import type { ColunaOferta } from "@/lib/offers/obrigatorias";
 import { FichaLateral } from "./acompanhamento";
 import { AvisarGestores, type Metrica } from "./avisar-gestores";
@@ -45,6 +46,23 @@ const TIPOS_INV: Array<{ id: TipoConta; label: string; cor: string }> = [
   { id: "inv_baixo", label: "Orçamento diário baixo", cor: VERM },
   { id: "inv_zero", label: "Sem gasto hoje", cor: VERM },
 ];
+// Metas do mês (régua da Speed)
+const METAS_CPA: Array<{ id: NonNullable<MetaDoMes["cpa"]>; label: string; cor: string }> = [
+  { id: "ok", label: "Na meta", cor: VERDE },
+  { id: "acceptable", label: "Aceitável", cor: AMAR },
+  { id: "high", label: "Acima da meta", cor: VERM },
+];
+const METAS_INV: Array<{ id: NonNullable<MetaDoMes["invest"]>; label: string; cor: string; cobra?: Metrica[] }> = [
+  { id: "ok", label: "Na meta", cor: VERDE },
+  { id: "below", label: "Abaixo da meta", cor: VERM, cobra: ["invest"] },
+  { id: "above", label: "Acima da meta", cor: AMAR, cobra: ["acima"] },
+];
+const METAS_DUAS: Array<{ id: MetaGeral; label: string; cor: string; cobra?: Metrica[] }> = [
+  { id: "na_meta", label: "Conta na meta", cor: VERDE },
+  { id: "falta_cpa", label: "Só o CPA fora", cor: AMAR, cobra: ["cpa"] },
+  { id: "falta_invest", label: "Só o investimento fora", cor: AMAR },
+  { id: "fora_duas", label: "Fora nas duas", cor: VERM },
+];
 const COBRA_INV: Partial<Record<TipoConta, Metrica[]>> = { inv_atrasada: ["invest"], inv_adiantada: ["acima"], inv_baixo: ["diario"] };
 const LABEL_TIPO = Object.fromEntries([...TIPOS_CPA, ...TIPOS_INV].map((t) => [t.id, t.label])) as Record<TipoConta, string>;
 
@@ -56,9 +74,11 @@ interface Item {
   ofertas: Record<ColunaOferta, OfertaDaConta>;
   gap: number | null; // positivo = atrasada
   score: number; // pior CPA de hoje primeiro
+  meta: MetaDoMes;
+  geral: MetaGeral | null;
 }
 // Cada número do card da conta.
-type Foco = "h" | "o" | "u3" | "ritmo" | "inv" | "orc" | ColunaOferta;
+type Foco = "mcpa" | "minv" | "h" | "o" | "u3" | "ritmo" | "inv" | "orc" | ColunaOferta;
 const FOCO_TIPO: Record<TipoConta, Foco> = {
   cpa_hoje: "h", cpa_ontem: "o", cpa_u3: "u3", cpa_pouco: "h", cpa_sem: "h", cpa_ok: "h",
   inv_atrasada: "ritmo", inv_adiantada: "ritmo", inv_ok: "ritmo", inv_baixo: "orc", inv_zero: "inv",
@@ -74,6 +94,7 @@ interface Selecao {
   period?: CpaPeriod; // CPA que vai na cobrança do gestor
   cobra?: Metrica[]; // assuntos já marcados na cobrança (sem isto: investimento e CPA)
   col?: ColunaOferta; // cobrança de uma oferta só
+  ordem?: (i: Item) => number; // maior primeiro (sem isto: pior CPA de hoje)
   foco?: Foco; // número que fica em evidência no card da conta (sem isto: todos iguais)
 }
 
@@ -137,8 +158,11 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const itens = useMemo<Item[]>(
     () =>
       linhas
-        .map((l) => ({
+        .map((l) => ({ l, meta: metaDoMes(l, dataAt ? new Date(dataAt) : undefined) }))
+        .map(({ l, meta }) => ({
           l,
+          meta,
+          geral: metaGeral(meta),
           gestor: l.responsible ?? SEM_RESP,
           prio: l.priority && ORDEM_PRIO.includes(l.priority) ? l.priority : "__none",
           tipos: tiposDaConta(l, cal),
@@ -147,7 +171,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           score: cpaSortKey(cpaOf(l.nums?.periods.h), l.cpaTarget),
         }))
         .sort((a, b) => b.score - a.score || a.l.name.localeCompare(b.l.name, "pt-BR")),
-    [linhas, cal],
+    [linhas, cal, dataAt],
   );
 
   useEffect(() => {
@@ -243,7 +267,10 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     </div>
   );
 
-  const noPainel = sel ? itens.filter(sel.filtro) : [];
+  const ordem = sel?.ordem;
+  const noPainel = sel ? itens.filter(sel.filtro).sort((a, b) => (ordem ? ordem(b) - ordem(a) : 0)) : [];
+  const mesNome = new Date(`${cal.monthStart}T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
+  const semMeta = conta((i) => i.l.priority !== "inauguracao" && !i.geral);
   const grupos = prios.filter((p) => p.n > 0 && (!prioLista || prioLista === p.id));
   const th = "py-2 pr-3 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400";
   const td = "border-t border-zinc-100 py-2 pr-3 align-middle dark:border-white/[0.07]";
@@ -275,6 +302,36 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           {TIPOS_INV.map((t) => linhaTipo({ key: t.id, titulo: t.label, filtro: (i) => i.tipos.has(t.id), cobra: COBRA_INV[t.id], foco: FOCO_TIPO[t.id] }, t.label, t.cor))}
         </Bloco>
       </div>
+
+      <Bloco
+        titulo={`Metas de ${mesNome}`}
+        nota={
+          cal.day === 1
+            ? "A meta de investimento começa a contar no dia 02."
+            : `Mesma regra da Speed. CPA do mês: aceitável até ${fmtBRL(SPEED_CPA_ACCEPTABLE)} acima do ideal. Investimento: gasto até ontem contra o ideal até hoje, com 2% de folga.${semMeta ? ` ${nContas(semMeta)} sem dado, verba ou CPA ideal.` : ""}`
+        }
+      >
+        <div className="grid gap-x-8 gap-y-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
+          <div className="flex min-w-0 flex-col">
+            <h3 className="pb-1.5 text-sm font-medium text-zinc-500 dark:text-zinc-400">CPA</h3>
+            {METAS_CPA.map((t) =>
+              linhaTipo({ key: `meta:cpa:${t.id}`, titulo: `CPA do mês: ${t.label.toLowerCase()}`, filtro: (i) => i.meta.cpa === t.id, period: "m", cobra: ["cpa"], foco: "mcpa", ordem: (i) => i.meta.cpaDiff ?? 0 }, t.label, t.cor),
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col">
+            <h3 className="pb-1.5 text-sm font-medium text-zinc-500 dark:text-zinc-400">Investimento</h3>
+            {METAS_INV.map((t) =>
+              linhaTipo({ key: `meta:inv:${t.id}`, titulo: `Investimento do mês: ${t.label.toLowerCase()}`, filtro: (i) => i.meta.invest === t.id, period: "m", cobra: t.cobra, foco: "minv", ordem: (i) => Math.abs(i.meta.desvio ?? 0) }, t.label, t.cor),
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col">
+            <h3 className="pb-1.5 text-sm font-medium text-zinc-500 dark:text-zinc-400">As duas juntas</h3>
+            {METAS_DUAS.map((t) =>
+              linhaTipo({ key: `meta:duas:${t.id}`, titulo: t.label, filtro: (i) => i.geral === t.id, period: "m", cobra: t.cobra, ordem: (i) => i.meta.cpaDiff ?? 0 }, t.label, t.cor),
+            )}
+          </div>
+        </div>
+      </Bloco>
 
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,27rem),1fr))]">
         <Bloco titulo="Ofertas" nota={notaOfertas}>
@@ -469,6 +526,27 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                     </div>
                   </div>
                   <dl className="mt-3 -mx-2 grid grid-cols-3 gap-y-1 text-sm tabular-nums [&_dt]:text-xs [&_dt]:text-zinc-500 dark:[&_dt]:text-zinc-400">
+                    {sel.key.startsWith("meta:") ? (
+                      <>
+                        {celula(
+                          "mcpa",
+                          "CPA do mês",
+                          <>
+                            <span className={i.meta.cpa === "high" ? VERM : i.meta.cpa === "acceptable" ? AMAR : i.meta.cpa ? VERDE : ""}>{fmtCpa(i.meta.cpaMes)}</span>
+                            <span className="block text-xs font-normal text-zinc-500 dark:text-zinc-400">{i.l.cpaTarget != null ? `ideal ${fmtBRL(i.l.cpaTarget)}` : "sem ideal"}</span>
+                          </>,
+                        )}
+                        <div className={`col-span-2 min-w-0 rounded-lg px-2 py-1 ${!foco ? "" : foco === "minv" ? "bg-blue-600/10 font-bold dark:bg-blue-400/15" : EMBACA}`}>
+                          <dt className="font-normal">Investido até ontem</dt>
+                          <dd className={foco === "minv" ? "text-base leading-snug" : ""}>
+                            <span className={i.meta.invest === "below" ? VERM : i.meta.invest === "above" ? AMAR : i.meta.invest ? VERDE : ""}>{i.meta.gasto != null ? real0(i.meta.gasto) : "—"}</span>
+                            <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                              {i.meta.idealHoje != null ? ` ideal ${real0(i.meta.idealHoje)}, mês ${real0(i.l.monthly ?? 0)}` : " sem verba cadastrada"}
+                            </span>
+                          </dd>
+                        </div>
+                      </>
+                    ) : null}
                     {celula("o", "Ontem", <CpaTxt l={i.l} period="o" />)}
                     {celula("u3", "3 dias", <CpaTxt l={i.l} period="u3" />)}
                     {celula("ritmo", "Ritmo do mês", <span className={i.tipos.has("inv_atrasada") ? AMAR : ""}>{ritmoTxt(i.gap)}</span>)}
@@ -504,7 +582,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
             const s = l.nums?.periods[sel?.period ?? "h"] ?? null;
             return { l, cpa: s ? cpaOf(s) : null, spend: s?.spend ?? null, leads: s?.results ?? null };
           })}
-          periodLabel={sel?.period === "o" ? "ontem" : sel?.period === "u3" ? "últimos 3 dias" : "hoje"}
+          periodLabel={sel?.period === "o" ? "ontem" : sel?.period === "u3" ? "últimos 3 dias" : sel?.period === "m" ? "este mês" : "hoje"}
           dataAt={dataAt}
           metricasIniciais={sel?.cobra}
           ofertasFaltando={Object.fromEntries(
