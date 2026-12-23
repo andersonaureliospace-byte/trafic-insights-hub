@@ -57,6 +57,15 @@ interface Item {
   gap: number | null; // positivo = atrasada
   score: number; // pior CPA de hoje primeiro
 }
+// Cada número do card da conta.
+type Foco = "h" | "o" | "u3" | "ritmo" | "inv" | "orc" | ColunaOferta;
+const FOCO_TIPO: Record<TipoConta, Foco> = {
+  cpa_hoje: "h", cpa_ontem: "o", cpa_u3: "u3", cpa_pouco: "h", cpa_sem: "h", cpa_ok: "h",
+  inv_atrasada: "ritmo", inv_adiantada: "ritmo", inv_ok: "ritmo", inv_baixo: "orc", inv_zero: "inv",
+};
+// Com uma métrica escolhida, o resto fica embaçado; passar o mouse (ou chegar pelo teclado) mostra de novo.
+// No celular não há mouse: lá só apaga, sem embaçar.
+const EMBACA = "opacity-45 blur-[2px] [@media(hover:none)]:opacity-60 [@media(hover:none)]:blur-none transition-[filter,opacity] hover:opacity-100 hover:blur-none focus-visible:opacity-100 focus-visible:blur-none focus-within:opacity-100 focus-within:blur-none";
 // O que o painel da direita está mostrando. A regra roda de novo a cada atualização dos números.
 interface Selecao {
   key: string;
@@ -65,9 +74,11 @@ interface Selecao {
   period?: CpaPeriod; // CPA que vai na cobrança do gestor
   cobra?: Metrica[]; // assuntos já marcados na cobrança (sem isto: investimento e CPA)
   col?: ColunaOferta; // cobrança de uma oferta só
+  foco?: Foco; // número que fica em evidência no card da conta (sem isto: todos iguais)
 }
 
 const nContas = (n: number) => `${n} ${n === 1 ? "conta" : "contas"}`;
+const pctDe = (n: number, total: number) => (total ? `${Math.round((n / total) * 100)}%` : "0%");
 const real0 = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v);
 
 function corAcima(acima: number | null): string {
@@ -94,6 +105,14 @@ function CpaTxt({ l, period, className = "" }: { l: Linha; period: CpaPeriod; cl
   const s = l.nums?.periods[period];
   if (!s) return <span className={APAGADO}>—</span>;
   return <span className={`${corAcima(acimaDoIdeal(s, l.cpaTarget))} ${className}`}>{fmtCpa(cpaOf(s))}</span>;
+}
+
+function IconExterno() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+    </svg>
+  );
 }
 
 function Bloco({ titulo, children, nota }: { titulo: string; children: ReactNode; nota?: string }) {
@@ -180,34 +199,49 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
         onClick={() => abrir(s)}
         aria-pressed={on}
         className={`-mx-2 flex min-h-11 items-center justify-between gap-3 border-t border-zinc-100 px-2 text-left text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/[0.07] ${
-          on ? "bg-blue-600/10 dark:bg-blue-400/15" : "hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+          on ? "bg-blue-600/10 dark:bg-blue-400/15" : `hover:bg-zinc-50 dark:hover:bg-white/[0.04] ${sel ? EMBACA : ""}`
         }`}
       >
         <span className="min-w-0 font-medium">{label}</span>
         <span className="shrink-0 text-sm text-zinc-500 tabular-nums dark:text-zinc-400">
-          <b className={`text-xl ${n ? cor : APAGADO}`}>{n}</b> {n === 1 ? "conta" : "contas"}
+          <b className={`text-xl ${n ? cor : APAGADO}`}>{n}</b>
+          <span className="sr-only"> {n === 1 ? "conta" : "contas"},</span>
+          <span aria-hidden="true" className="px-2 text-zinc-300 dark:text-white/20">|</span>
+          <span className="inline-block min-w-9 text-right">{pctDe(n, itens.length)}</span>
         </span>
       </button>
     );
   };
   // Número clicável dentro das tabelas
-  const num = (s: Selecao, cor = "") => {
+  const num = (s: Selecao, cor = "", taxa?: string) => {
     const n = conta(s.filtro);
-    if (!n) return <span className={APAGADO}>0</span>;
     const on = sel?.key === s.key;
+    // só embaça número a número na tabela do que foi escolhido; as outras tabelas embaçam inteiras
+    const embaca = sel && !on && sel.key.split(":")[0] === s.key.split(":")[0] ? EMBACA : "";
+    if (!n) return <span className={`${APAGADO} ${embaca}`}>0</span>;
     return (
       <button
         onClick={() => abrir(s)}
         aria-pressed={on}
         aria-label={`${s.titulo}: ${nContas(n)}`}
         className={`-ml-2 min-h-9 min-w-9 rounded-lg px-2 text-left font-semibold underline decoration-zinc-400/50 underline-offset-4 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-white/5 ${
-          on ? "bg-blue-600/10 dark:bg-blue-400/15" : ""
+          on ? "bg-blue-600/10 dark:bg-blue-400/15" : embaca
         } ${cor}`}
       >
         {n}
+        {taxa ? <span className="ml-1.5 font-normal text-zinc-500 no-underline dark:text-zinc-400">| {taxa}</span> : null}
       </button>
     );
   };
+
+  const foco = sel?.foco;
+  // Um número do card: o escolhido ganha destaque, os outros embaçam.
+  const celula = (id: Foco, rotulo: string, valor: ReactNode) => (
+    <div key={id} className={`min-w-0 rounded-lg px-2 py-1 ${!foco ? "" : foco === id ? "bg-blue-600/10 font-bold dark:bg-blue-400/15" : EMBACA}`}>
+      <dt className="font-normal">{rotulo}</dt>
+      <dd className={foco === id ? "text-base leading-snug" : ""}>{valor}</dd>
+    </div>
+  );
 
   const noPainel = sel ? itens.filter(sel.filtro) : [];
   const grupos = prios.filter((p) => p.n > 0 && (!prioLista || prioLista === p.id));
@@ -234,17 +268,17 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           {TIPOS_CPA.map((t) => {
             const filtro = (i: Item) => i.tipos.has(t.id);
             if (t.soSeTiver && !conta(filtro)) return null;
-            return linhaTipo({ key: t.id, titulo: t.label, filtro, period: t.id === "cpa_ontem" ? "o" : t.id === "cpa_u3" ? "u3" : "h", cobra: ["cpa"] }, t.label, t.cor);
+            return linhaTipo({ key: t.id, titulo: t.label, filtro, period: t.id === "cpa_ontem" ? "o" : t.id === "cpa_u3" ? "u3" : "h", cobra: ["cpa"], foco: FOCO_TIPO[t.id] }, t.label, t.cor);
           })}
         </Bloco>
         <Bloco titulo="Investimento">
-          {TIPOS_INV.map((t) => linhaTipo({ key: t.id, titulo: t.label, filtro: (i) => i.tipos.has(t.id), cobra: COBRA_INV[t.id] }, t.label, t.cor))}
+          {TIPOS_INV.map((t) => linhaTipo({ key: t.id, titulo: t.label, filtro: (i) => i.tipos.has(t.id), cobra: COBRA_INV[t.id], foco: FOCO_TIPO[t.id] }, t.label, t.cor))}
         </Bloco>
       </div>
 
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,27rem),1fr))]">
         <Bloco titulo="Ofertas" nota={notaOfertas}>
-          <div className="relative overflow-x-auto">
+          <div className={`relative overflow-x-auto ${sel && !sel.key.startsWith("of:") ? EMBACA : ""}`}>
             <table className="w-full min-w-[24rem] text-sm tabular-nums">
               <thead>
                 <tr>
@@ -257,7 +291,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               </thead>
               <tbody>
                 {COLS.map((c) => {
-                  const s = (k: string, titulo: string, f: (o: OfertaDaConta) => boolean): Selecao => ({ key: `of:${c.id}:${k}`, titulo: `${c.label}: ${titulo}`, filtro: (i) => f(i.ofertas[c.id]), ...(k === "pausada" || k === "sem" ? { cobra: ["oferta"], col: c.id } : k === "alto" ? { cobra: ["cpa"] } : {}) });
+                  const s = (k: string, titulo: string, f: (o: OfertaDaConta) => boolean): Selecao => ({ key: `of:${c.id}:${k}`, titulo: `${c.label}: ${titulo}`, filtro: (i) => f(i.ofertas[c.id]), foco: c.id, ...(k === "pausada" || k === "sem" ? { cobra: ["oferta"], col: c.id } : k === "alto" ? { cobra: ["cpa"] } : {}) });
                   return (
                     <tr key={c.id}>
                       <th scope="row" className={`${td} text-left font-semibold`}>{c.label}</th>
@@ -273,7 +307,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           </div>
         </Bloco>
         <Bloco titulo="Desempenho dos gestores">
-          <div className="relative overflow-x-auto">
+          <div className={`relative overflow-x-auto ${sel && !sel.key.startsWith("g:") ? EMBACA : ""}`}>
             <table className="w-full min-w-[26rem] text-sm tabular-nums">
               <thead>
                 <tr>
@@ -287,18 +321,17 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               </thead>
               <tbody>
                 {gestores.map((g) => {
-                  const s = (k: string, titulo: string, f: (i: Item) => boolean, period?: CpaPeriod, cobra?: Metrica[]): Selecao => ({ key: `g:${g.nome}:${k}`, titulo: `${g.nome}: ${titulo}`, filtro: (i) => i.gestor === g.nome && f(i), period, cobra });
+                  const s = (k: string, titulo: string, f: (i: Item) => boolean, period?: CpaPeriod, cobra?: Metrica[], foco?: Foco): Selecao => ({ key: `g:${g.nome}:${k}`, titulo: `${g.nome}: ${titulo}`, filtro: (i) => i.gestor === g.nome && f(i), period, cobra, foco });
                   return (
                     <tr key={g.nome}>
                       <th scope="row" className={`${td} text-left font-semibold`}>{g.nome}</th>
                       <td className={td}>{num(s("todas", "todas as contas", () => true))}</td>
                       <td className={td}>{num(s("critica", "críticas", (i) => i.prio === "critica"))}</td>
                       <td className={`${td} whitespace-nowrap`}>
-                        {num(s("hoje", "CPA alto hoje", (i) => i.tipos.has("cpa_hoje"), "h", ["cpa"]), VERM)}
-                        {g.altos ? <span className={APAGADO}> {Math.round(g.taxa * 100)}%</span> : null}
+                        {num(s("hoje", "CPA alto hoje", (i) => i.tipos.has("cpa_hoje"), "h", ["cpa"], "h"), VERM, pctDe(g.altos, g.n))}
                       </td>
-                      <td className={td}>{num(s("u3", "CPA alto nos últimos 3 dias", (i) => i.tipos.has("cpa_u3"), "u3", ["cpa"]), VERM)}</td>
-                      <td className={td}>{num(s("atrasada", "atrasadas no mês", (i) => i.tipos.has("inv_atrasada"), undefined, ["invest"]), AMAR)}</td>
+                      <td className={td}>{num(s("u3", "CPA alto nos últimos 3 dias", (i) => i.tipos.has("cpa_u3"), "u3", ["cpa"], "u3"), VERM)}</td>
+                      <td className={td}>{num(s("atrasada", "atrasadas no mês", (i) => i.tipos.has("inv_atrasada"), undefined, ["invest"], "ritmo"), AMAR)}</td>
                     </tr>
                   );
                 })}
@@ -400,7 +433,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-3.5 dark:border-white/10">
             <div className="min-w-0">
               <h2 className="font-display text-lg leading-tight font-bold">{sel.titulo}</h2>
-              <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{nContas(noPainel.length)}</p>
+              <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{nContas(noPainel.length)}, {pctDe(noPainel.length, itens.length)} da carteira</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {noPainel.length > 1 ? <Btn onClick={() => setCobrar(noPainel)}>Cobrar todos</Btn> : null}
@@ -415,24 +448,33 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                 <li key={i.l.id} className="border-b border-zinc-100 px-5 py-4 dark:border-white/[0.07]">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold">{i.l.name}</div>
+                      <a
+                        href={adsManagerUrl(i.l.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Abrir no Gerenciador de Anúncios"
+                        className="inline-flex items-start gap-1.5 font-semibold hover:text-blue-600 hover:underline dark:hover:text-blue-300"
+                      >
+                        {i.l.name}
+                        <span className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-300"><IconExterno /></span>
+                      </a>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="h-2 w-2 rounded-full bg-zinc-400" style={p.color ? { backgroundColor: p.color } : undefined} aria-hidden="true" />
                         {p.label}, {i.gestor}
                       </div>
                     </div>
-                    <div className="shrink-0 text-right tabular-nums">
+                    <div className={`shrink-0 text-right tabular-nums ${foco && foco !== "h" ? EMBACA : ""}`}>
                       <div className="text-lg leading-tight font-bold"><CpaTxt l={i.l} period="h" /></div>
                       <div className="text-xs text-zinc-500 dark:text-zinc-400">hoje, ideal {fmtBRL(i.l.cpaTarget)}</div>
                     </div>
                   </div>
-                  <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 text-sm tabular-nums [&_dt]:text-xs [&_dt]:text-zinc-500 dark:[&_dt]:text-zinc-400">
-                    <div><dt>Ontem</dt><dd><CpaTxt l={i.l} period="o" /></dd></div>
-                    <div><dt>3 dias</dt><dd><CpaTxt l={i.l} period="u3" /></dd></div>
-                    <div><dt>Ritmo do mês</dt><dd className={i.tipos.has("inv_atrasada") ? AMAR : ""}>{ritmoTxt(i.gap)}</dd></div>
-                    {COLS.map((c) => (
-                      <div key={c.id}><dt>{c.label}</dt><dd><OfertaTxt o={i.ofertas[c.id]} ideal={i.l.cpaTarget} /></dd></div>
-                    ))}
+                  <dl className="mt-3 -mx-2 grid grid-cols-3 gap-y-1 text-sm tabular-nums [&_dt]:text-xs [&_dt]:text-zinc-500 dark:[&_dt]:text-zinc-400">
+                    {celula("o", "Ontem", <CpaTxt l={i.l} period="o" />)}
+                    {celula("u3", "3 dias", <CpaTxt l={i.l} period="u3" />)}
+                    {celula("ritmo", "Ritmo do mês", <span className={i.tipos.has("inv_atrasada") ? AMAR : ""}>{ritmoTxt(i.gap)}</span>)}
+                    {COLS.map((c) => celula(c.id, c.label, <OfertaTxt o={i.ofertas[c.id]} ideal={i.l.cpaTarget} />))}
+                    {celula("inv", "Investido hoje", <span className={i.tipos.has("inv_zero") ? VERM : ""}>{i.l.nums ? fmtBRL(i.l.nums.todaySpend) : "—"}</span>)}
+                    {celula("orc", "Orçamento", <span className={i.tipos.has("inv_baixo") ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>)}
                   </dl>
                   {outras.length ? <p className={`mt-2 text-xs ${VERM}`}>Também: {outras.join(", ").toLowerCase().replace(/cpa/g, "CPA")}</p> : null}
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -442,9 +484,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                       href={adsManagerUrl(i.l.id)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-600/10 dark:text-blue-300"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-white/10 dark:bg-[#14223F] dark:hover:bg-white/5"
                     >
-                      Gerenciador
+                      Gerenciador <IconExterno />
                     </a>
                   </div>
                 </li>
