@@ -61,6 +61,15 @@ export async function POST(request: Request) {
       if (liberados > 0 || (await hasStalledDisparo(db, userId as string).catch(() => false))) await chainDisparos(origin);
       // Etapa 315: feedbacks com envio programado que já passaram do horário
       await enviarAgendados(db as never, userId as string).catch((e) => console.error("feedbacks agendados", (e as Error).message));
+      // Dez/2026: Adesão das ofertas — chamada separada, com o próprio tempo de execução (a IA lê os grupos)
+      if (!body.only) {
+        await fetch(`${origin}/api/public/hooks/adesao-tick`, {
+          method: "POST",
+          headers: { "x-webhook-secret": secret, "Content-Type": "application/json" },
+          body: JSON.stringify({ userId }),
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => {});
+      }
     });
     // Corpo opcional { "only": "prioridade" } roda só essa conferência agora, fora da agenda (refazer manual).
     // Sem corpo (o n8n a cada 15 min) continua igual: o Hub decide pelo horário.

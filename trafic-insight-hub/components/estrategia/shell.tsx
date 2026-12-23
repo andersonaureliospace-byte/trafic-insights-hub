@@ -269,11 +269,15 @@ export function EstrategiaShell({
               {isGestor ? null : <Item href="/estrategia/inicio">Início</Item>}
               <Item href="/estrategia/trafego">Acompanhamento</Item>
               {isGestor ? (
-                <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>
+                <>
+                  <Item href="/estrategia/adesao">Adesão</Item>
+                  <Item href="/estrategia/configuracoes/cobrancas">Cobranças</Item>
+                </>
               ) : (
                 <>
                   <Item href="/estrategia/conversao">Conversão</Item>
                   <Item href="/estrategia/ofertas">Ofertas</Item>
+                  <Item href="/estrategia/adesao">Adesão</Item>
                   <Grupo
                     label="Relacionamento"
                     itens={[
