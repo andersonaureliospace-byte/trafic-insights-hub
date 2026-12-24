@@ -8,6 +8,7 @@ import { fmtCurrency } from "@/lib/format";
 import { CHECK_BY_ID, groupFor, isDireto, type AuditConfig, type CheckId } from "./config";
 import { ROBO, fimDeSemanaSP, gestorHeader, loadGestorNumbers } from "./gestores";
 import type { Finding } from "./checks";
+import { avisosEquipePausados } from "@/lib/estrategia/avisos-equipe";
 
 // Etapa (nov/2026): notificação só em horário comercial (08h às 17h, Brasília). Fora disso as conferências rodam
 // normalmente, mas o aviso fica na fila e sai na primeira batida a partir das 08h.
@@ -174,6 +175,14 @@ export async function queueFichaSemWhatsapp(db: SupabaseClient, userId: string, 
 }
 
 export async function sendDigest(db: SupabaseClient, userId: string, cfg: AuditConfig, _slot?: string): Promise<DigestResult> {
+  // Dez/2026: avisos da equipe pausados → o que iria pro grupo/gestor sai da fila sem ser enviado (não acumula pra volta).
+  // Fichas e ofertas com destino no SEU WhatsApp continuam.
+  if (await avisosEquipePausados(db, userId)) {
+    let q = db.from("estr_digest_items").update({ sent_at: new Date().toISOString() }).eq("user_id", userId).is("sent_at", null);
+    if (cfg.myWhatsapp) q = q.not("check_id", "in", "(whatsapp_ficha,ofertas)");
+    const { error: e } = await q;
+    if (e) return { groups: 0, items: 0, noGroup: 0, error: `avisos pausados: ${e.message}` }; // na dúvida não manda
+  }
   if (!dentroDoHorario()) return { groups: 0, items: 0, noGroup: 0, error: null }; // fica na fila até as 08h
   const { data, error } = await db
     .from("estr_digest_items")
@@ -312,6 +321,7 @@ export async function sendUrgent(
 ): Promise<{ sent: number; error: string | null }> {
   if (findings.length === 0) return { sent: 0, error: null };
   const g = groupFor(cfg, check);
+  const pausado = await avisosEquipePausados(db, userId); // registra como já tratado e não manda
   const agora = dentroDoHorario(); // fora do horário comercial: vai pra fila e sai às 08h junto do resumo
   const nums = await loadGestorNumbers(db, userId);
   const direto = isDireto(cfg, check);
@@ -326,7 +336,7 @@ export async function sendUrgent(
     dedupe_key: f.dedupe ?? null,
     group_id: g?.id ?? null,
     group_name: g?.name ?? null,
-    sent_at: agora && (g || temNumero(f.acc.responsible)) ? new Date().toISOString() : null, // já sai agora; sem destino (ou fora do horário) fica na fila
+    sent_at: pausado || (agora && (g || temNumero(f.acc.responsible))) ? new Date().toISOString() : null, // já sai agora; sem destino (ou fora do horário) fica na fila
   }));
   const { data, error } = await db
     .from("estr_digest_items")
@@ -334,7 +344,7 @@ export async function sendUrgent(
     .select("client_name, responsible, line");
   if (error) return { sent: 0, error: `fila de avisos: ${error.message}` };
   const novos = (data ?? []) as Array<{ client_name: string; responsible: string | null; line: string }>;
-  if (novos.length === 0 || !agora) return { sent: 0, error: null };
+  if (novos.length === 0 || !agora || pausado) return { sent: 0, error: null };
   const cab = titulo.startsWith(ROBO) ? titulo : `${ROBO} ${titulo}`;
   const inst0 = await requireWhatsappInstance(db as never, userId);
   const creds0 = { api_url: inst0.api_url, token: inst0.token };

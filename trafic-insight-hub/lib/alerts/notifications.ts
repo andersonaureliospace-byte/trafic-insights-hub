@@ -5,6 +5,7 @@
 //
 // Pra mudar o que vai pro grupo, edite só GROUP_KINDS.
 
+import { avisosEquipePausados } from "@/lib/estrategia/avisos-equipe";
 import type { createClient } from "@/lib/supabase/server";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
@@ -176,6 +177,7 @@ export async function publishAlert(db: Db, userId: string, input: PublishAlertIn
     tag: input.kind,
   });
 
+  if (await avisosEquipePausados(db as never, userId)) return; // pausa dos avisos do grupo (o alerta já ficou na aba e no app)
   const instance = await requireWhatsappInstance(db, userId);
   if (!instance.alerts_group_id) {
     throw new Error("Cadastre o grupo de avisos em Configurações → WhatsApp antes de verificar.");

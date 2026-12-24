@@ -14,6 +14,7 @@ import { sendText } from "@/lib/whatsapp/client";
 import { groupFor, isDireto, OTIM_PRAZO, type AuditConfig, type OtimFaixa } from "./config";
 import type { Acc, CheckResult } from "./checks";
 import { ROBO, fimDeSemanaSP, gestorHeader, loadGestorNumbers } from "./gestores";
+import { avisosEquipePausados } from "@/lib/estrategia/avisos-equipe";
 
 const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
 
@@ -91,7 +92,8 @@ export async function runOtimizacao(
   };
   await Promise.all(Array.from({ length: Math.min(4, alvo.length) }, worker));
 
-  if (pendentes.length > 0) {
+  // Avisos da equipe pausados: confere e registra, mas não cobra ninguém
+  if (pendentes.length > 0 && !(await avisosEquipePausados(db, userId))) {
     const p = OTIM_PRAZO[faixa];
     const byResp = new Map<string, Acc[]>();
     for (const a of pendentes) {

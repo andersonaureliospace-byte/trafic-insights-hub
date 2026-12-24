@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/current-user";
 import { getHubCtx, canSee } from "@/lib/hub-context";
 import { SWITCHES_PREF_KEY } from "@/lib/automation-switches";
+import { AVISOS_EQUIPE_KEY } from "@/lib/estrategia/avisos-equipe";
 import { AUDIT_PREF_KEY } from "@/lib/estrategia/auditorias/config";
 import { GESTOR_ERROS_KEY } from "@/lib/estrategia/gestor-erros";
 
@@ -17,8 +18,9 @@ import { GESTOR_ERROS_KEY } from "@/lib/estrategia/gestor-erros";
 //   feedback_templates  = textos nomeados para reutilizar em Feedback por print
 //   cards_vistos        = contas marcadas como vistas na aba Ontem × hoje { periodo, ids } — zera 00h e 12h (Etapa 311)
 //   feedback_contexto_semana = { texto, em } — tópicos do domingo pro Relatório semanal (dez/2026)
+//   avisos_equipe       = { de, ate } — pausa programada dos avisos do grupo e dos gestores (24/12/2026)
 //   feedback_modelos    = texto: feedbacks reais do usuário, modelo de tom pra IA do Feedback por print (Etapa 271)
-const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist", "feedback_contexto_semana", "boletim_diario"]);
+const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist", "feedback_contexto_semana", "boletim_diario", AVISOS_EQUIPE_KEY]);
 
 // Etapa 352: gestor — preferências dele mesmo (filtros/cards vistos) ficam no login dele; da carteira do estrategista
 // só lê (nunca grava) a lista de gestores, as contas sensíveis, as ofertas e os planos de ação — só das contas dele.

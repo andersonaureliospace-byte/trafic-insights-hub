@@ -1,5 +1,6 @@
 "use client";
 
+import { PausaAvisosBotao } from "@/components/estrategia/pausa-avisos";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -292,6 +293,7 @@ export function EstrategiaShell({
               )}
             </nav>
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {isGestor ? null : <PausaAvisosBotao />}
               <SinoAvisos />
               <RecarregarApp />
               <button
