@@ -23,7 +23,7 @@ const AVISO_INVEST_MIN = 100;
 // Dez/2026: orçamento de hoje abaixo de 90% do ritmo médio entra no aviso (mesmo corte da Auditoria, lib/alerts/low-budget.ts)
 const LOW_BUDGET_RATIO = 0.9;
 
-export type Metrica = "invest" | "diario" | "acima" | "cpa" | "oferta";
+export type Metrica = "invest" | "diario" | "acima" | "cpa" | "oferta" | "zero";
 const OFERTA_NOME: Record<OfertaKind, string> = { geral: "GERAL", promo: "PROMO", exame: "EXAME", inauguracao: "INAUGURAÇÃO" };
 // Dez/2026: cada linha do aviso também vira uma demanda (Relacionamento → Demandas), conferida pela API da Meta
 type Item = { l: Linha; linha: string; demanda: NovaDemanda };
@@ -63,6 +63,7 @@ export function AvisarGestores({
   dataAt = null,
   metricasIniciais,
   ofertasFaltando,
+  semGasto,
   onClose,
 }: {
   linhas: LinhaAviso[];
@@ -70,6 +71,7 @@ export function AvisarGestores({
   dataAt?: number | null;
   metricasIniciais?: Metrica[]; // Dez/2026 (Início): abre só com o assunto clicado
   ofertasFaltando?: Record<string, OfertaKind[]>; // Dez/2026 (Início): conta → ofertas sem conjunto ativo
+  semGasto?: { ids: string[]; quando: string }; // Dez/2026 (Início): contas sem gasto no período. Só avisa, não vira demanda
   onClose: () => void;
 }) {
   // Mesmo dia em que os números foram buscados (ver Acompanhamento) — o "até ontem" tem que bater com a meta do período.
@@ -139,7 +141,7 @@ export function AvisarGestores({
   const diario = useMemo(() => {
     const itens: Item[] = [];
     const fora: string[] = [];
-    const jaNoMensal = new Set(invest.itens.map((x) => x.l.id));
+    const jaNoMensal = new Set(metricas.has("invest") ? invest.itens.map((x) => x.l.id) : []); // só não repete se o mensal estiver na mensagem
     for (const { l } of linhas) {
       if (!l.monthly || l.monthly <= 0) {
         fora.push(`${l.name} (sem meta)`);
@@ -161,7 +163,7 @@ export function AvisarGestores({
       });
     }
     return { itens, fora };
-  }, [linhas, cal, invest]);
+  }, [linhas, cal, invest, metricas]);
 
   const acima = useMemo(() => {
     const passed = cal.day - 1;
@@ -222,6 +224,8 @@ export function AvisarGestores({
     return { itens };
   }, [linhas, ofertasFaltando]);
 
+  const zero = useMemo(() => linhas.filter(({ l }) => semGasto?.ids.includes(l.id)).map(({ l }) => ({ l, linha: `• ${l.name}` })), [linhas, semGasto]);
+
   // ---- monta as mensagens: uma por gestor (só as contas dele) e, se ligado, uma pro grupo separada por gestor ----
   const GRUPO = "__grupo__";
   const secoes = useMemo(
@@ -233,6 +237,8 @@ export function AvisarGestores({
       const ac = metricas.has("acima") ? acima.itens.filter(de) : [];
       const cp = metricas.has("cpa") ? cpa.itens.filter(de) : [];
       const of = metricas.has("oferta") ? oferta.itens.filter(de) : [];
+      const ze = metricas.has("zero") ? zero.filter(de) : [];
+      if (ze.length) out.push(`${titulo(`Sem gasto ${semGasto?.quando ?? "hoje"}`)}\n${ze.map((x) => x.linha).join("\n")}`);
       if (inv.length) out.push(`${titulo(`Investimento abaixo da meta (${mes})`)}\n${inv.map((x) => x.linha).join("\n")}`);
       if (di.length) out.push(`${titulo("Orçamento de hoje abaixo do ritmo")}\n${di.map((x) => x.linha).join("\n")}`);
       if (ac.length) out.push(`${titulo(`Investimento acima da meta (${mes})`)}\n${ac.map((x) => x.linha).join("\n")}`);
@@ -240,7 +246,7 @@ export function AvisarGestores({
       if (of.length) out.push(`${titulo("Ofertas sem criativo ativo")}\n${of.map((x) => x.linha).join("\n")}`);
       return out;
     },
-    [metricas, invest, diario, acima, cpa, oferta, mes, periodLabel],
+    [metricas, invest, diario, acima, cpa, oferta, zero, semGasto, mes, periodLabel],
   );
   const msgs = useMemo(() => {
     const list: Array<{ key: string; para: string; text: string }> = [];
@@ -375,6 +381,11 @@ export function AvisarGestores({
               <button className={chip(metricas.has("cpa"))} aria-pressed={metricas.has("cpa")} onClick={() => toggleM("cpa")}>
                 CPA alto ({periodLabel}) · {cpa.itens.length}
               </button>
+              {semGasto?.ids.length ? (
+                <button className={chip(metricas.has("zero"))} aria-pressed={metricas.has("zero")} onClick={() => toggleM("zero")}>
+                  Sem gasto {semGasto.quando} · {zero.length}
+                </button>
+              ) : null}
               {ofertasFaltando ? (
                 <button className={chip(metricas.has("oferta"))} aria-pressed={metricas.has("oferta")} onClick={() => toggleM("oferta")}>
                   Oferta faltando · {oferta.itens.length}

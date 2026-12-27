@@ -46,7 +46,7 @@ export function InicioPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Resumo da carteira" sub={at != null ? `${visiveis.length} contas, atualizado ${quando}` : undefined}>
+      <PageHeader title="Início" sub={at != null ? `${visiveis.length} contas, atualizado ${quando}` : undefined}>
         <Btn primary onClick={() => void reload(true)} disabled={loading}>
           {loading ? "Atualizando…" : "Atualizar"}
         </Btn>
@@ -60,7 +60,7 @@ export function InicioPage() {
         {error ? <div className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">Erro ao carregar: {error}</div> : null}
         {linhas != null && semNumeros > 0 ? (
           <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
-            {semNumeros === 1 ? "1 conta está sem números" : `${semNumeros} contas estão sem números`} (a Meta não respondeu ou a conta é nova) e fica fora de CPA e Investimento.
+            {semNumeros === 1 ? "1 conta está sem números" : `${semNumeros} contas estão sem números`} (a Meta não respondeu ou a conta é nova) e fora dos quadros de CPA e investimento.
           </div>
         ) : null}
         {linhas == null ? (
