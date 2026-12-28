@@ -19,8 +19,9 @@ import { GESTOR_ERROS_KEY } from "@/lib/estrategia/gestor-erros";
 //   cards_vistos        = contas marcadas como vistas na aba Ontem × hoje { periodo, ids } — zera 00h e 12h (Etapa 311)
 //   feedback_contexto_semana = { texto, em } — tópicos do domingo pro Relatório semanal (dez/2026)
 //   avisos_equipe       = { de, ate } — pausa programada dos avisos do grupo e dos gestores (24/12/2026)
+//   resolver_concluidas = { dia, contas: { [conta]: { motivos, at } } } — concluídas no Resolver agora da Início; vale só no dia
 //   feedback_modelos    = texto: feedbacks reais do usuário, modelo de tom pra IA do Feedback por print (Etapa 271)
-const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist", "feedback_contexto_semana", "boletim_diario", AVISOS_EQUIPE_KEY]);
+const KEYS = new Set(["estrategia_ui", "gestores", "offer_flags", SWITCHES_PREF_KEY, AUDIT_PREF_KEY, "contas_sensiveis", "feedback_modelos", "feedback_templates", GESTOR_ERROS_KEY, "cards_vistos", "notas_clientes", "feedback_contexto", "prioridade_hist", "feedback_contexto_semana", "boletim_diario", "resolver_concluidas", AVISOS_EQUIPE_KEY]);
 
 // Etapa 352: gestor — preferências dele mesmo (filtros/cards vistos) ficam no login dele; da carteira do estrategista
 // só lê (nunca grava) a lista de gestores, as contas sensíveis, as ofertas e os planos de ação — só das contas dele.

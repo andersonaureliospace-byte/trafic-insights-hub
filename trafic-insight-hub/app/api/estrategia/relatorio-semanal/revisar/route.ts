@@ -5,7 +5,7 @@ import { publicUrl } from "@/lib/feedbacks/core";
 import { dadosDaSemana, resumoFeito, type Dia } from "@/lib/estrategia/relatorio-semanal/dados";
 import { escreverRelatorio, fatosParaIA } from "@/lib/estrategia/relatorio-semanal/texto";
 import { conversaDoCliente } from "@/lib/estrategia/relatorio-semanal/conversa";
-import { CONTEXTO_SEMANA_KEY } from "@/lib/estrategia/relatorio-semanal/gerar";
+import { CONTEXTO_SEMANA_KEY, contextoValido } from "@/lib/estrategia/relatorio-semanal/contexto";
 import { salvarGraficoSemana } from "@/lib/estrategia/relatorio-semanal/grafico";
 
 // Dez/2026: revisão dos Relatórios semanais pelo celular (/m/relatorios).
@@ -128,8 +128,7 @@ export async function POST(request: Request) {
         ctx.db.from("user_ui_prefs").select("pref_value").eq("user_id", ctx.ownerId).eq("pref_key", CONTEXTO_SEMANA_KEY).maybeSingle(),
       ]);
       const acc = carteira.find((a) => a.id === accId);
-      const c = ctxRow.data?.pref_value as { texto?: string; em?: string } | null;
-      const contexto = c?.texto && c.em && Date.now() - Date.parse(c.em) < 8 * 86_400_000 ? c.texto : null;
+      const contexto = contextoValido(ctxRow.data?.pref_value);
       const dados = await dadosDaSemana(token, accId, ymdSP(fb.created_at));
       const cliente = fb.client_name ?? acc?.name ?? accId;
       const gestor = acc?.responsible ?? null;

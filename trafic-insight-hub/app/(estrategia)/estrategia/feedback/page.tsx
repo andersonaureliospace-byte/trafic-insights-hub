@@ -7,6 +7,7 @@ import { NovoFeedbackPrint, subir } from "@/components/estrategia/novo-feedback-
 import { matchesResp, readCache } from "@/components/estrategia/use-carteira";
 import { Otimizacao } from "@/components/estrategia/acompanhamento";
 import type { AlertasServer } from "@/components/estrategia/alertas";
+import { contextoVencido } from "@/lib/estrategia/relatorio-semanal/contexto";
 import { usePriorityOptions } from "@/lib/priority-context";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
@@ -387,7 +388,7 @@ export default function FeedbackPage() {
     }
   }, []);
 
-  const ctxVelho = !!contextoEm && agora > 0 && agora - Date.parse(contextoEm) > 7 * 86_400_000;
+  const ctxVelho = !!contextoEm && agora > 0 && contextoVencido(contextoEm, agora);
   async function salvarContexto() {
     setSalvandoCtx(true);
     setErro(null);

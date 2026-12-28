@@ -13,9 +13,9 @@ import { ROTINA_HORA_UTC, ROTINA_TITULO } from "@/lib/estrategia/rotina-clientes
 import { dadosDaSemana, resumoFeito, semanasFechadas, type Dia } from "./dados";
 import { escreverRelatorio, fatosParaIA } from "./texto";
 import { conversaDoCliente } from "./conversa";
+import { CONTEXTO_SEMANA_KEY, contextoValido } from "./contexto";
 import { salvarGraficoSemana } from "./grafico";
 
-export const CONTEXTO_SEMANA_KEY = "feedback_contexto_semana"; // { texto, em } — tópicos que o estrategista escreve no domingo
 const FALHAS_KEY = "relatorio_semanal_falhas"; // { titulo da semana, n: { conta: nº de erros } }
 const MAX_FALHAS = 4;
 // ordem de geração: crítica → inauguração → alta → média → baixa → sem prioridade
@@ -105,10 +105,9 @@ export async function gerarRelatorios(
     })
     .sort((x, y) => (falhas[x.id] ?? 0) - (falhas[y.id] ?? 0) || peso(x.priority) - peso(y.priority) || x.name.localeCompare(y.name, "pt-BR"));
 
-  // contexto da semana (só vale se foi escrito nos últimos 8 dias)
+  // contexto da semana (só vale se foi escrito pra este relatório — contexto.ts)
   const { data: ctxRow } = await db.from("user_ui_prefs").select("pref_value").eq("user_id", ownerId).eq("pref_key", CONTEXTO_SEMANA_KEY).maybeSingle();
-  const ctx = ctxRow?.pref_value as { texto?: string; em?: string } | null;
-  const contexto = ctx?.texto && ctx.em && Date.now() - Date.parse(ctx.em) < 8 * 86_400_000 ? ctx.texto : null;
+  const contexto = contextoValido(ctxRow?.pref_value);
 
   let feitosAgora = 0;
   for (const acc of fila) {

@@ -28,6 +28,7 @@ import { FichaLateral } from "./acompanhamento";
 import { AvisarGestores, type Metrica } from "./avisar-gestores";
 import { Btn, fmtBRL, fmtCpa, hhmm } from "./ui";
 import type { Linha } from "./use-carteira";
+import { useConcluidas } from "./use-concluidas";
 
 // Dez/2026: Início do estrategista, em duas abas.
 //   Hoje: só as contas bem críticas (motivo e botão de cobrar), ofertas e gestores, com a carteira completa no topo. Tudo do dia, sem ontem nem 3 dias.
@@ -215,6 +216,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const [sel, setSel] = useState<Selecao | null>(null);
   const [ficha, setFicha] = useState<Linha | null>(null);
   const [cobrar, setCobrar] = useState<Cobranca | null>(null);
+  const { contas: concluidas, erro: erroConcluir, mudar: mudarConcluida } = useConcluidas(dataAt);
   const [avisos, setAvisos] = useState<Record<string, string[]>>({});
 
   const setAba = (a: Aba) => {
@@ -293,7 +295,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     motivos[0] === "cpa" ? (acimaDoIdeal(i.l.nums?.periods.h, i.l.cpaTarget) ?? 0) : motivos[0] === "mes" ? (i.meta.cpaDiff ?? 0) : motivos[0] === "invest" ? -(i.meta.desvio ?? 0) : 0;
   const problemas = itens
     .map((i) => ({ i, motivos: motivosDaConta(i.l, i.meta, { hora, cal }) }))
-    .filter((p) => p.motivos.length > 0)
+    .filter((p) => p.motivos.some((m) => !concluidas[p.i.l.id]?.motivos.includes(m))) // concluída só volta com um motivo novo
     .sort(
       (a, b) =>
         ORDEM_MOTIVO.indexOf(a.motivos[0]) - ORDEM_MOTIVO.indexOf(b.motivos[0]) ||
@@ -303,6 +305,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const motivosVivos = ORDEM_MOTIVO.map((m) => ({ id: m, n: problemas.filter((p) => p.motivos.includes(m)).length })).filter((m) => m.n > 0);
   const motivoOn = motivosVivos.some((m) => m.id === motivo) ? motivo : ""; // o tipo escolhido pode ter zerado
   const lista = motivoOn ? problemas.filter((p) => p.motivos.includes(motivoOn)) : problemas;
+  const feitas = itens.filter((i) => concluidas[i.l.id] && !problemas.some((p) => p.i === i)).sort((a, b) => concluidas[b.l.id].at - concluidas[a.l.id].at);
   const listaAberta = abertos.has("resolver");
   const cobraDe = (ps: typeof problemas): Cobranca => {
     const ms = motivoOn ? [motivoOn] : [...new Set(ps.flatMap((p) => p.motivos))];
@@ -371,11 +374,12 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
       </div>
     );
   };
-  const botoes = (i: Item, c: Omit<Cobranca, "itens">) => (
+  const botoes = (i: Item, c: Omit<Cobranca, "itens">, extra?: ReactNode) => (
     <div className="flex shrink-0 flex-wrap gap-1.5">
       <Btn onClick={() => setCobrar({ ...c, itens: [i] })}>Cobrar</Btn>
       <Btn onClick={() => setFicha(i.l)}>Ficha</Btn>
       <LinkGerenciador id={i.l.id} nome={i.l.name} />
+      {extra}
     </div>
   );
 
@@ -592,18 +596,47 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                           </>,
                         )}
                       </div>
-                      {botoes(i, cobraDe([p]))}
+                      {botoes(
+                        i,
+                        cobraDe([p]),
+                        <button
+                          onClick={() => mudarConcluida(i.l.id, { motivos: p.motivos, at: Date.now() })}
+                          aria-label={`Concluir ${i.l.name}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-600/50 px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-emerald-400/40 dark:text-emerald-300"
+                        >
+                          <span aria-hidden="true">✓</span> Concluir
+                        </button>,
+                      )}
                     </li>
                   );
                 })}
               </ul>
               {lista.length === 0 ? (
-                <p className="border-t border-zinc-100 py-6 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">Nenhuma conta crítica agora.</p>
+                <p className="border-t border-zinc-100 py-6 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">{feitas.length ? "Tudo resolvido por agora." : "Nenhuma conta crítica agora."}</p>
               ) : null}
               {lista.length > TOPO_HOJE ? (
                 <button onClick={() => expandir("resolver")} aria-expanded={listaAberta} className={verMais}>
                   {listaAberta ? "Mostrar menos" : `Ver mais ${lista.length - TOPO_HOJE}`}
                 </button>
+              ) : null}
+              {erroConcluir ? <p role="alert" className={`border-t border-zinc-100 py-2 text-sm dark:border-white/[0.07] ${VERM}`}>{erroConcluir}</p> : null}
+              {feitas.length ? (
+                <div className="border-t border-zinc-100 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">
+                  <button onClick={() => expandir("feitas")} aria-expanded={abertos.has("feitas")} className="flex min-h-10 w-full items-center justify-between gap-3 text-left hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:text-white">
+                    <span>Concluídas hoje: {nContas(feitas.length)}</span>
+                    <span className="underline underline-offset-4">{abertos.has("feitas") ? "Esconder" : "Mostrar"}</span>
+                  </button>
+                  {abertos.has("feitas") ? (
+                    <ul className="pb-2">
+                      {feitas.map((i) => (
+                        <li key={i.l.id} className="flex items-center justify-between gap-3 py-1">
+                          <span className="min-w-0 break-words">{i.l.name}, às {hhmm(concluidas[i.l.id].at)}</span>
+                          <Btn small onClick={() => mudarConcluida(i.l.id, null)}>Desfazer</Btn>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               ) : null}
             </Bloco>
 
