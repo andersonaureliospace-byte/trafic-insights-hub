@@ -66,6 +66,16 @@ const CLASSES: Array<{ id: ClasseCpa | "sem"; label: string }> = [
   { id: "sem", label: "Sem avaliação" }, // sem gasto, sem conversa ainda, sem ideal ou inauguração
 ];
 
+// Aba Mês → Gestores no mês
+const COLS_GESTOR: Array<{ key: string; label: string; f: (i: Item) => boolean; cor: string; foco: Foco; cobra?: Metrica[]; inicio?: boolean }> = [
+  { key: "cpa:bom", label: "Na meta", f: (i) => i.meta.cpa === "bom", cor: VERDE, foco: "mcpa", inicio: true },
+  { key: "cpa:tol", label: "Tolerável", f: (i) => i.meta.cpa === "toleravel", cor: AMAR, foco: "mcpa", cobra: ["cpa"] },
+  { key: "cpa:ruim", label: "Fora", f: (i) => i.meta.cpa === "ruim", cor: VERM, foco: "mcpa", cobra: ["cpa"] },
+  { key: "inv:ok", label: "Na meta", f: (i) => i.meta.invest === "ok", cor: VERDE, foco: "minv", inicio: true },
+  { key: "inv:above", label: "Acima", f: (i) => i.meta.invest === "above", cor: AMAR, foco: "minv", cobra: ["acima"] },
+  { key: "inv:below", label: "Abaixo", f: (i) => i.meta.invest === "below", cor: VERM, foco: "minv", cobra: ["invest"] },
+];
+
 type Aba = "hoje" | "mes";
 type Per = "h" | "m"; // CPA de hoje ou do mês
 
@@ -440,6 +450,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const mesNome = new Date(`${cal.monthStart}T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
   const avaliadas = todos.filter((i) => i.geral);
   // Resumo do mês no mesmo formato da "Carteira completa" da aba Hoje. "Sem avaliação" só aparece se houver alguma.
+  const desvioInv = (i: Item) => Math.abs(i.meta.desvio ?? 0);
   const partesMes = (
     grupo: string,
     titulo: string,
@@ -457,7 +468,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           n: todos.filter(filtro).length,
           barra: p.barra,
           texto: p.texto,
-          sel: { key: `meta:${grupo}:${p.id}`, titulo: `${titulo}: ${p.label.toLowerCase()}`, filtro, per: "m" as Per, cobra: p.cobra, foco, ordem },
+          sel: { key: `meta:${grupo}:${p.id}`, titulo: `${titulo}: ${p.label.toLowerCase()}`, filtro, per: "m" as Per, cobra: p.cobra, foco, ordem: p.id === "falta_invest" ? desvioInv : ordem },
         };
       })
       .filter((p) => p.id !== "sem" || p.n > 0);
@@ -466,7 +477,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     { id: "toleravel", label: "Tolerável", barra: BARRA.toleravel, texto: AMAR, cobra: ["cpa"] },
     { id: "ruim", label: "Fora da meta", barra: BARRA.ruim, texto: VERM, cobra: ["cpa"] },
   ]);
-  const partesMesInv = partesMes("inv", "Investimento do mês", (i) => Math.abs(i.meta.desvio ?? 0), "minv", (i) => i.meta.invest, [
+  const partesMesInv = partesMes("inv", "Investimento do mês", desvioInv, "minv", (i) => i.meta.invest, [
     { id: "ok", label: "Na meta", barra: BARRA.bom, texto: VERDE },
     { id: "above", label: "Acima", barra: BARRA.toleravel, texto: AMAR, cobra: ["acima"] },
     { id: "below", label: "Abaixo", barra: BARRA.ruim, texto: VERM, cobra: ["invest"] },
@@ -477,9 +488,15 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     { id: "falta_invest", label: "Só investimento fora", barra: "bg-orange-500", texto: "text-orange-600 dark:text-orange-400", cobra: ["invest", "acima"] },
     { id: "fora_duas", label: "Fora nas duas", barra: BARRA.ruim, texto: VERM, cobra: ["cpa", "invest", "acima"] },
   ]);
-  const cpaFora = itens.filter((i) => i.meta.cpa === "ruim").sort((a, b) => (b.meta.cpaDiff ?? 0) - (a.meta.cpaDiff ?? 0));
+  // Com um número do mês selecionado, as listas de baixo mostram só as contas dele (as mesmas do painel).
+  const doMes = aba === "mes" && sel ? itens.filter(sel.filtro) : itens;
+  const cpaFora = doMes.filter((i) => i.meta.cpa === "ruim").sort((a, b) => (b.meta.cpaDiff ?? 0) - (a.meta.cpaDiff ?? 0));
+  // Pior primeiro, como na aba Hoje: menor parte de contas na meta.
+  const gestoresMes = gestores
+    .map((g) => ({ ...g, naMeta: g.dele.filter((i) => i.geral === "na_meta").length / g.dele.length, cpaRuim: g.dele.filter((i) => i.meta.cpa === "ruim").length / g.dele.length }))
+    .sort((a, b) => Number(a.nome === SEM_RESP) - Number(b.nome === SEM_RESP) || a.naMeta - b.naMeta || b.cpaRuim - a.cpaRuim || a.nome.localeCompare(b.nome, "pt-BR"));
   const invDif = (i: Item) => (i.meta.gasto ?? 0) - (i.meta.idealHoje ?? 0);
-  const invFora = itens
+  const invFora = doMes
     .filter((i) => i.meta.invest === "below" || i.meta.invest === "above")
     .filter((i) => !invFiltro || i.meta.invest === invFiltro)
     .sort((a, b) => Math.abs(invDif(b)) - Math.abs(invDif(a)));
@@ -546,8 +563,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
 
   const foco = sel?.foco;
   // Um número do card do painel: o escolhido ganha destaque.
-  const celula = (id: string, rotulo: string, valor: ReactNode, larga = false) => (
-    <div key={id} className={`min-w-0 rounded-lg px-2 py-1 ${larga ? "col-span-2" : ""} ${foco === id ? "bg-blue-600/10 font-bold dark:bg-blue-400/15" : ""}`}>
+  const celula = (id: string, rotulo: string, valor: ReactNode, larga: boolean | 3 = false) => (
+    <div key={id} className={`min-w-0 rounded-lg px-2 py-1 ${larga === 3 ? "col-span-3" : larga ? "col-span-2" : ""} ${foco === id ? "bg-blue-600/10 font-bold dark:bg-blue-400/15" : ""}`}>
       <dt className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{rotulo}</dt>
       <dd>{valor}</dd>
     </div>
@@ -799,6 +816,61 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
             )}
           </Bloco>
 
+          <Bloco titulo="Gestores no mês" nota="Conta na meta: CPA bom ou tolerável e investimento na meta. Porcentagem sobre as contas de cada gestor.">
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[46rem] text-sm tabular-nums">
+                <thead>
+                  <tr>
+                    <th scope="col" rowSpan={2} className={`${th} align-bottom`}>Gestor</th>
+                    <th scope="col" rowSpan={2} className={`${th} pl-2 align-bottom`}>Contas na meta</th>
+                    {["CPA do mês", "Investimento do mês"].map((t) => (
+                      <th key={t} scope="colgroup" colSpan={3} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">{t}</th>
+                    ))}
+                  </tr>
+                  <tr>
+                    {COLS_GESTOR.map((c) => (
+                      <th key={c.key} scope="col" className={`${th} ${c.inicio ? "border-l border-zinc-200 pl-3 dark:border-white/10" : "pl-2"}`}>{c.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {gestoresMes.map((g) => {
+                    const cel = (key: string, titulo: string, f: (i: Item) => boolean, cor: string, foco: Foco | undefined, ordem: (i: Item) => number, cobra?: Metrica[]) => {
+                      const n = g.dele.filter(f).length;
+                      return (
+                        <>
+                          {num({ key: `gm:${g.nome}:${key}`, titulo: `${g.nome}: ${titulo}`, filtro: (i) => i.gestor === g.nome && f(i), per: "m", cobra, foco, ordem }, cor)}
+                          {n ? <span className="text-[13px] text-zinc-500 dark:text-zinc-400">{pctDe(n, g.dele.length)}%</span> : null}
+                        </>
+                      );
+                    };
+                    return (
+                      <tr key={g.nome}>
+                        <th scope="row" className={`${td} pr-4 text-left font-normal`}>
+                          <span className="text-[15px] font-semibold">{g.nome}</span>
+                          <span className="block text-xs text-zinc-500 dark:text-zinc-400">{nContas(g.dele.length)}</span>
+                        </th>
+                        <td className={`${td} whitespace-nowrap`}>{cel("meta", "contas na meta", (i) => i.geral === "na_meta", VERDE, undefined, (i) => i.meta.cpaDiff ?? 0)}</td>
+                        {COLS_GESTOR.map((c) => (
+                          <td key={c.key} className={`${td} whitespace-nowrap ${c.inicio ? "border-l border-l-zinc-200 pl-1 dark:border-l-white/10" : ""}`}>
+                            {cel(c.key, `${c.foco === "mcpa" ? "CPA" : "investimento"} do mês, ${c.label.toLowerCase()}`, c.f, c.cor, c.foco, c.foco === "mcpa" ? (i) => i.meta.cpaDiff ?? 0 : desvioInv, c.cobra)}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Bloco>
+
+          {sel ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400">
+              <span>Listas abaixo só com <b className="text-zinc-900 dark:text-zinc-100">{sel.titulo}</b> ({nContas(doMes.length)})</span>
+              <Btn small onClick={() => setSel(null)}>Ver todas</Btn>
+            </div>
+          ) : null}
+
           <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
             <Bloco
               titulo={<>CPA do mês <span className={`ml-1 text-base ${cpaFora.length ? VERM : VERDE}`}>{cpaFora.length} fora</span></>}
@@ -806,9 +878,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               nota="Até o CPA ideal é bom. Até 20% acima é tolerável e conta como dentro da meta. Mais que isso é fora."
             >
               {listaFora("cpa", cpaFora, (i) => `${i.gestor}, ideal ${fmtBRL(i.l.cpaTarget)}`, cpaMesTxt, () => ["cpa"])}
-              {recolhida("cpa:tol", "Tolerável", itens.filter((i) => i.meta.cpa === "toleravel"), (i) => `${fmtCpa(i.meta.cpaMes)}, ideal ${fmtBRL(i.l.cpaTarget)}`)}
-              {recolhida("cpa:bom", "Na meta", itens.filter((i) => i.meta.cpa === "bom"), (i) => `${fmtCpa(i.meta.cpaMes)}, ideal ${fmtBRL(i.l.cpaTarget)}`)}
-              {recolhida("cpa:sem", "Sem avaliação", itens.filter((i) => !i.meta.cpa), (i) => (i.prio === "inauguracao" ? "inauguração" : !i.l.nums ? "sem números" : !i.l.cpaTarget ? "sem CPA ideal" : fmtCpa(i.meta.cpaMes)))}
+              {recolhida("cpa:tol", "Tolerável", doMes.filter((i) => i.meta.cpa === "toleravel"), (i) => `${fmtCpa(i.meta.cpaMes)}, ideal ${fmtBRL(i.l.cpaTarget)}`)}
+              {recolhida("cpa:bom", "Na meta", doMes.filter((i) => i.meta.cpa === "bom"), (i) => `${fmtCpa(i.meta.cpaMes)}, ideal ${fmtBRL(i.l.cpaTarget)}`)}
+              {recolhida("cpa:sem", "Sem avaliação", doMes.filter((i) => !i.meta.cpa), (i) => (i.prio === "inauguracao" ? "inauguração" : !i.l.nums ? "sem números" : !i.l.cpaTarget ? "sem CPA ideal" : fmtCpa(i.meta.cpaMes)))}
             </Bloco>
             <Bloco
               titulo={<>Investimento do mês</>}
@@ -817,8 +889,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                   rotulo="Filtrar investimento"
                   opcoes={[
                     { id: "", label: "Fora" },
-                    { id: "below", label: `Abaixo ${conta((i) => i.meta.invest === "below")}` },
-                    { id: "above", label: `Acima ${conta((i) => i.meta.invest === "above")}` },
+                    { id: "below", label: `Abaixo ${doMes.filter((i) => i.meta.invest === "below").length}` },
+                    { id: "above", label: `Acima ${doMes.filter((i) => i.meta.invest === "above").length}` },
                   ]}
                   valor={invFiltro}
                   onChange={setInvFiltro}
@@ -827,8 +899,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               nota="Gasto até ontem contra o ideal até hoje, com 2% de folga (regra da Speed)."
             >
               {listaFora("inv", invFora, (i) => `${i.gestor}, ${real0(i.meta.gasto ?? 0)} de ${real0(i.meta.idealHoje ?? 0)}`, invMesTxt, (i) => [i.meta.invest === "below" ? "invest" : "acima"])}
-              {recolhida("inv:ok", "Na meta", itens.filter((i) => i.meta.invest === "ok"), (i) => `${real0(i.meta.gasto ?? 0)} de ${real0(i.meta.idealHoje ?? 0)}`)}
-              {recolhida("inv:sem", "Sem avaliação", itens.filter((i) => !i.meta.invest), (i) => (i.prio === "inauguracao" ? "inauguração" : !i.l.nums ? "sem números" : !i.l.monthly ? "sem verba cadastrada" : "começa no dia 02"))}
+              {recolhida("inv:ok", "Na meta", doMes.filter((i) => i.meta.invest === "ok"), (i) => `${real0(i.meta.gasto ?? 0)} de ${real0(i.meta.idealHoje ?? 0)}`)}
+              {recolhida("inv:sem", "Sem avaliação", doMes.filter((i) => !i.meta.invest), (i) => (i.prio === "inauguracao" ? "inauguração" : !i.l.nums ? "sem números" : !i.l.monthly ? "sem verba cadastrada" : "começa no dia 02"))}
             </Bloco>
           </div>
         </>
@@ -856,14 +928,26 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               <li key={i.l.id} className="border-b border-zinc-100 px-5 py-4 dark:border-white/[0.07]">
                 {nome(i, `${prioDe(i.prio).label}, ${i.gestor}, ${i.l.cpaTarget != null ? `ideal ${fmtBRL(i.l.cpaTarget)}` : "sem CPA ideal"}`)}
                 <dl className="-mx-2 mt-3 grid grid-cols-3 gap-y-1 text-sm tabular-nums">
-                  {celula("h", "CPA hoje", i.hoje ? <CpaTxt l={i.l} s={i.l.nums?.periods.h} /> : <span className={APAGADO}>{semAvaliacao(i)}</span>)}
-                  {celula("mcpa", "CPA do mês", <CpaTxt l={i.l} s={i.l.nums?.month} />, true)}
-                  {COLS.map((c) => celula(c.id, c.label, <OfertaTxt o={i.ofertas[c.id]} />))}
-                  {foco === "minv"
-                    ? celula("minv", "Investido no mês até ontem", i.meta.gasto != null && i.meta.idealHoje != null ? `${real0(i.meta.gasto)}, ideal ${real0(i.meta.idealHoje)}` : ritmoTxt(i.gap), true)
-                    : celula("ritmo", "Ritmo do mês", ritmoTxt(i.gap), true)}
-                  {celula("inv", "Investido hoje", i.l.nums ? fmtBRL(i.l.nums.todaySpend) : "—")}
-                  {celula("orc", "Orçamento", <span className={i.baixo ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>, true)}
+                  {aba === "mes" ? (
+                    <>
+                      {foco === "minv" ? null : celula("mcpa", "CPA do mês", <><CpaTxt l={i.l} s={i.l.nums?.month} />{i.l.cpaTarget != null ? <span className={`font-normal ${APAGADO}`}>, ideal {fmtBRL(i.l.cpaTarget)}</span> : null}</>, 3)}
+                      {foco === "mcpa" ? null : (
+                        <>
+                          {celula("minv", "Investido no mês até ontem", i.meta.gasto != null && i.meta.idealHoje != null ? <><span className={i.meta.invest === "below" ? VERM : i.meta.invest === "above" ? AMAR : i.meta.invest ? VERDE : ""}>{real0(i.meta.gasto)}</span><span className={`font-normal ${APAGADO}`}>, ideal {real0(i.meta.idealHoje)}{i.meta.invest === "below" || i.meta.invest === "above" ? ` (${invDif(i) < 0 ? "faltam" : "passou"} ${real0(Math.abs(invDif(i)))})` : ""}</span></> : <span className={APAGADO}>sem verba cadastrada</span>, 3)}
+                          {celula("orc", "Orçamento", <span className={i.baixo ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>, 3)}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {celula("h", "CPA hoje", i.hoje ? <CpaTxt l={i.l} s={i.l.nums?.periods.h} /> : <span className={APAGADO}>{semAvaliacao(i)}</span>)}
+                      {celula("mcpa", "CPA do mês", <CpaTxt l={i.l} s={i.l.nums?.month} />, true)}
+                      {COLS.map((c) => celula(c.id, c.label, <OfertaTxt o={i.ofertas[c.id]} />))}
+                      {celula("ritmo", "Ritmo do mês", ritmoTxt(i.gap), true)}
+                      {celula("inv", "Investido hoje", i.l.nums ? fmtBRL(i.l.nums.todaySpend) : "—")}
+                      {celula("orc", "Orçamento", <span className={i.baixo ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>, true)}
+                    </>
+                  )}
                 </dl>
                 <div className="mt-3">{botoes(i, { per: sel.per, cobra: sel.cobra, col: sel.col, custoDe: sel.custoDe })}</div>
               </li>
