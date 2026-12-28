@@ -8,6 +8,7 @@ import { matchesResp, readCache } from "@/components/estrategia/use-carteira";
 import { Otimizacao } from "@/components/estrategia/acompanhamento";
 import type { AlertasServer } from "@/components/estrategia/alertas";
 import { contextoVencido } from "@/lib/estrategia/relatorio-semanal/contexto";
+import { partesDaMensagem } from "@/lib/feedbacks/partes";
 import { usePriorityOptions } from "@/lib/priority-context";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
@@ -197,7 +198,18 @@ function MensagemProgramada({ p, onSaved }: { p: Prog; onSaved: () => void }) {
         </>
       ) : (
         <>
-          <p className={`whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 ${aberto ? "" : "line-clamp-3"}`}>{p.resumo}</p>
+          {aberto && partesDaMensagem(p.resumo).length > 1 ? (
+            <div className="flex flex-col gap-2">
+              {partesDaMensagem(p.resumo).map((t, i, l) => (
+                <div key={i} className="rounded-md border border-zinc-200 px-2 py-1.5 dark:border-white/10">
+                  <div className="mb-0.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Mensagem {i + 1} de {l.length}{i === 0 && p.prints?.length ? ", com a imagem" : ""}</div>
+                  <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{t}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className={`whitespace-pre-wrap text-zinc-700 dark:text-zinc-300 ${aberto ? "" : "line-clamp-3"}`}>{p.resumo}</p>
+          )}
           {aberto && p.dados ? <ConferenciaRelatorio d={p.dados} /> : null}
           <div className="mt-1 flex gap-3">
             <button onClick={() => setAberto((v) => !v)} className="text-xs text-blue-700 hover:underline dark:text-blue-300">

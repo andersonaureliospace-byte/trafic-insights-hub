@@ -68,8 +68,9 @@ const CLASSES: Array<{ id: ClasseCpa | "sem"; label: string }> = [
 
 // Aba Mês → Gestores no mês
 const COLS_GESTOR: Array<{ key: string; label: string; f: (i: Item) => boolean; cor: string; foco: Foco; cobra?: Metrica[]; inicio?: boolean }> = [
-  { key: "cpa:bom", label: "Na meta", f: (i) => i.meta.cpa === "bom", cor: VERDE, foco: "mcpa", inicio: true },
+  { key: "cpa:bom", label: "Dentro", f: (i) => i.meta.cpa === "bom", cor: VERDE, foco: "mcpa", inicio: true },
   { key: "cpa:tol", label: "Tolerável", f: (i) => i.meta.cpa === "toleravel", cor: AMAR, foco: "mcpa", cobra: ["cpa"] },
+  { key: "cpa:total", label: "Total na meta", f: (i) => i.meta.cpa === "bom" || i.meta.cpa === "toleravel", cor: VERDE, foco: "mcpa" },
   { key: "cpa:ruim", label: "Fora", f: (i) => i.meta.cpa === "ruim", cor: VERM, foco: "mcpa", cobra: ["cpa"] },
   { key: "inv:ok", label: "Na meta", f: (i) => i.meta.invest === "ok", cor: VERDE, foco: "minv", inicio: true },
   { key: "inv:above", label: "Acima", f: (i) => i.meta.invest === "above", cor: AMAR, foco: "minv", cobra: ["acima"] },
@@ -491,9 +492,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   // Com um número do mês selecionado, as listas de baixo mostram só as contas dele (as mesmas do painel).
   const doMes = aba === "mes" && sel ? itens.filter(sel.filtro) : itens;
   const cpaFora = doMes.filter((i) => i.meta.cpa === "ruim").sort((a, b) => (b.meta.cpaDiff ?? 0) - (a.meta.cpaDiff ?? 0));
-  // Pior primeiro, como na aba Hoje: menor parte de contas na meta.
+  // Pior primeiro, como na aba Hoje: menor parte de contas com CPA na meta (dentro + tolerável).
   const gestoresMes = gestores
-    .map((g) => ({ ...g, naMeta: g.dele.filter((i) => i.geral === "na_meta").length / g.dele.length, cpaRuim: g.dele.filter((i) => i.meta.cpa === "ruim").length / g.dele.length }))
+    .map((g) => ({ ...g, naMeta: g.dele.filter((i) => i.meta.cpa === "bom" || i.meta.cpa === "toleravel").length / g.dele.length, cpaRuim: g.dele.filter((i) => i.meta.cpa === "ruim").length / g.dele.length }))
     .sort((a, b) => Number(a.nome === SEM_RESP) - Number(b.nome === SEM_RESP) || a.naMeta - b.naMeta || b.cpaRuim - a.cpaRuim || a.nome.localeCompare(b.nome, "pt-BR"));
   const invDif = (i: Item) => (i.meta.gasto ?? 0) - (i.meta.idealHoje ?? 0);
   const invFora = doMes
@@ -816,16 +817,16 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
             )}
           </Bloco>
 
-          <Bloco titulo="Gestores no mês" nota="Conta na meta: CPA bom ou tolerável e investimento na meta. Porcentagem sobre as contas de cada gestor.">
+          <Bloco titulo="Gestores no mês" nota="Total na meta: dentro + tolerável, só pelo CPA. Nas duas metas: CPA na meta e investimento na meta. Porcentagem sobre as contas de cada gestor.">
             <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[46rem] text-sm tabular-nums">
+              <table className="w-full min-w-[54rem] text-sm tabular-nums">
                 <thead>
                   <tr>
                     <th scope="col" rowSpan={2} className={`${th} align-bottom`}>Gestor</th>
-                    <th scope="col" rowSpan={2} className={`${th} pl-2 align-bottom`}>Contas na meta</th>
-                    {["CPA do mês", "Investimento do mês"].map((t) => (
-                      <th key={t} scope="colgroup" colSpan={3} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">{t}</th>
+                    {([["Contas na meta de CPA", 4], ["Investimento do mês", 3]] as const).map(([t, n]) => (
+                      <th key={t} scope="colgroup" colSpan={n} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">{t}</th>
                     ))}
+                    <th scope="col" rowSpan={2} className={`${th} border-l border-zinc-200 pl-3 align-bottom dark:border-white/10`}>Nas duas metas</th>
                   </tr>
                   <tr>
                     {COLS_GESTOR.map((c) => (
@@ -850,12 +851,12 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                           <span className="text-[15px] font-semibold">{g.nome}</span>
                           <span className="block text-xs text-zinc-500 dark:text-zinc-400">{nContas(g.dele.length)}</span>
                         </th>
-                        <td className={`${td} whitespace-nowrap`}>{cel("meta", "contas na meta", (i) => i.geral === "na_meta", VERDE, undefined, (i) => i.meta.cpaDiff ?? 0)}</td>
                         {COLS_GESTOR.map((c) => (
                           <td key={c.key} className={`${td} whitespace-nowrap ${c.inicio ? "border-l border-l-zinc-200 pl-1 dark:border-l-white/10" : ""}`}>
                             {cel(c.key, `${c.foco === "mcpa" ? "CPA" : "investimento"} do mês, ${c.label.toLowerCase()}`, c.f, c.cor, c.foco, c.foco === "mcpa" ? (i) => i.meta.cpaDiff ?? 0 : desvioInv, c.cobra)}
                           </td>
                         ))}
+                        <td className={`${td} border-l border-l-zinc-200 pl-1 whitespace-nowrap dark:border-l-white/10`}>{cel("meta", "nas duas metas", (i) => i.geral === "na_meta", VERDE, undefined, (i) => i.meta.cpaDiff ?? 0)}</td>
                       </tr>
                     );
                   })}

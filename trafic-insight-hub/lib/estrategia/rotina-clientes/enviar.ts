@@ -22,7 +22,7 @@ export async function enviarRotinaClientes(
   const vencidas = (list: Awaited<ReturnType<typeof lerAgendados>>) =>
     list.filter((a) => a.rotina && Date.parse(a.quando) <= Date.now()).sort((a, b) => (a.ordem ?? 999) - (b.ordem ?? 999));
 
-  while (Date.now() < opts.deadlineMs - 8000) {
+  while (Date.now() < opts.deadlineMs - 15_000) /* cada cliente recebe até 3 mensagens */ {
     // relê a fila a cada envio (alguém pode ter cancelado ou editado pelo Hub)
     const list = await lerAgendados(db, userId);
     const prox = vencidas(list)[0];

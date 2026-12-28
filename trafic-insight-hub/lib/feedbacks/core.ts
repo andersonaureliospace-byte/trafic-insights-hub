@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendMedia, sendText, type WhatsappCreds } from "@/lib/whatsapp/client";
+import { partesDaMensagem } from "@/lib/feedbacks/partes";
 
 // Etapa 249: Clientes → Feedbacks (vídeos da extensão "Gravador de Tela"). Regras compartilhadas entre as rotas públicas
 // (que a extensão chama) e as rotas internas (que a aba Feedbacks chama).
@@ -84,26 +85,25 @@ export async function sendFeedback(supabase: SupabaseClient, creds: WhatsappCred
   if (!row.wa_group_id) throw new Error("Escolha o grupo de WhatsApp antes de enviar.");
   // Etapa 271: feedback por print → os prints (em ordem) e, logo depois, a mensagem.
   if (row.tipo === "print") {
+    // Dez/2026: o texto vai picado em 2 ou 3 mensagens (partes.ts). A primeira parte vai de legenda no último print; se
+    // passar do que cabe numa legenda (o WhatsApp corta ~1.000 caracteres), vai logo depois dele.
+    const grupo = row.wa_group_id;
     const prints = row.prints ?? [];
-    // Etapa 330: feedback automático pelos números pode ir sem print — só a mensagem.
-    if (prints.length === 0) {
-      const t = (row.resumo ?? "").trim();
-      if (!t) throw new Error("Esse feedback não tem print nem texto.");
-      await sendText(creds, row.wa_group_id, t);
-      return;
-    }
-    // Como ele já manda: o texto vai de legenda no print (no último, se forem vários). Texto muito longo pra legenda
-    // (WhatsApp corta ~1.000 caracteres) vai numa mensagem separada logo depois.
-    const texto = (row.resumo ?? "").trim();
-    const naLegenda = texto.length > 0 && texto.length <= 1000;
-    for (let i = 0; i < prints.length; i++) {
-      if (i > 0) await sleep(1200);
-      const ultimo = i === prints.length - 1;
-      await sendMedia(creds, row.wa_group_id, { url: publicUrl(supabase, prints[i].path) as string, type: "image", caption: ultimo && naLegenda ? texto : "" });
-    }
-    if (texto && !naLegenda) {
-      await sleep(1500);
-      await sendText(creds, row.wa_group_id, texto);
+    const partes = partesDaMensagem(row.resumo);
+    if (!prints.length && !partes.length) throw new Error("Esse feedback não tem print nem texto.");
+    const legenda = prints.length && partes[0] && partes[0].length <= 1000 ? partes.shift() : undefined;
+    const passos = [
+      ...prints.map((p, i) => () => sendMedia(creds, grupo, { url: publicUrl(supabase, p.path) as string, type: "image", caption: i === prints.length - 1 ? (legenda ?? "") : "" })),
+      ...partes.map((t) => () => sendText(creds, grupo, t)),
+    ];
+    for (let i = 0; i < passos.length; i++) {
+      if (i > 0) await sleep(i < prints.length ? 1200 : 2500); // respiro entre as mensagens, pra chegarem na ordem
+      try {
+        await passos[i]();
+      } catch (e) {
+        if (i === 0) throw e;
+        throw new Error(`Saiu só uma parte no grupo (${i} de ${passos.length}). Confira a conversa antes de reenviar. ${(e as Error).message}`);
+      }
     }
     return;
   }
