@@ -16,6 +16,7 @@ export interface LinhaAviso {
   cpa: number | null; // CPA no período do quadro (Infinity = gastou sem resultado)
   spend: number | null; // gasto no período do quadro
   leads?: number | null; // Etapa 292: leads no período do quadro
+  quando?: string; // Dez/2026 (Início): o CPA desta conta é de outro período (ex.: "no mês")
 }
 
 // Etapa 308: só avisa investimento atrasado a partir de R$ 100 abaixo do ideal até ontem.
@@ -196,17 +197,18 @@ export function AvisarGestores({
     const itens: Item[] = [];
     const fora: string[] = [];
     const cpaDem = (l: Linha, titulo: string): NovaDemanda => ({ ...base(l), tipo: "cpa", titulo, alvo: {} }); // "desde" = hora em que a demanda é criada
-    for (const { l, cpa: c, spend, leads } of linhas) {
+    for (const { l, cpa: c, spend, leads, quando } of linhas) {
+      const q = quando ? ` ${quando}` : "";
       const nLeads = leads != null ? ` · ${Math.round(leads)} lead${Math.round(leads) === 1 ? "" : "s"}` : "";
       if (c === Infinity) {
-        itens.push({ l, linha: `• ${l.name} — ${brl(spend ?? 0)} gastos sem lead`, demanda: cpaDem(l, `Otimizar: ${brl(spend ?? 0)} gastos sem conversa (${periodLabel})`) });
+        itens.push({ l, linha: `• ${l.name} — ${brl(spend ?? 0)} gastos sem lead${q}`, demanda: cpaDem(l, `Otimizar: ${brl(spend ?? 0)} gastos sem conversa (${quando ?? periodLabel})`) });
         continue;
       }
       if (c == null || l.cpaTarget == null || c <= l.cpaTarget) {
         fora.push(`${l.name} (${c == null ? "sem gasto" : l.cpaTarget == null ? "sem CPA ideal" : "CPA ok"})`);
         continue;
       }
-      itens.push({ l, linha: `• ${l.name} — CPA ${brl(c)} (ideal ${brl(l.cpaTarget)})${nLeads}`, demanda: cpaDem(l, `Otimizar: CPA ${brl(c)} (ideal ${brl(l.cpaTarget)}, ${periodLabel})`) });
+      itens.push({ l, linha: `• ${l.name} — CPA ${brl(c)} (ideal ${brl(l.cpaTarget)})${q}${nLeads}`, demanda: cpaDem(l, `Otimizar: CPA ${brl(c)} (ideal ${brl(l.cpaTarget)}, ${quando ?? periodLabel})`) });
     }
     return { itens, fora };
   }, [linhas, periodLabel]);

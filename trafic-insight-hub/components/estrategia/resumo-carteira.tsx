@@ -5,6 +5,8 @@ import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 import { usePriorityOptions } from "@/lib/priority-context";
 import { calendarSP, cpaOf, ritmoOf, type Sum } from "@/lib/estrategia/calc";
 import {
+  CRITICO_INVEST,
+  CRITICO_MES,
   ORDEM_MOTIVO,
   acimaDoIdeal,
   cpaDaConta,
@@ -28,7 +30,7 @@ import { Btn, fmtBRL, fmtCpa, hhmm } from "./ui";
 import type { Linha } from "./use-carteira";
 
 // Dez/2026: Início do estrategista, em duas abas.
-//   Hoje: o que resolver agora (conta, motivo e botão de cobrar), ofertas e gestores.
+//   Hoje: só as contas bem críticas (motivo e botão de cobrar), ofertas e gestores. Tudo do dia, sem ontem nem 3 dias.
 //   Mês:  metas de CPA e investimento. Quem está fora aparece primeiro; quem está na meta fica recolhido no fim.
 // Clicar num número abre as contas dele no painel da direita. A lista completa de contas fica no Acompanhamento.
 
@@ -47,27 +49,21 @@ const VERDE = "text-emerald-600 dark:text-emerald-400";
 const APAGADO = "text-zinc-500 dark:text-zinc-400";
 const COR: Record<ClasseCpa, string> = { bom: VERDE, toleravel: AMAR, ruim: VERM };
 
-const MOTIVO: Record<Motivo, { label: string; cobra: Metrica }> = {
-  zero: { label: "Sem gasto", cobra: "zero" },
-  cpa: { label: "CPA ruim", cobra: "cpa" },
-  oferta: { label: "Oferta parada", cobra: "oferta" },
-  orcamento: { label: "Orçamento baixo", cobra: "diario" },
+const MOTIVO: Record<Motivo, { label: string; cobra: Metrica[] }> = {
+  zero: { label: "Sem gasto", cobra: ["zero"] },
+  cpa: { label: "CPA muito alto hoje", cobra: ["cpa"] },
+  mes: { label: "Mês muito ruim", cobra: ["cpa"] },
+  invest: { label: "Investimento baixo", cobra: ["invest", "diario"] },
 };
 const CLASSES: Array<{ id: ClasseCpa | "sem"; label: string }> = [
   { id: "bom", label: "Boa" },
   { id: "toleravel", label: "Tolerável" },
   { id: "ruim", label: "Ruim" },
-  { id: "sem", label: "Sem CPA" }, // sem gasto, sem conversa ainda, sem ideal ou inauguração
+  { id: "sem", label: "Sem avaliação" }, // sem gasto, sem conversa ainda, sem ideal ou inauguração
 ];
 
 type Aba = "hoje" | "mes";
-type Per = "h" | "o" | "u3" | "custom" | "m";
-const PERIODOS: Array<{ id: Per; label: string }> = [
-  { id: "h", label: "Hoje" },
-  { id: "o", label: "Ontem" },
-  { id: "u3", label: "3 dias" },
-  { id: "custom", label: "Datas" },
-];
+type Per = "h" | "m"; // CPA de hoje ou do mês
 
 interface Item {
   l: Linha;
@@ -77,11 +73,10 @@ interface Item {
   gap: number | null; // positivo = atrasada
   baixo: boolean; // orçamento diário baixo
   hoje: ClasseCpa | null;
-  ontem: ClasseCpa | null;
   meta: MetaDoMes;
   geral: MetaGeral | null;
 }
-type Foco = "h" | "o" | "mcpa" | "minv" | ColunaOferta;
+type Foco = "h" | "mcpa" | ColunaOferta;
 // O que o painel da direita está mostrando. A regra roda de novo a cada atualização dos números.
 interface Selecao {
   key: string;
@@ -97,6 +92,7 @@ interface Selecao {
 interface Cobranca {
   itens: Item[];
   per: Per;
+  soMes?: Set<string>; // contas que entraram pelo mês: a cobrança delas leva o CPA do mês
   cobra?: Metrica[];
   col?: ColunaOferta;
   custoDe?: ColunaOferta;
@@ -108,15 +104,18 @@ const real0 = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency",
 // uma casa: "20,3%" fica claro que passou dos 20%
 const pct1 = (v: number) => new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 }).format(v);
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
-const addD = (ymd: string, k: number) => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + k)).toISOString().slice(0, 10);
-};
-
 function ritmoTxt(gap: number | null): string {
   if (gap == null) return "sem verba";
   if (Math.abs(gap) < 10) return "em dia";
   return `${real0(Math.abs(gap))} ${gap > 0 ? "atrasada" : "adiantada"}`;
+}
+
+// Por que o CPA de hoje ainda não dá pra julgar
+function semAvaliacao({ l }: Item): string {
+  if (l.priority === "inauguracao") return "inauguração";
+  if (!l.nums) return "a Meta não respondeu";
+  if (!l.cpaTarget) return "sem CPA ideal";
+  return l.nums.todaySpend <= 0 ? "sem gasto" : `${real0(l.nums.todaySpend)}, ainda sem conversa`;
 }
 
 function OfertaTxt({ o }: { o: OfertaDaConta }) {
@@ -206,7 +205,6 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
       return "hoje";
     }
   });
-  const [per, setPer] = useState<Per>("h");
   const [motivo, setMotivo] = useState<Motivo | "">("");
   const [prioFiltro, setPrioFiltro] = useState("");
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set()); // listas expandidas
@@ -229,11 +227,6 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   // O ritmo usa o dia em que os números foram buscados (igual ao Acompanhamento).
   const cal = useMemo(() => calendarSP(dataAt ? new Date(dataAt) : undefined), [dataAt]);
   const hora = useMemo(() => (dataAt ? Number(hhmm(dataAt).slice(0, 2)) : 0), [dataAt]);
-  const minDia = addD(cal.today, -(Math.min(62, Math.max(41, cal.day + 31)) - 1)); // o que a busca da carteira traz
-  const [de, setDe] = useState(() => addD(cal.today, -7));
-  const [ate, setAte] = useState(() => addD(cal.today, -1));
-  const [ini, fim] = de <= ate ? [de, ate] : [ate, de];
-
   // Contas que a auditoria "CPA alto no dia" apontou hoje (11h30 e 15h30).
   useEffect(() => {
     let vivo = true;
@@ -246,13 +239,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     };
   }, [dataAt]);
 
-  const somaDe = (l: Linha, p: Per): Sum | null => {
-    if (p !== "custom") return l.nums?.periods[p] ?? null;
-    if (!l.daily) return null;
-    return l.daily.filter((x) => x.date >= ini && x.date <= fim).reduce<Sum>((a, x) => ({ spend: a.spend + x.spend, results: a.results + x.results }), { spend: 0, results: 0 });
-  };
-  const quando = (p: Per) => (p === "h" ? "hoje" : p === "o" ? "ontem" : p === "u3" ? "nos últimos 3 dias" : p === "m" ? "no mês" : `de ${dm(ini)} a ${dm(fim)}`);
-  const rotuloPer = (p: Per) => (p === "u3" ? "últimos 3 dias" : p === "m" ? "este mês" : quando(p));
+  const somaDe = (l: Linha, p: Per): Sum | null => l.nums?.periods[p] ?? null;
 
   const todos = useMemo<Item[]>(
     () =>
@@ -269,7 +256,6 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
             gap: l.nums ? ritmoOf(l.monthly, l.nums.untilYesterday, cal).gap : null,
             baixo: orcamentoBaixo(l, cal),
             hoje: cpaDaConta(l, l.nums?.periods.h),
-            ontem: cpaDaConta(l, l.nums?.periods.o),
           };
         })
         .sort((a, b) => (acimaDoIdeal(b.l.nums?.periods.h, b.l.cpaTarget) ?? -1e9) - (acimaDoIdeal(a.l.nums?.periods.h, a.l.cpaTarget) ?? -1e9) || a.l.name.localeCompare(b.l.name, "pt-BR")),
@@ -299,37 +285,33 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const prios = ORDEM_PRIO.map((id) => ({ id, ...prioDe(id), n: todos.filter((i) => i.prio === id).length })).filter((p) => p.n > 0);
 
   // ---------- Resolver agora ----------
+  // Dentro do mesmo motivo, o pior primeiro.
+  const gravidade = ({ i, motivos }: { i: Item; motivos: Motivo[] }) =>
+    motivos[0] === "cpa" ? (acimaDoIdeal(i.l.nums?.periods.h, i.l.cpaTarget) ?? 0) : motivos[0] === "mes" ? (i.meta.cpaDiff ?? 0) : motivos[0] === "invest" ? -(i.meta.desvio ?? 0) : 0;
   const problemas = itens
-    .map((i) => {
-      const s = somaDe(i.l, per);
-      return { i, s, motivos: motivosDaConta(i.l, s, { hoje: per === "h", hora, ofertas: COLS.map((c) => i.ofertas[c.id]), cal }) };
-    })
+    .map((i) => ({ i, motivos: motivosDaConta(i.l, i.meta, { hora, cal }) }))
     .filter((p) => p.motivos.length > 0)
     .sort(
       (a, b) =>
         ORDEM_MOTIVO.indexOf(a.motivos[0]) - ORDEM_MOTIVO.indexOf(b.motivos[0]) ||
-        (acimaDoIdeal(b.s, b.i.l.cpaTarget) ?? -1e9) - (acimaDoIdeal(a.s, a.i.l.cpaTarget) ?? -1e9) ||
+        gravidade(b) - gravidade(a) ||
         a.i.l.name.localeCompare(b.i.l.name, "pt-BR"),
     );
   const motivosVivos = ORDEM_MOTIVO.map((m) => ({ id: m, n: problemas.filter((p) => p.motivos.includes(m)).length })).filter((m) => m.n > 0);
   const motivoOn = motivosVivos.some((m) => m.id === motivo) ? motivo : ""; // o tipo escolhido pode ter zerado
   const lista = motivoOn ? problemas.filter((p) => p.motivos.includes(motivoOn)) : problemas;
   const listaAberta = abertos.has("resolver");
-  const cobraDe = (ps: typeof problemas): Metrica[] => (motivoOn ? [MOTIVO[motivoOn].cobra] : [...new Set(ps.flatMap((p) => p.motivos.map((m) => MOTIVO[m].cobra)))]);
-  const semDiario = per === "custom" && itens.length > 0 && itens.every((i) => !i.l.daily);
+  const cobraDe = (ps: typeof problemas): Cobranca => {
+    const ms = motivoOn ? [motivoOn] : [...new Set(ps.flatMap((p) => p.motivos))];
+    const soMes = new Set(ps.filter((p) => (motivoOn ? motivoOn === "mes" : p.motivos.includes("mes") && !p.motivos.includes("cpa"))).map((p) => p.i.l.id));
+    return { itens: ps.map((p) => p.i), per: "h", soMes, cobra: [...new Set(ms.flatMap((m) => MOTIVO[m].cobra))] };
+  };
 
-  const textoMotivo = (p: (typeof problemas)[number], m: Motivo): string => {
-    if (m === "zero") return per === "h" ? "Sem gasto hoje" : "Sem gasto";
-    if (m === "cpa") {
-      const c = cpaOf(p.s);
-      return c === Infinity ? `${real0(p.s?.spend ?? 0)} sem conversa` : `CPA ${fmtBRL(c)}`;
-    }
-    if (m === "oferta") {
-      const pausadas = COLS.filter((c) => p.i.ofertas[c.id].situacao === "pausada").map((c) => c.label);
-      const sem = COLS.filter((c) => p.i.ofertas[c.id].situacao === "sem").map((c) => c.label);
-      return [pausadas.length ? `${pausadas.join(" e ")} ${pausadas.length > 1 ? "pausadas" : "pausada"}` : "", sem.length ? `Sem ${sem.join(" e ")}` : ""].filter(Boolean).join(", ");
-    }
-    return `Orçamento ${real0(p.i.l.dailyBudget ?? 0)}/dia`;
+  const textoMotivo = ({ i }: (typeof problemas)[number], m: Motivo): string => {
+    if (m === "zero") return "Sem gasto hoje";
+    if (m === "cpa") return i.l.nums?.periods.h.results ? `CPA ${fmtCpa(cpaOf(i.l.nums.periods.h))} hoje` : `${real0(i.l.nums?.todaySpend ?? 0)} hoje sem conversa`;
+    if (m === "mes") return i.meta.cpaMes === Infinity ? "Mês sem conversa" : `CPA ${fmtCpa(i.meta.cpaMes)} no mês`;
+    return `Faltam ${real0((i.meta.idealHoje ?? 0) - (i.meta.gasto ?? 0))} no mês, orçamento ${real0(i.l.dailyBudget ?? 0)}/dia`;
   };
 
   // ---------- Gestores ----------
@@ -345,7 +327,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const janela = itens.map((i) => i.l.offers?.metrics).find((m) => m?.since && m?.until);
   const semLeitura = conta((i) => !i.l.offers);
   const notaOfertas = [
-    janela ? `Custo de ${dm(janela.since)} a ${dm(janela.until)}; o período escolhido ao lado não muda este quadro.` : null,
+    janela ? `Custo de ${dm(janela.since)} a ${dm(janela.until)} (2 dias fechados).` : null,
     lidoEm
       ? `Lido em ${new Date(lidoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`
       : "Ainda sem leitura das ofertas.",
@@ -499,15 +481,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
           <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,27rem),1fr))]">
             <Bloco
               titulo={<>Resolver agora <span className="ml-1 text-sm font-normal text-zinc-500 dark:text-zinc-400">{nContas(problemas.length)}</span></>}
-              extra={<Segmentos rotulo="Período" opcoes={PERIODOS} valor={per} onChange={setPer} />}
+              nota={`Só as bem críticas: sem gasto hoje, CPA de hoje no dobro do ideal ou mais, CPA do mês ${Math.round((CRITICO_MES - 1) * 100)}% ou mais acima, ou ${Math.round(CRITICO_INVEST * 100)}% ou mais atrás da verba do mês com orçamento baixo.`}
             >
-              {per === "custom" ? (
-                <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                  <label className="flex items-center gap-1.5">De <input type="date" value={de} min={minDia} max={cal.today} onChange={(e) => e.target.value && setDe(e.target.value)} className={campo} /></label>
-                  <label className="flex items-center gap-1.5">até <input type="date" value={ate} min={minDia} max={cal.today} onChange={(e) => e.target.value && setAte(e.target.value)} className={campo} /></label>
-                  {semDiario ? <span className={AMAR}>Clique em Atualizar pra usar datas.</span> : null}
-                </div>
-              ) : null}
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 {motivosVivos.length > 1 ? (
                   <div role="group" aria-label="Filtrar por motivo" className="flex flex-wrap gap-1.5">
@@ -529,7 +504,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                 ) : null}
                 {lista.length > 1 ? (
                   <span className="ml-auto">
-                    <Btn onClick={() => setCobrar({ itens: lista.map((p) => p.i), per, cobra: cobraDe(lista) })}>Cobrar {lista.length === problemas.length ? "todas" : `as ${lista.length}`}</Btn>
+                    <Btn onClick={() => setCobrar(cobraDe(lista))}>Cobrar {lista.length === problemas.length ? "todas" : `as ${lista.length}`}</Btn>
                   </span>
                 ) : null}
               </div>
@@ -538,8 +513,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                   const { i } = p;
                   const principal = motivoOn || p.motivos[0];
                   const outros = p.motivos.filter((m) => m !== principal).map((m) => textoMotivo(p, m));
-                  const horas = per === "h" ? (avisos[i.l.id] ?? []).map((t) => hhmm(Date.parse(t))) : [];
-                  const grave = principal === "zero" || principal === "cpa";
+                  const horas = (avisos[i.l.id] ?? []).map((t) => hhmm(Date.parse(t)));
+                  const grave = principal !== "invest";
                   return (
                     <li key={i.l.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-zinc-100 py-3 dark:border-white/[0.07]">
                       <div className="min-w-[13rem] flex-1">
@@ -548,20 +523,19 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                           i,
                           <>
                             {i.gestor}
-                            {principal === "cpa" && i.l.cpaTarget != null ? `, ideal ${fmtBRL(i.l.cpaTarget)}` : ""}
-                            {principal === "zero" && per === "h" && i.l.nums ? `, gastou ${real0(i.l.nums.periods.o.spend)} ontem` : ""}
+                            {(principal === "cpa" || principal === "mes") && i.l.cpaTarget != null ? `, ideal ${fmtBRL(i.l.cpaTarget)}` : ""}
                             {outros.length ? <span className="block">Também: {outros.join("; ")}</span> : null}
                             {horas.length ? <span className="block">CPA alto na auditoria das {horas.join(" e ")}</span> : null}
                           </>,
                         )}
                       </div>
-                      {botoes(i, { per, cobra: cobraDe([p]) })}
+                      {botoes(i, cobraDe([p]))}
                     </li>
                   );
                 })}
               </ul>
-              {lista.length === 0 && !semDiario ? (
-                <p className="border-t border-zinc-100 py-6 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">Nenhuma conta pra resolver {quando(per)}.</p>
+              {lista.length === 0 ? (
+                <p className="border-t border-zinc-100 py-6 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">Nenhuma conta crítica agora.</p>
               ) : null}
               {lista.length > TOPO ? (
                 <button onClick={() => expandir("resolver")} aria-expanded={listaAberta} className={verMais}>
@@ -607,21 +581,18 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               </div>
             </Bloco>
 
-          <Bloco titulo="Gestores" nota="Sem CPA: sem gasto, ainda sem conversa, sem CPA ideal ou em inauguração.">
+          <Bloco titulo="Gestores" nota="Sem avaliação: ainda não dá pra julgar o CPA de hoje. Clique no número pra ver o motivo.">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[35rem] text-sm tabular-nums">
+              <table className="w-full min-w-[30rem] text-sm tabular-nums">
                 <thead>
                   <tr>
-                    <th scope="col" rowSpan={2} className={`${th} w-[38%] align-bottom`}>Gestor e prioridade das contas</th>
-                    <th scope="colgroup" colSpan={4} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">CPA ontem</th>
+                    <th scope="col" rowSpan={2} className={`${th} w-[46%] align-bottom`}>Gestor e prioridade das contas</th>
                     <th scope="colgroup" colSpan={4} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">CPA hoje</th>
                   </tr>
                   <tr>
-                    {(["ontem", "hoje"] as const).flatMap((d) =>
-                      CLASSES.map((c, k) => (
-                        <th key={d + c.id} scope="col" className={`${th} ${k ? "pl-2" : "border-l border-zinc-200 pl-3 dark:border-white/10"}`}>{c.label}</th>
-                      )),
-                    )}
+                    {CLASSES.map((c, k) => (
+                        <th key={c.id} scope="col" className={`${th} ${k ? "pl-2" : "border-l border-zinc-200 pl-3 dark:border-white/10"}`}>{c.label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -655,25 +626,23 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                           })}
                         </div>
                       </th>
-                      {(["ontem", "hoje"] as const).flatMap((d) =>
-                        CLASSES.map((c, k) => (
-                          <td key={d + c.id} className={`${td} ${k ? "" : "border-l border-l-zinc-200 pl-1 dark:border-l-white/10"}`}>
+                      {CLASSES.map((c, k) => (
+                          <td key={c.id} className={`${td} ${k ? "" : "border-l border-l-zinc-200 pl-1 dark:border-l-white/10"}`}>
                             {num(
                               {
-                                key: `g:${g.nome}:${d}:${c.id}`,
-                                titulo: `${g.nome}: CPA ${d}, ${c.label.toLowerCase()}`,
-                                filtro: (i) => i.gestor === g.nome && (i[d] ?? "sem") === c.id,
-                                per: d === "hoje" ? "h" : "o",
+                                key: `g:${g.nome}:hoje:${c.id}`,
+                                titulo: `${g.nome}: CPA hoje, ${c.label.toLowerCase()}`,
+                                filtro: (i) => i.gestor === g.nome && (i.hoje ?? "sem") === c.id,
+                                per: "h",
                                 cobra: ["cpa"],
-                                foco: d === "hoje" ? "h" : "o",
-                                ordem: (i) => acimaDoIdeal(i.l.nums?.periods[d === "hoje" ? "h" : "o"], i.l.cpaTarget) ?? -1e9,
+                                foco: "h",
+                                ordem: (i) => acimaDoIdeal(i.l.nums?.periods.h, i.l.cpaTarget) ?? -1e9,
                               },
                               c.id === "sem" ? APAGADO : COR[c.id],
                               c.id === "sem",
                             )}
                           </td>
-                        )),
-                      )}
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -761,11 +730,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               <li key={i.l.id} className="border-b border-zinc-100 px-5 py-4 dark:border-white/[0.07]">
                 {nome(i, `${prioDe(i.prio).label}, ${i.gestor}, ${i.l.cpaTarget != null ? `ideal ${fmtBRL(i.l.cpaTarget)}` : "sem CPA ideal"}`)}
                 <dl className="-mx-2 mt-3 grid grid-cols-3 gap-y-1 text-sm tabular-nums">
-                  {celula("h", "CPA hoje", <CpaTxt l={i.l} s={i.l.nums?.periods.h} />)}
-                  {celula("o", "Ontem", <CpaTxt l={i.l} s={i.l.nums?.periods.o} />)}
-                  {celula("u3", "3 dias", <CpaTxt l={i.l} s={i.l.nums?.periods.u3} />)}
+                  {celula("h", "CPA hoje", i.hoje ? <CpaTxt l={i.l} s={i.l.nums?.periods.h} /> : <span className={APAGADO}>{semAvaliacao(i)}</span>)}
+                  {celula("mcpa", "CPA do mês", <CpaTxt l={i.l} s={i.l.nums?.month} />, true)}
                   {COLS.map((c) => celula(c.id, c.label, <OfertaTxt o={i.ofertas[c.id]} />))}
-                  {celula("mcpa", "CPA do mês", <CpaTxt l={i.l} s={i.l.nums?.month} />)}
                   {celula("ritmo", "Ritmo do mês", ritmoTxt(i.gap), true)}
                   {celula("inv", "Investido hoje", i.l.nums ? fmtBRL(i.l.nums.todaySpend) : "—")}
                   {celula("orc", "Orçamento", <span className={i.baixo ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>, true)}
@@ -782,13 +749,14 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
       {cobrar ? (
         <AvisarGestores
           linhas={cobrar.itens.map(({ l, ofertas }) => {
-            const s = cobrar.custoDe ? ofertas[cobrar.custoDe].metric : somaDe(l, cobrar.per);
-            return { l, cpa: s ? cpaOf(s) : null, spend: s?.spend ?? null, leads: s?.results ?? null };
+            const mes = !!cobrar.soMes?.has(l.id);
+            const s = cobrar.custoDe ? ofertas[cobrar.custoDe].metric : somaDe(l, mes ? "m" : cobrar.per);
+            return { l, quando: mes ? "no mês" : undefined, cpa: s ? cpaOf(s) : null, spend: s?.spend ?? null, leads: s?.results ?? null };
           })}
-          periodLabel={cobrar.custoDe ? `oferta ${COLS.find((c) => c.id === cobrar.custoDe)?.label}, 2 dias fechados` : rotuloPer(cobrar.per)}
+          periodLabel={cobrar.custoDe ? `oferta ${COLS.find((c) => c.id === cobrar.custoDe)?.label}, 2 dias fechados` : cobrar.soMes?.size ? (cobrar.soMes.size === cobrar.itens.length ? "este mês" : "hoje e mês") : cobrar.per === "m" ? "este mês" : "hoje"}
           dataAt={dataAt}
           metricasIniciais={cobrar.cobra}
-          semGasto={cobrar.cobra?.includes("zero") ? { ids: cobrar.itens.filter(({ l }) => l.nums && somaDe(l, cobrar.per)?.spend === 0).map(({ l }) => l.id), quando: quando(cobrar.per) } : undefined}
+          semGasto={cobrar.cobra?.includes("zero") ? { ids: cobrar.itens.filter(({ l }) => l.nums && l.nums.todaySpend <= 0).map(({ l }) => l.id), quando: "hoje" } : undefined}
           ofertasFaltando={Object.fromEntries(
             cobrar.itens.map(({ l, ofertas }) => [
               l.id,

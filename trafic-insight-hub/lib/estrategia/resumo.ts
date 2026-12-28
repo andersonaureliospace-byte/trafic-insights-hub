@@ -6,7 +6,7 @@
 //   até 20% acima do ideal     = tolerável, ainda dentro da meta
 //   mais de 20% acima do ideal = ruim, fora da meta
 // Investimento do mês segue a regra da Speed (gasto até ontem × ideal até hoje, 2% de folga).
-// Inauguração não entra em CPA nem em ritmo (só em "Sem gasto" e na oferta Geral).
+// Inauguração não entra em CPA nem em ritmo (só em "Sem gasto hoje" e na oferta Geral).
 
 import { calendarSP, cpaOf, investimentoBaixo, ritmoOf, type AccountNumbers, type Sum } from "@/lib/estrategia/calc";
 import { offerStatuses, type OfferMetric, type OffersSummary } from "@/lib/offers/rule";
@@ -88,24 +88,34 @@ export function ofertaDaConta(l: ContaResumo, col: ColunaOferta): OfertaDaConta 
 }
 export const ofertaFalta = (o: OfertaDaConta) => o.situacao === "pausada" || o.situacao === "sem";
 
-// "Resolver agora": por que a conta está na lista, do mais grave pro menos grave (a primeira é a que aparece em destaque).
-// Oferta e orçamento são a situação de agora: só entram quando o período é Hoje.
-export type Motivo = "zero" | "cpa" | "oferta" | "orcamento";
-export const ORDEM_MOTIVO: Motivo[] = ["zero", "cpa", "oferta", "orcamento"];
-export function motivosDaConta(
-  l: ContaResumo,
-  s: Sum | null,
-  op: { hoje: boolean; hora: number; ofertas: OfertaDaConta[]; cal: ReturnType<typeof calendarSP> },
-): Motivo[] {
+// "Resolver agora": só as contas bem críticas de hoje, do mais grave pro menos grave (o primeiro motivo é o destaque).
+// Os cortes são mais altos que a régua da meta de propósito: com 20% entravam 45 de 46 contas (27/12/2026).
+//   zero   = sem gasto hoje (a partir das 10h)
+//   cpa    = CPA de hoje no dobro do ideal ou mais (ou gastou isso sem conversa)
+//   mes    = CPA do mês 50% ou mais acima do ideal
+//   invest = 10% ou mais atrás da verba do mês E orçamento diário abaixo de 60% do ritmo. Só orçamento baixo não entra:
+//            pode ser conta adiantada segurando o gasto de propósito.
+// Oferta parada fica no quadro Ofertas.
+export const CRITICO_HOJE = 2;
+export const CRITICO_MES = 1.5;
+export const CRITICO_INVEST = 0.1;
+export type Motivo = "zero" | "cpa" | "mes" | "invest";
+export const ORDEM_MOTIVO: Motivo[] = ["zero", "cpa", "mes", "invest"];
+
+function chegouA(s: Sum | null | undefined, ideal: number | null, vezes: number): boolean {
+  const c = cpaOf(s);
+  if (!s || c == null || ideal == null || ideal <= 0) return false;
+  return centavos(c === Infinity ? s.spend : c) >= centavos(ideal * vezes);
+}
+export function motivosDaConta(l: ContaResumo, meta: MetaDoMes, op: { hora: number; cal: ReturnType<typeof calendarSP> }): Motivo[] {
+  const n = l.nums;
+  if (!n) return [];
   const out: Motivo[] = [];
-  if (l.nums && s) {
-    if (s.spend <= 0 && (!op.hoje || op.hora >= HORA_SEM_GASTO)) out.push("zero");
-    if (cpaDaConta(l, s) === "ruim") out.push("cpa");
-  }
-  if (op.hoje) {
-    if (op.ofertas.some(ofertaFalta)) out.push("oferta");
-    if (orcamentoBaixo(l, op.cal)) out.push("orcamento");
-  }
+  if (n.todaySpend <= 0 && op.hora >= HORA_SEM_GASTO) out.push("zero");
+  if (l.priority === "inauguracao") return out;
+  if (chegouA(n.periods.h, l.cpaTarget, CRITICO_HOJE)) out.push("cpa");
+  if (chegouA(n.month, l.cpaTarget, CRITICO_MES)) out.push("mes");
+  if (meta.invest === "below" && (meta.desvio ?? 0) <= -CRITICO_INVEST && orcamentoBaixo(l, op.cal)) out.push("invest");
   return out;
 }
 
