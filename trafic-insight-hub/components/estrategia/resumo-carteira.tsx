@@ -72,8 +72,9 @@ const COLS_GESTOR: Array<{ key: string; label: string; f: (i: Item) => boolean; 
   { key: "cpa:tol", label: "Tolerável", f: (i) => i.meta.cpa === "toleravel", cor: AMAR, foco: "mcpa", cobra: ["cpa"] },
   { key: "cpa:total", label: "Total na meta", f: (i) => i.meta.cpa === "bom" || i.meta.cpa === "toleravel", cor: VERDE, foco: "mcpa" },
   { key: "cpa:ruim", label: "Fora", f: (i) => i.meta.cpa === "ruim", cor: VERM, foco: "mcpa", cobra: ["cpa"] },
-  { key: "inv:ok", label: "Na meta", f: (i) => i.meta.invest === "ok", cor: VERDE, foco: "minv", inicio: true },
+  { key: "inv:ok", label: "Dentro", f: (i) => i.meta.invest === "ok", cor: VERDE, foco: "minv", inicio: true },
   { key: "inv:above", label: "Acima", f: (i) => i.meta.invest === "above", cor: AMAR, foco: "minv", cobra: ["acima"] },
+  { key: "inv:total", label: "Total na meta", f: (i) => i.meta.invest === "ok" || i.meta.invest === "above", cor: VERDE, foco: "minv" },
   { key: "inv:below", label: "Abaixo", f: (i) => i.meta.invest === "below", cor: VERM, foco: "minv", cobra: ["invest"] },
 ];
 
@@ -486,8 +487,8 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
   const partesMesDuas = partesMes("duas", "As duas metas", (i) => i.meta.cpaDiff ?? 0, undefined, (i) => i.geral, [
     { id: "na_meta", label: "Na meta", barra: BARRA.bom, texto: VERDE },
     { id: "falta_cpa", label: "Só CPA fora", barra: BARRA.toleravel, texto: AMAR, cobra: ["cpa"] },
-    { id: "falta_invest", label: "Só investimento fora", barra: "bg-orange-500", texto: "text-orange-600 dark:text-orange-400", cobra: ["invest", "acima"] },
-    { id: "fora_duas", label: "Fora nas duas", barra: BARRA.ruim, texto: VERM, cobra: ["cpa", "invest", "acima"] },
+    { id: "falta_invest", label: "Só investimento fora", barra: "bg-orange-500", texto: "text-orange-600 dark:text-orange-400", cobra: ["invest"] },
+    { id: "fora_duas", label: "Fora nas duas", barra: BARRA.ruim, texto: VERM, cobra: ["cpa", "invest"] },
   ]);
   // Com um número do mês selecionado, as listas de baixo mostram só as contas dele (as mesmas do painel).
   const doMes = aba === "mes" && sel ? itens.filter(sel.filtro) : itens;
@@ -817,13 +818,13 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
             )}
           </Bloco>
 
-          <Bloco titulo="Gestores no mês" nota="Total na meta: dentro + tolerável, só pelo CPA. Nas duas metas: CPA na meta e investimento na meta. Porcentagem sobre as contas de cada gestor.">
+          <Bloco titulo="Gestores no mês" nota="Total na meta: no CPA, dentro + tolerável; no investimento, dentro + acima. Nas duas metas: a conta está no total das duas. Porcentagem sobre as contas de cada linha.">
             <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[54rem] text-sm tabular-nums">
+              <table className="w-full min-w-[62rem] text-sm tabular-nums">
                 <thead>
                   <tr>
                     <th scope="col" rowSpan={2} className={`${th} align-bottom`}>Gestor</th>
-                    {([["Contas na meta de CPA", 4], ["Investimento do mês", 3]] as const).map(([t, n]) => (
+                    {([["Contas na meta de CPA", 4], ["Contas na meta de investimento", 4]] as const).map(([t, n]) => (
                       <th key={t} scope="colgroup" colSpan={n} className="border-l border-zinc-200 pt-1 pl-3 text-left text-sm font-semibold dark:border-white/10">{t}</th>
                     ))}
                     <th scope="col" rowSpan={2} className={`${th} border-l border-zinc-200 pl-3 align-bottom dark:border-white/10`}>Nas duas metas</th>
@@ -835,18 +836,18 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                   </tr>
                 </thead>
                 <tbody>
-                  {gestoresMes.map((g) => {
+                  {[...gestoresMes.map((g) => ({ nome: g.nome, dele: g.dele, todas: false })), { nome: "Carteira completa", dele: itens, todas: true }].map((g) => {
                     const cel = (key: string, titulo: string, f: (i: Item) => boolean, cor: string, foco: Foco | undefined, ordem: (i: Item) => number, cobra?: Metrica[]) => {
                       const n = g.dele.filter(f).length;
                       return (
                         <>
-                          {num({ key: `gm:${g.nome}:${key}`, titulo: `${g.nome}: ${titulo}`, filtro: (i) => i.gestor === g.nome && f(i), per: "m", cobra, foco, ordem }, cor)}
+                          {num({ key: `gm:${g.todas ? "*" : g.nome}:${key}`, titulo: `${g.nome}: ${titulo}`, filtro: (i) => (g.todas || i.gestor === g.nome) && f(i), per: "m", cobra, foco, ordem }, cor)}
                           {n ? <span className="text-[13px] text-zinc-500 dark:text-zinc-400">{pctDe(n, g.dele.length)}%</span> : null}
                         </>
                       );
                     };
                     return (
-                      <tr key={g.nome}>
+                      <tr key={g.todas ? "*" : g.nome} className={g.todas ? "bg-zinc-100 dark:bg-white/5" : undefined}>
                         <th scope="row" className={`${td} pr-4 text-left font-normal`}>
                           <span className="text-[15px] font-semibold">{g.nome}</span>
                           <span className="block text-xs text-zinc-500 dark:text-zinc-400">{nContas(g.dele.length)}</span>

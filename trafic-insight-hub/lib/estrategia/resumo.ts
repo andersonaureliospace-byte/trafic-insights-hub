@@ -145,10 +145,11 @@ export function metaDoMes(l: ContaResumo, now?: Date): MetaDoMes {
     desvio: r.speedDiffPct,
   };
 }
+// 28/12/2026: na meta = CPA até o tolerável e investimento na meta ou acima. Só investir abaixo conta como fora.
 export type MetaGeral = "na_meta" | "falta_cpa" | "falta_invest" | "fora_duas";
 export function metaGeral(m: MetaDoMes): MetaGeral | null {
   if (!m.cpa || !m.invest) return null;
   const c = m.cpa !== "ruim";
-  const i = m.invest === "ok";
+  const i = m.invest !== "below";
   return c && i ? "na_meta" : i ? "falta_cpa" : c ? "falta_invest" : "fora_duas";
 }
