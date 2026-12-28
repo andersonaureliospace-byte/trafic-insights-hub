@@ -80,7 +80,7 @@ interface Item {
   meta: MetaDoMes;
   geral: MetaGeral | null;
 }
-type Foco = "h" | "mcpa" | ColunaOferta;
+type Foco = "h" | "mcpa" | "minv" | ColunaOferta;
 // O que o painel da direita está mostrando. A regra roda de novo a cada atualização dos números.
 interface Selecao {
   key: string;
@@ -438,8 +438,45 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
 
   // ---------- Mês ----------
   const mesNome = new Date(`${cal.monthStart}T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
-  const avaliadas = itens.filter((i) => i.geral);
-  const nGeral = (g: MetaGeral) => avaliadas.filter((i) => i.geral === g).length;
+  const avaliadas = todos.filter((i) => i.geral);
+  // Resumo do mês no mesmo formato da "Carteira completa" da aba Hoje. "Sem avaliação" só aparece se houver alguma.
+  const partesMes = (
+    grupo: string,
+    titulo: string,
+    ordem: (i: Item) => number,
+    foco: Foco | undefined,
+    valor: (i: Item) => string | null,
+    linhas: Array<{ id: string; label: string; barra: string; texto: string; cobra?: Metrica[] }>,
+  ): Parte[] =>
+    [...linhas, { id: "sem", label: "Sem avaliação", barra: BARRA.sem, texto: APAGADO, cobra: undefined }]
+      .map((p) => {
+        const filtro = (i: Item) => (valor(i) ?? "sem") === p.id;
+        return {
+          id: p.id,
+          label: p.label,
+          n: todos.filter(filtro).length,
+          barra: p.barra,
+          texto: p.texto,
+          sel: { key: `meta:${grupo}:${p.id}`, titulo: `${titulo}: ${p.label.toLowerCase()}`, filtro, per: "m" as Per, cobra: p.cobra, foco, ordem },
+        };
+      })
+      .filter((p) => p.id !== "sem" || p.n > 0);
+  const partesMesCpa = partesMes("cpa", "CPA do mês", (i) => i.meta.cpaDiff ?? 0, "mcpa", (i) => i.meta.cpa, [
+    { id: "bom", label: "Na meta", barra: BARRA.bom, texto: VERDE, cobra: ["cpa"] },
+    { id: "toleravel", label: "Tolerável", barra: BARRA.toleravel, texto: AMAR, cobra: ["cpa"] },
+    { id: "ruim", label: "Fora da meta", barra: BARRA.ruim, texto: VERM, cobra: ["cpa"] },
+  ]);
+  const partesMesInv = partesMes("inv", "Investimento do mês", (i) => Math.abs(i.meta.desvio ?? 0), "minv", (i) => i.meta.invest, [
+    { id: "ok", label: "Na meta", barra: BARRA.bom, texto: VERDE },
+    { id: "above", label: "Acima", barra: BARRA.toleravel, texto: AMAR, cobra: ["acima"] },
+    { id: "below", label: "Abaixo", barra: BARRA.ruim, texto: VERM, cobra: ["invest"] },
+  ]);
+  const partesMesDuas = partesMes("duas", "As duas metas", (i) => i.meta.cpaDiff ?? 0, undefined, (i) => i.geral, [
+    { id: "na_meta", label: "Na meta", barra: BARRA.bom, texto: VERDE },
+    { id: "falta_cpa", label: "Só CPA fora", barra: BARRA.toleravel, texto: AMAR, cobra: ["cpa"] },
+    { id: "falta_invest", label: "Só investimento fora", barra: "bg-orange-500", texto: "text-orange-600 dark:text-orange-400", cobra: ["invest", "acima"] },
+    { id: "fora_duas", label: "Fora nas duas", barra: BARRA.ruim, texto: VERM, cobra: ["cpa", "invest", "acima"] },
+  ]);
   const cpaFora = itens.filter((i) => i.meta.cpa === "ruim").sort((a, b) => (b.meta.cpaDiff ?? 0) - (a.meta.cpaDiff ?? 0));
   const invDif = (i: Item) => (i.meta.gasto ?? 0) - (i.meta.idealHoje ?? 0);
   const invFora = itens
@@ -750,21 +787,14 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
         </>
       ) : (
         <>
-          <Bloco titulo={`Meta de ${mesNome}`} extra={<span className="text-sm text-zinc-600 dark:text-zinc-400">dia {cal.day} de {cal.daysInMonth}</span>}>
+          <Bloco titulo={<>Meta de {mesNome} <span className="ml-1 text-sm font-normal text-zinc-500 dark:text-zinc-400">{nContas(todos.length)}</span></>} extra={<span className="text-sm text-zinc-600 dark:text-zinc-400">dia {cal.day} de {cal.daysInMonth}</span>}>
             {avaliadas.length === 0 ? (
               <p className="pb-2 text-sm text-zinc-600 dark:text-zinc-400">{cal.day === 1 ? "A meta de investimento começa a contar no dia 02." : "Nenhuma conta com verba, CPA ideal e gasto no mês."}</p>
             ) : (
-              <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 pb-1">
-                <span>
-                  <b className="text-2xl tabular-nums">{avaliadas.length - nGeral("na_meta")}</b>{" "}
-                  <span className="text-sm text-zinc-600 dark:text-zinc-400">de {avaliadas.length} fora da meta</span>
-                </span>
-                {([["falta_cpa", "só o CPA", AMAR], ["falta_invest", "só o investimento", AMAR], ["fora_duas", "CPA e investimento", VERM]] as Array<[MetaGeral, string, string]>).map(([id, label, cor]) => (
-                  <span key={id} className="text-sm text-zinc-600 dark:text-zinc-400">
-                    {num({ key: `meta:${id}`, titulo: `Fora da meta: ${label}`, filtro: (i) => i.geral === id, per: "m", ordem: (i) => i.meta.cpaDiff ?? 0, cobra: id === "falta_cpa" ? ["cpa"] : id === "falta_invest" ? ["invest", "acima"] : ["cpa", "invest", "acima"] }, cor)} {label}
-                  </span>
-                ))}
-                <span className="text-sm text-zinc-500 dark:text-zinc-400">{nGeral("na_meta")} na meta</span>
+              <div className="grid gap-x-10 gap-y-5 pb-1 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
+                {distribuicao("CPA do mês", partesMesCpa)}
+                {distribuicao("Investimento do mês", partesMesInv)}
+                {distribuicao("As duas metas", partesMesDuas)}
               </div>
             )}
           </Bloco>
@@ -829,7 +859,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                   {celula("h", "CPA hoje", i.hoje ? <CpaTxt l={i.l} s={i.l.nums?.periods.h} /> : <span className={APAGADO}>{semAvaliacao(i)}</span>)}
                   {celula("mcpa", "CPA do mês", <CpaTxt l={i.l} s={i.l.nums?.month} />, true)}
                   {COLS.map((c) => celula(c.id, c.label, <OfertaTxt o={i.ofertas[c.id]} />))}
-                  {celula("ritmo", "Ritmo do mês", ritmoTxt(i.gap), true)}
+                  {foco === "minv"
+                    ? celula("minv", "Investido no mês até ontem", i.meta.gasto != null && i.meta.idealHoje != null ? `${real0(i.meta.gasto)}, ideal ${real0(i.meta.idealHoje)}` : ritmoTxt(i.gap), true)
+                    : celula("ritmo", "Ritmo do mês", ritmoTxt(i.gap), true)}
                   {celula("inv", "Investido hoje", i.l.nums ? fmtBRL(i.l.nums.todaySpend) : "—")}
                   {celula("orc", "Orçamento", <span className={i.baixo ? VERM : ""}>{i.l.dailyBudget != null ? `${real0(i.l.dailyBudget)}/dia` : "—"}</span>, true)}
                 </dl>
