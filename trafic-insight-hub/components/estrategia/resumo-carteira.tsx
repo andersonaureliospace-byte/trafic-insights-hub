@@ -30,7 +30,7 @@ import { Btn, fmtBRL, fmtCpa, hhmm } from "./ui";
 import type { Linha } from "./use-carteira";
 
 // Dez/2026: Início do estrategista, em duas abas.
-//   Hoje: só as contas bem críticas (motivo e botão de cobrar), ofertas e gestores. Tudo do dia, sem ontem nem 3 dias.
+//   Hoje: só as contas bem críticas (motivo e botão de cobrar), ofertas e gestores, com a carteira completa no topo. Tudo do dia, sem ontem nem 3 dias.
 //   Mês:  metas de CPA e investimento. Quem está fora aparece primeiro; quem está na meta fica recolhido no fim.
 // Clicar num número abre as contas dele no painel da direita. A lista completa de contas fica no Acompanhamento.
 
@@ -41,7 +41,8 @@ const COLS: Array<{ id: ColunaOferta; label: string }> = [
 ];
 const SEM_RESP = "Sem responsável";
 const ORDEM_PRIO = ["inauguracao", "critica", "alta", "__none", "media", "baixa"];
-const TOPO = 8; // contas mostradas antes do "ver mais"
+const TOPO = 8; // aba Mês: contas mostradas antes do "ver mais"
+const TOPO_HOJE = 5; // Resolver agora
 
 const VERM = "text-red-600 dark:text-red-400";
 const AMAR = "text-amber-600 dark:text-amber-400";
@@ -49,10 +50,12 @@ const VERDE = "text-emerald-600 dark:text-emerald-400";
 const APAGADO = "text-zinc-500 dark:text-zinc-400";
 const COR: Record<ClasseCpa, string> = { bom: VERDE, toleravel: AMAR, ruim: VERM };
 
+const BARRA: Record<ClasseCpa | "sem", string> = { bom: "bg-emerald-500", toleravel: "bg-amber-400", ruim: "bg-red-500", sem: "bg-zinc-400 dark:bg-zinc-600" };
+
 const MOTIVO: Record<Motivo, { label: string; cobra: Metrica[] }> = {
   zero: { label: "Sem gasto", cobra: ["zero"] },
   cpa: { label: "CPA muito alto hoje", cobra: ["cpa"] },
-  mes: { label: "Mês muito ruim", cobra: ["cpa"] },
+  mes: { label: "Ruim hoje e no mês", cobra: ["cpa"] },
   invest: { label: "Investimento baixo", cobra: ["invest", "diario"] },
 };
 const CLASSES: Array<{ id: ClasseCpa | "sem"; label: string }> = [
@@ -376,6 +379,59 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
     </div>
   );
 
+  // ---------- Carteira completa ----------
+  // Sempre a carteira inteira (não segue o filtro de prioridade; clicar limpa o filtro pra o painel mostrar todas).
+  type Parte = { id: string; label: string; n: number; barra: string; cor?: string; texto: string; sel: Selecao };
+  const partesPrio: Parte[] = prios.map((p) => ({
+    id: p.id,
+    label: p.label,
+    n: p.n,
+    barra: "bg-zinc-400",
+    cor: p.color,
+    texto: "",
+    sel: { key: `cart:prio:${p.id}`, titulo: `Carteira: ${p.label}`, filtro: (i) => i.prio === p.id, per: "h", foco: "h" },
+  }));
+  const partesCpa: Parte[] = CLASSES.map((c) => {
+    const filtro = (i: Item) => (i.hoje ?? "sem") === c.id;
+    return {
+      id: c.id,
+      label: c.label,
+      n: todos.filter(filtro).length,
+      barra: BARRA[c.id],
+      texto: c.id === "sem" ? APAGADO : COR[c.id],
+      sel: { key: `cart:cpa:${c.id}`, titulo: `Carteira: CPA hoje, ${c.label.toLowerCase()}`, filtro, per: "h", cobra: ["cpa"], foco: "h" },
+    };
+  });
+  const distribuicao = (titulo: string, partes: Parte[]) => (
+    <div className="min-w-0">
+      <h3 className="mb-2 text-sm font-semibold">{titulo}</h3>
+      <div className="mb-2 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+        {partes.map((p) => (p.n ? <span key={p.id} className={p.barra} style={{ flex: p.n, ...(p.cor ? { backgroundColor: p.cor } : {}) }} /> : null))}
+      </div>
+      <div className="-mx-2 flex flex-wrap gap-x-2 gap-y-1">
+        {partes.map((p) => (
+          <button
+            key={p.id}
+            disabled={!p.n}
+            onClick={() => {
+              setPrioFiltro("");
+              abrir(p.sel);
+            }}
+            aria-pressed={sel?.key === p.sel.key}
+            className={`rounded-lg px-2 py-1 text-left tabular-nums enabled:hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:enabled:hover:bg-white/5 ${sel?.key === p.sel.key ? "bg-blue-600/10 dark:bg-blue-400/15" : ""}`}
+          >
+            <span className="flex items-center gap-1.5 text-[13px] text-zinc-600 dark:text-zinc-400">
+              {p.cor ? <Ponto cor={p.cor} /> : null}
+              {p.label}
+            </span>
+            <span className={`text-xl font-bold ${p.texto}`}>{pctDe(p.n, todos.length)}%</span>
+            <span className="ml-1.5 text-[13px] text-zinc-600 dark:text-zinc-400">{nContas(p.n)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   // ---------- Mês ----------
   const mesNome = new Date(`${cal.monthStart}T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
   const avaliadas = itens.filter((i) => i.geral);
@@ -478,10 +534,17 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
 
       {aba === "hoje" ? (
         <>
+          <Bloco titulo={<>Carteira completa <span className="ml-1 text-sm font-normal text-zinc-500 dark:text-zinc-400">{nContas(todos.length)}</span></>}>
+            <div className="grid gap-x-10 gap-y-5 pb-1 [grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
+              {distribuicao("Prioridade", partesPrio)}
+              {distribuicao("CPA hoje", partesCpa)}
+            </div>
+          </Bloco>
+
           <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,27rem),1fr))]">
             <Bloco
               titulo={<>Resolver agora <span className="ml-1 text-sm font-normal text-zinc-500 dark:text-zinc-400">{nContas(problemas.length)}</span></>}
-              nota={`Só as bem críticas: sem gasto hoje, CPA de hoje no dobro do ideal ou mais, CPA do mês ${Math.round((CRITICO_MES - 1) * 100)}% ou mais acima, ou ${Math.round(CRITICO_INVEST * 100)}% ou mais atrás da verba do mês com orçamento baixo.`}
+              nota={`Só as bem críticas: sem gasto hoje, CPA de hoje no dobro do ideal ou mais, CPA do mês ${Math.round((CRITICO_MES - 1) * 100)}% ou mais acima com hoje também ruim, ou ${Math.round(CRITICO_INVEST * 100)}% ou mais atrás da verba do mês com orçamento baixo.`}
             >
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 {motivosVivos.length > 1 ? (
@@ -509,7 +572,7 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                 ) : null}
               </div>
               <ul>
-                {(listaAberta ? lista : lista.slice(0, TOPO)).map((p) => {
+                {(listaAberta ? lista : lista.slice(0, TOPO_HOJE)).map((p) => {
                   const { i } = p;
                   const principal = motivoOn || p.motivos[0];
                   const outros = p.motivos.filter((m) => m !== principal).map((m) => textoMotivo(p, m));
@@ -537,9 +600,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
               {lista.length === 0 ? (
                 <p className="border-t border-zinc-100 py-6 text-sm text-zinc-600 dark:border-white/[0.07] dark:text-zinc-400">Nenhuma conta crítica agora.</p>
               ) : null}
-              {lista.length > TOPO ? (
+              {lista.length > TOPO_HOJE ? (
                 <button onClick={() => expandir("resolver")} aria-expanded={listaAberta} className={verMais}>
-                  {listaAberta ? "Mostrar menos" : `Ver mais ${lista.length - TOPO}`}
+                  {listaAberta ? "Mostrar menos" : `Ver mais ${lista.length - TOPO_HOJE}`}
                 </button>
               ) : null}
             </Bloco>

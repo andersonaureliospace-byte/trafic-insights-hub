@@ -92,7 +92,8 @@ export const ofertaFalta = (o: OfertaDaConta) => o.situacao === "pausada" || o.s
 // Os cortes são mais altos que a régua da meta de propósito: com 20% entravam 45 de 46 contas (27/12/2026).
 //   zero   = sem gasto hoje (a partir das 10h)
 //   cpa    = CPA de hoje no dobro do ideal ou mais (ou gastou isso sem conversa)
-//   mes    = CPA do mês 50% ou mais acima do ideal
+//   mes    = CPA do mês 50% ou mais acima do ideal E o de hoje também ruim (28/12: só o mês enchia a lista todo dia com as
+//            mesmas contas; quem está bem hoje fica só na aba Mês)
 //   invest = 10% ou mais atrás da verba do mês E orçamento diário abaixo de 60% do ritmo. Só orçamento baixo não entra:
 //            pode ser conta adiantada segurando o gasto de propósito.
 // Oferta parada fica no quadro Ofertas.
@@ -114,7 +115,7 @@ export function motivosDaConta(l: ContaResumo, meta: MetaDoMes, op: { hora: numb
   if (n.todaySpend <= 0 && op.hora >= HORA_SEM_GASTO) out.push("zero");
   if (l.priority === "inauguracao") return out;
   if (chegouA(n.periods.h, l.cpaTarget, CRITICO_HOJE)) out.push("cpa");
-  if (chegouA(n.month, l.cpaTarget, CRITICO_MES)) out.push("mes");
+  if (chegouA(n.month, l.cpaTarget, CRITICO_MES) && classeCpa(n.periods.h, l.cpaTarget) === "ruim") out.push("mes");
   if (meta.invest === "below" && (meta.desvio ?? 0) <= -CRITICO_INVEST && orcamentoBaixo(l, op.cal)) out.push("invest");
   return out;
 }
