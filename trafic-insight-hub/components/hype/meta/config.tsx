@@ -45,10 +45,9 @@ export function ConfigMeta() {
       setSecret("");
       return "Pente fino e chave salvos.";
     });
-  const testar = () => rodar(async () => (await api<{ mensagem: string }>("/api/hype/meta/config", {})).mensagem);
   return (
     <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
-      <h2 className="text-sm font-semibold">Pente fino diário e conexão da Meta</h2>
+      <h2 className="text-sm font-semibold">Pente fino diário</h2>
       {c?.sem_sql ? <p className="text-sm text-amber-700 dark:text-amber-300">Rode o SQL 0070 (hype_meta_anderson) no Supabase pra liberar esta parte.</p> : c ? (
         <>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.pente_fino_ativo} onChange={(e) => set({ pente_fino_ativo: e.target.checked })} /> Mandar o pente fino todo dia às 8h</label>
@@ -62,7 +61,7 @@ export function ConfigMeta() {
             <Campo label="Só avisar custo se gastou (R$)"><input type="number" min={0} value={c.gasto_alerta} onChange={(e) => set({ gasto_alerta: Number(e.target.value) })} className={`${campo} w-32`} /></Campo>
             <Campo label="Chave secreta do app (opcional)" dica="O META_APP_SECRET do .env antigo"><input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={c.tem_secret ? "preenchida" : ""} className={`${campo} w-64`} /></Campo>
           </div>
-          <div className="flex flex-wrap gap-2"><Btn primary onClick={() => void salvar()}>Salvar esta parte</Btn><Btn onClick={() => void testar()}>Testar token da Meta</Btn></div>
+          <div className="flex flex-wrap gap-2"><Btn primary onClick={() => void salvar()}>Salvar pente fino</Btn></div>
         </>
       ) : null}
       <Erro>{erro}</Erro>

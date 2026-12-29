@@ -68,6 +68,27 @@ export function Configuracoes() {
     setMsg(d.error ? { ok: false, t: d.error } : { ok: true, t: "Configurações salvas." });
   }
 
+  // Etapa 379: salva só o token (sem depender do botão Salvar lá do topo) e já testa com a Meta.
+  const [token, setToken] = useState<{ ok: boolean; t: string } | null>(null);
+  async function salvarToken() {
+    if (!c) return;
+    setToken({ ok: true, t: "Salvando…" });
+    try {
+      const pedir = async (url: string, method: string, body: object) => {
+        const d = (await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json())) as { error?: string; ok?: boolean; mensagem?: string };
+        if (d.error) throw new Error(d.error);
+        return d;
+      };
+      await pedir("/api/hype/config", "PUT", { meta_token: c.meta_token.trim() });
+      if (!c.meta_token.trim()) return setToken({ ok: true, t: "Token removido." });
+      setToken({ ok: true, t: "Salvo. Testando com a Meta…" });
+      const d = await pedir("/api/hype/meta/config", "POST", {});
+      setToken({ ok: !!d.ok, t: `Salvo. ${d.mensagem ?? ""}` });
+    } catch (e) {
+      setToken({ ok: false, t: (e as Error).message });
+    }
+  }
+
   async function whatsapp(acao: "testar" | "webhook") {
     setMsg(null);
     const d = await fetch("/api/hype/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao }) }).then((r) => r.json());
@@ -189,6 +210,10 @@ export function Configuracoes() {
           <Campo label="Token do usuário do sistema" dica="Token do app da HYPE (separado da SPEED), o mesmo que você usava no meta_anderson. Em branco = a aba Tráfego só mostra a tabela, com o token da SPEED.">
             <input value={c.meta_token} onChange={(e) => set({ meta_token: e.target.value })} type="password" autoComplete="off" className={input} />
           </Campo>
+          <div className="flex flex-wrap items-center gap-3">
+            <Btn primary onClick={() => void salvarToken()}>Salvar e testar token</Btn>
+            {token ? <span role="status" className={`text-sm ${token.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{token.t}</span> : null}
+          </div>
         </Card>
 
         <ConfigMeta />
