@@ -13,11 +13,11 @@ export async function GET() {
     const cred = await credHypeOuNull(db, userId);
     if (cred) {
       const cs = await contasDoToken(cred);
-      return NextResponse.json({ contas: cs.map((a) => ({ id: a.account_id, nome: (a.name ?? a.account_id).trim() })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) });
+      return NextResponse.json({ proprio: true, contas: cs.map((a) => ({ id: a.account_id, nome: (a.name ?? a.account_id).trim() })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) });
     }
     const token = await tokenMetaHype(db, userId);
     const contas = await getAdAccounts(token);
-    return NextResponse.json({ contas: contas.map((a) => ({ id: a.account_id, nome: a.name })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) });
+    return NextResponse.json({ proprio: false, contas: contas.map((a) => ({ id: a.account_id, nome: a.name })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) });
   } catch (e) {
     return hypeError(e);
   }

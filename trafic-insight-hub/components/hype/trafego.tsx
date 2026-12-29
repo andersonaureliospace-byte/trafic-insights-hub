@@ -92,6 +92,47 @@ function Editar({ l, google, onDone }: { l: Linha; google: boolean; onDone: () =
   );
 }
 
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Escolher a conta digitando parte do nome (sem ligar pra acento) ou do ID.
+function BuscarConta({ contas, valor, onEscolher }: { contas: Array<{ id: string; nome: string }> | null; valor: string; onEscolher: (id: string) => void }) {
+  const [q, setQ] = useState("");
+  const escolhida = contas?.find((c) => c.id === valor);
+  if (escolhida)
+    return (
+      <span className="flex h-8 items-center gap-2 text-sm">
+        {escolhida.nome} ({escolhida.id})
+        <Btn small onClick={() => onEscolher("")}>Trocar</Btn>
+      </span>
+    );
+  const palavras = semAcento(q).split(/\s+/).filter(Boolean);
+  const achadas = contas?.filter((c) => palavras.every((p) => semAcento(`${c.nome} ${c.id}`).includes(p))) ?? [];
+  return (
+    <div className="flex w-96 max-w-full flex-col gap-1">
+      <input
+        type="search"
+        autoFocus
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && achadas.length === 1) onEscolher(achadas[0].id);
+        }}
+        placeholder={contas ? `Pesquisar por nome ou ID (${contas.length} contas)` : "Carregando contas…"}
+        aria-label="Pesquisar conta de anúncio"
+        className={input}
+      />
+      <div className="max-h-64 overflow-y-auto rounded-md border border-zinc-200 dark:border-white/10">
+        {achadas.map((c) => (
+          <button key={c.id} type="button" onClick={() => onEscolher(c.id)} className="block w-full px-2.5 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-white/5">
+            {c.nome} <span className="text-[11px] text-zinc-500">{c.id}</span>
+          </button>
+        ))}
+        {contas && !achadas.length ? <p className="p-2.5 text-sm text-zinc-500">Nenhuma conta encontrada.</p> : null}
+      </div>
+    </div>
+  );
+}
+
 export function Trafego() {
   const [plat, setPlat] = useState<Plat>("meta");
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
@@ -99,6 +140,7 @@ export function Trafego() {
   const [editando, setEditando] = useState<string | null>(null);
   const [adicionar, setAdicionar] = useState(false);
   const [contasMeta, setContasMeta] = useState<Array<{ id: string; nome: string }> | null>(null);
+  const [tokenProprio, setTokenProprio] = useState(true);
   const [novaConta, setNovaConta] = useState("");
   const [novoCliente, setNovoCliente] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
@@ -126,7 +168,10 @@ export function Trafego() {
     if (!contasMeta) {
       const d = await fetch("/api/hype/trafego/meta-contas", { cache: "no-store" }).then((r) => r.json());
       if (d.error) setErro(d.error);
-      else setContasMeta(d.contas);
+      else {
+        setContasMeta(d.contas);
+        setTokenProprio(!!d.proprio);
+      }
     }
   }
   async function salvarNova() {
@@ -213,19 +258,15 @@ export function Trafego() {
 
         {plat === "meta" && adicionar ? (
           <Card className="flex flex-wrap items-end gap-2 p-3 text-xs">
-            <label className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-0.5">
               Conta de anúncio
-              <select value={novaConta} onChange={(e) => setNovaConta(e.target.value)} className={`${input} w-72`}>
-                <option value="">{contasMeta ? "Escolha…" : "Carregando contas…"}</option>
-                {contasMeta?.map((c) => (
-                  <option key={c.id} value={c.id}>{c.nome} ({c.id})</option>
-                ))}
-              </select>
-            </label>
+              <BuscarConta contas={contasMeta?.filter((c) => !linhas?.some((l) => l.conta_id === c.id)) ?? null} valor={novaConta} onEscolher={setNovaConta} />
+            </div>
             <label className="flex flex-col gap-0.5">Nome do cliente<input value={novoCliente} onChange={(e) => setNovoCliente(e.target.value)} className={`${input} w-48`} /></label>
             <Btn small primary onClick={() => void salvarNova()} disabled={!novaConta}>Adicionar</Btn>
-            {contasMeta?.some((c) => !linhas?.some((l) => l.conta_id === c.id)) ? <Btn small onClick={() => void adicionarTodas()} disabled={!linhas}>Adicionar todas ({contasMeta.filter((c) => !linhas?.some((l) => l.conta_id === c.id)).length})</Btn> : null}
+            {tokenProprio && contasMeta?.some((c) => !linhas?.some((l) => l.conta_id === c.id)) ? <Btn small onClick={() => void adicionarTodas()} disabled={!linhas}>Adicionar todas ({contasMeta.filter((c) => !linhas?.some((l) => l.conta_id === c.id)).length})</Btn> : null}
             <Btn small onClick={() => setAdicionar(false)}>Cancelar</Btn>
+            {!tokenProprio ? <p className="w-full text-amber-700 dark:text-amber-300">Esta lista é do token da SPEED: o token da HYPE ainda não está salvo em Configurações.</p> : null}
           </Card>
         ) : null}
 
