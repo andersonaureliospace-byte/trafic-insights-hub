@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireMaster, hypeError } from "@/lib/hype/master";
 import { credHype, exigirConta, idMeta, listar } from "@/lib/hype/meta-api";
-import { buscarCidades, buscarInteresses, publicosDaConta } from "@/lib/hype/meta-gestor";
+import { buscarCidades, buscarInteresses, modeloParaTela, publicosDaConta } from "@/lib/hype/meta-gestor";
 import { perfis, postsInstagram } from "@/lib/hype/meta-relatorio";
 
 export const maxDuration = 60;
 
-// Etapa 379: listas pro formulário de criação — ?tipo=perfis|posts|cidade|interesse|publicos|pixels|estrutura
+// Etapa 379: listas pro formulário de criação — ?tipo=perfis|posts|cidade|interesse|publicos|pixels|estrutura|modelo
 export async function GET(request: Request) {
   try {
     const { db, userId } = await requireMaster();
@@ -27,6 +27,8 @@ export async function GET(request: Request) {
         return NextResponse.json({ itens: (await publicosDaConta(cred, await conta())).map((p) => ({ id: p.id, nome: p.name ?? p.id })) });
       case "pixels":
         return NextResponse.json({ itens: (await listar<{ id: string; name?: string }>(cred, `act_${await conta()}/adspixels`, { fields: "name" })).map((p) => ({ id: p.id, nome: p.name ?? p.id })) });
+      case "modelo":
+        return NextResponse.json({ modelo: await modeloParaTela(cred, await conta(), idMeta(q.get("conjunto"))) });
       case "estrutura": {
         const act = `act_${await conta()}`;
         const st = ["ACTIVE", "PAUSED"];

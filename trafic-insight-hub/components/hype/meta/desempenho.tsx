@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Pill } from "@/components/estrategia/ui";
 import { api, campo, Campo, Confirmar, Erro, intFmt, Janela, moedaFmt, Ok, type Pedido } from "@/components/hype/meta/base";
+import type { Inicio } from "@/components/hype/meta/criar";
 import type { Item } from "@/lib/hype/meta-contas";
 import type { Agregado, Metas } from "@/lib/hype/meta-resultados";
 
@@ -25,7 +26,7 @@ const DECISAO = {
 } as const;
 const NIVEL = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" } as const;
 
-export function Desempenho({ conta }: { conta: string }) {
+export function Desempenho({ conta, onCriar }: { conta: string; onCriar: (i: Inicio) => void }) {
   const [periodo, setPeriodo] = useState<keyof typeof PERIODOS>("7d");
   const [pausados, setPausados] = useState(false);
   const [d, setD] = useState<Dados | null>(null);
@@ -174,8 +175,9 @@ export function Desempenho({ conta }: { conta: string }) {
                   <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-xs font-medium text-blue-700 dark:text-blue-300">
                     <button className="hover:underline" onClick={() => pedir({ acao: "status", id: i.id, nivel: i.nivel, ligar: !i.ligado })}>{i.ligado ? "Pausar" : "Ativar"}</button>
                     {i.orcamento != null ? <button className="hover:underline" onClick={() => setAbrir({ tipo: "orcamento", item: i })}>Orçamento</button> : null}
-                    <button className="hover:underline" onClick={() => setAbrir({ tipo: "duplicar", item: i })}>Duplicar</button>
+                    <button className="hover:underline" title={i.nivel === "adset" ? "Cria um conjunto igual, com as mudanças que você quiser" : undefined} onClick={() => (i.nivel === "adset" ? onCriar({ onde: "duplicar", conjunto: i.id }) : setAbrir({ tipo: "duplicar", item: i }))}>Duplicar</button>
                     <button className="hover:underline" onClick={() => setAbrir({ tipo: "editar", item: i })}>Editar</button>
+                    {i.nivel === "adset" ? <button className="hover:underline" onClick={() => onCriar({ onde: "conjunto", conjunto: i.id })}>+ Anúncio</button> : null}
                   </div>
                 </td>
               </tr>

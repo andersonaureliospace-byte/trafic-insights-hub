@@ -35,6 +35,9 @@ export function limparTargeting(t: Targeting): Targeting {
   const c = structuredClone(t);
   delete c.age_range;
   for (const k of Object.keys(c)) if (k.startsWith("effective_")) delete c[k];
+  // a leitura devolve "explore_home" sozinho, mas a gravação exige "explore" junto
+  const ig = c.instagram_positions;
+  if (Array.isArray(ig) && ig.includes("explore_home") && !ig.includes("explore")) c.instagram_positions = [...ig, "explore"];
   return c;
 }
 
@@ -206,6 +209,10 @@ export interface AnuncioPlano {
 }
 export interface ConjuntoPlano {
   conjunto_id?: string;
+  // Duplicar com alterações: cria um conjunto igual a este, mudando só o que vier preenchido.
+  copiar_de?: string;
+  copiar_anuncios?: Array<{ id: string; texto?: string }>; // texto = legenda nova (mesma mídia)
+  mudar_publico?: { idade?: [number, number]; genero?: string; local?: Pick<Publico, "cidades" | "pontos"> };
   nome?: string;
   orcamento_diario?: number;
   orcamento_total?: number;
@@ -348,6 +355,122 @@ async function montarPublico(cred: MetaCred, conta: string, pub: Publico = {}, c
 
 type Preset = (typeof PRESETS)[Tipo];
 
+// ------------------------------------------------------------------ conjunto modelo (duplicar com alterações)
+
+interface SpecCriativo {
+  link_data?: Record<string, unknown>;
+  video_data?: Record<string, unknown>;
+  [k: string]: unknown;
+}
+interface AdModelo {
+  id: string;
+  name?: string;
+  status?: string;
+  effective_status?: string;
+  tracking_specs?: object;
+  creative?: {
+    id?: string;
+    thumbnail_url?: string;
+    body?: string;
+    url_tags?: string;
+    source_instagram_media_id?: string;
+    object_story_spec?: SpecCriativo;
+    asset_feed_spec?: Record<string, unknown> & { bodies?: Array<{ text?: string }>; link_urls?: Array<{ website_url?: string }> };
+  };
+}
+const CAMPOS_AD = "name,status,effective_status,tracking_specs,creative{id,thumbnail_url,body,url_tags,source_instagram_media_id,object_story_spec,asset_feed_spec}";
+const legendaDe = (a: AdModelo): string => {
+  const c = a.creative;
+  return String(c?.object_story_spec?.link_data?.message ?? c?.object_story_spec?.video_data?.message ?? c?.asset_feed_spec?.bodies?.[0]?.text ?? c?.body ?? "");
+};
+// Anúncio feito com post do Instagram usa a legenda do post: não tem como trocar sem subir o arquivo.
+const legendaEditavel = (a: AdModelo) => {
+  const c = a.creative;
+  return !c?.source_instagram_media_id && !!(c?.object_story_spec?.link_data || c?.object_story_spec?.video_data || c?.asset_feed_spec?.bodies?.length);
+};
+function criativoComLegenda(a: AdModelo, texto: string): Record<string, string | object> {
+  const c = structuredClone(a.creative!);
+  const spec = c.object_story_spec;
+  for (const d of [spec?.link_data, spec?.video_data]) {
+    if (!d) continue;
+    d.message = texto;
+    // a leitura devolve a imagem pelos dois jeitos; a gravação só aceita um
+    if (d.image_hash) {
+      delete d.picture;
+      delete d.image_url;
+    }
+  }
+  if (c.asset_feed_spec?.bodies?.length) c.asset_feed_spec.bodies = c.asset_feed_spec.bodies.map((b) => ({ ...b, text: texto }));
+  return {
+    name: `${a.name} | criativo`,
+    ...(spec ? { object_story_spec: spec } : {}),
+    ...(c.asset_feed_spec ? { asset_feed_spec: c.asset_feed_spec } : {}),
+    ...(c.url_tags ? { url_tags: c.url_tags } : {}),
+  };
+}
+
+interface ConjuntoModelo {
+  name?: string;
+  campaign_id?: string;
+  daily_budget?: string;
+  lifetime_budget?: string;
+  start_time?: string;
+  end_time?: string;
+  optimization_goal?: string;
+  destination_type?: string;
+  promoted_object?: { page_id?: string; pixel_id?: string; whatsapp_phone_number?: string };
+  targeting?: Targeting;
+  [k: string]: unknown;
+}
+// Tudo que define o conjunto. Cria do zero com esses campos em vez do /copies, que a Meta recusa em conjunto de conversas (Etapa 159).
+const COPIAR = ["billing_event", "optimization_goal", "bid_strategy", "bid_amount", "bid_constraints", "promoted_object", "destination_type", "is_dynamic_creative", "pacing_type", "adset_schedule", "attribution_spec", "frequency_control_specs", "dsa_beneficiary", "dsa_payor"];
+const lerModelo = (cred: MetaCred, id: string, conta: string) =>
+  donoDe(cred, id, conta, `campaign_id,daily_budget,lifetime_budget,start_time,end_time,targeting,${COPIAR.join(",")}`) as Promise<ConjuntoModelo>;
+
+function tipoDoModelo(m: ConjuntoModelo): Tipo | null {
+  if (m.destination_type === "WHATSAPP" || m.promoted_object?.whatsapp_phone_number) return "whatsapp";
+  if (m.destination_type === "INSTAGRAM_PROFILE" || m.optimization_goal === "VISIT_INSTAGRAM_PROFILE") return "visitas_perfil";
+  if (m.optimization_goal === "OFFSITE_CONVERSIONS" || m.optimization_goal === "VALUE") return "vendas_site";
+  if (m.optimization_goal === "LANDING_PAGE_VIEWS" || m.optimization_goal === "LINK_CLICKS") return "trafego_site";
+  if (m.optimization_goal === "REACH") return "alcance";
+  return null;
+}
+
+type Local = { name?: string; key?: string; radius?: number; distance_unit?: string; latitude?: number; longitude?: number; address_string?: string };
+const km = (l: Local) => Math.round(num(l.radius) * (l.distance_unit === "mile" ? 1.609 : 1));
+
+export async function modeloParaTela(cred: MetaCred, conta: string, id: string) {
+  const [m, ads, ps] = await Promise.all([lerModelo(cred, id, conta), listar<AdModelo>(cred, `${idMeta(id)}/ads`, { fields: CAMPOS_AD, limit: 50 }, 100), perfis(cred)]);
+  const geo = (m.targeting?.geo_locations ?? {}) as Record<string, Local[] & string[]>;
+  const pontos = (geo.custom_locations ?? []) as Local[];
+  const t = m.targeting as (Targeting & { age_min?: number; age_max?: number; genders?: number[] }) | undefined;
+  const vivos = ads.filter((a) => !["DELETED", "ARCHIVED"].includes(a.effective_status ?? ""));
+  const spec = vivos.map((a) => a.creative?.object_story_spec);
+  const cta = (d: Record<string, unknown> | undefined) => (d?.call_to_action as { value?: { link?: string } } | undefined)?.value?.link;
+  const link = spec.map((s) => (s?.link_data?.link as string | undefined) ?? cta(s?.video_data)).find(Boolean) ?? vivos.map((a) => a.creative?.asset_feed_spec?.link_urls?.[0]?.website_url).find(Boolean) ?? "";
+  return {
+    id,
+    nome: m.name ?? "",
+    nome_sugerido: (m.name ?? "").replace(/\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])\b/g, diaMes()),
+    tipo: tipoDoModelo(m),
+    ig_id: ps.find((p) => p.page_id === m.promoted_object?.page_id)?.ig_id ?? null,
+    orcamento: (num(m.daily_budget) || num(m.lifetime_budget)) / 100 || null,
+    orcamento_tipo: num(m.daily_budget) > 0 ? "diario" : num(m.lifetime_budget) > 0 ? "total" : null,
+    idade: [t?.age_min ?? 18, t?.age_max ?? 65],
+    genero: t?.genders?.length === 1 ? (t.genders[0] === 2 ? "mulheres" : "homens") : "todos",
+    local: [
+      ...((geo.cities ?? []) as Local[]).map((c) => `${c.name ?? c.key}${c.radius ? ` +${km(c)} km` : ""}`),
+      ...pontos.map((p) => `${p.address_string || p.name || "ponto no mapa"} (raio ${km(p)} km)`),
+      ...((geo.regions ?? []) as Local[]).map((c) => c.name ?? c.key ?? ""),
+      ...((geo.countries ?? []) as string[]).map((c) => `país inteiro (${c})`),
+    ].join("; "),
+    ponto: pontos.length === 1 && pontos[0].latitude != null && pontos[0].longitude != null ? { lat: Number(pontos[0].latitude), lng: Number(pontos[0].longitude), raio: Math.max(1, km(pontos[0])) } : null,
+    link: /^https?:\/\/(www\.)?(instagram\.com|api\.whatsapp\.com|wa\.me)/i.test(link) ? "" : link,
+    anuncios: vivos.map((a) => ({ id: a.id, nome: a.name ?? a.id, ativo: a.status === "ACTIVE", capa: a.creative?.thumbnail_url ?? null, legenda: legendaDe(a), editavel: legendaEditavel(a) })),
+  };
+}
+export type Modelo = Awaited<ReturnType<typeof modeloParaTela>>;
+
 function botaoELink(preset: Preset, a: AnuncioPlano, plano: Plano, p: Perfil) {
   if (preset.destino === "WHATSAPP") {
     const link = "https://api.whatsapp.com/send";
@@ -463,10 +586,11 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
   if (/^\d+$/.test(contaPlano) && contaPlano !== conta) throw new Error("Esse plano é de outra conta de anúncio.");
   if (!Array.isArray(plano.conjuntos) || !plano.conjuntos.length) throw new Error("O plano precisa de pelo menos um conjunto.");
   // cada anúncio são 2 chamadas na Meta: acima disso estoura o tempo da função e a criação para no meio
-  if (plano.conjuntos.reduce((n, s) => n + (s.anuncios?.length ?? 0), 0) > 15) throw new Error("No máximo 15 anúncios por vez.");
+  if (plano.conjuntos.reduce((n, s) => n + (s.anuncios?.length ?? 0) + (s.copiar_anuncios?.length ?? 0), 0) > 15) throw new Error("No máximo 15 anúncios por vez.");
   const usuario = String(plano.instagram ?? "").replace(/^@/, "");
-  const perfil = (await perfis(cred)).find((p) => igual(p.usuario, usuario));
-  if (!perfil) throw new Error(`Instagram @${usuario} não encontrado. Ele e a página precisam estar atribuídos ao usuário do sistema do app da HYPE.`);
+  const achado = (await perfis(cred)).find((p) => igual(p.usuario, usuario));
+  const perfil = achado as Perfil; // só fica vazio quando é cópia pura (nada novo usa o Instagram)
+  if (!achado && plano.conjuntos.some((s) => !s.copiar_de || s.anuncios?.length)) throw new Error(`Instagram @${usuario} não encontrado. Ele e a página precisam estar atribuídos ao usuário do sistema do app da HYPE.`);
 
   const linhas: string[] = [];
   const avisos: string[] = [];
@@ -475,8 +599,9 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
   // ---- campanha: nova, existente, ou a do conjunto existente
   let campanhaId = plano.campanha_id ? idMeta(plano.campanha_id) : null;
   if (!campanhaId && !plano.campanha) {
-    if (!plano.conjuntos.every((s) => s.conjunto_id)) throw new Error("Informe a campanha (nova ou existente).");
-    campanhaId = idMeta((await ler<{ campaign_id?: string }>(cred, idMeta(plano.conjuntos[0].conjunto_id), { fields: "campaign_id" })).campaign_id);
+    const ref = plano.conjuntos[0].conjunto_id ?? plano.conjuntos[0].copiar_de;
+    if (!plano.conjuntos.every((s) => s.conjunto_id || s.copiar_de)) throw new Error("Informe a campanha (nova ou existente).");
+    campanhaId = idMeta((await ler<{ campaign_id?: string }>(cred, idMeta(ref), { fields: "campaign_id" })).campaign_id);
   }
   let cbo: boolean;
   let vitalicia: boolean;
@@ -519,7 +644,7 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
     return a.id;
   };
 
-  const montados: Array<{ nome: string; existente: string | null; params: Record<string, string | number | object> | null; ads: Array<{ nome: string; ativo: boolean; criativo: Record<string, string | object> }> }> = [];
+  const montados: Array<{ nome: string; existente: string | null; params: Record<string, string | number | object> | null; ads: Array<{ nome: string; ativo: boolean; criativo: Record<string, string | object> | null; pronto?: string; rastreio?: object }> }> = [];
   for (const s of plano.conjuntos) {
     let params: Record<string, string | number | object> | null = null;
     let nome: string;
@@ -528,6 +653,48 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
       if (e.campaign_id !== campanhaId) throw new Error(`O conjunto "${e.name}" é de outra campanha.`);
       nome = e.name ?? s.conjunto_id;
       linhas.push(`Conjunto existente: ${nome}`);
+    } else if (s.copiar_de) {
+      const m = await lerModelo(cred, s.copiar_de, conta);
+      if (m.campaign_id !== campanhaId) throw new Error(`O conjunto "${m.name}" é de outra campanha.`);
+      nome = s.nome?.trim() || m.name || "";
+      const mudancas: string[] = [];
+      const t = limparTargeting(m.targeting ?? {});
+      const mp = s.mudar_publico;
+      if (mp?.idade || mp?.genero || mp?.local) {
+        const novoPub = await montarPublico(cred, conta, { idade: mp.idade, genero: mp.genero, ...mp.local }, cache);
+        if (mp.idade) {
+          t.age_min = novoPub.targeting.age_min;
+          t.age_max = novoPub.targeting.age_max;
+          mudancas.push(`${t.age_min} a ${t.age_max} anos`);
+        }
+        if (mp.genero) {
+          delete t.genders;
+          if (novoPub.targeting.genders) t.genders = novoPub.targeting.genders;
+          mudancas.push(mp.genero);
+        }
+        if (mp.local) {
+          if (!mp.local.cidades?.length && !mp.local.pontos?.length) throw new Error("Escolha a cidade ou o ponto no mapa da nova localização.");
+          const antes = t.geo_locations as { location_types?: string[] } | undefined;
+          t.geo_locations = { ...(novoPub.targeting.geo_locations as object), ...(antes?.location_types ? { location_types: antes.location_types } : {}) };
+          mudancas.push(novoPub.resumo.split(" · ")[0]);
+        }
+      }
+      params = { name: nome, status: "PAUSED", targeting: t };
+      for (const k of COPIAR) if (m[k] != null && m[k] !== "") params[k] = m[k] as string | number | object;
+      const [d, tot] = [num(s.orcamento_diario), num(s.orcamento_total)];
+      if (!cbo) {
+        const vitalicio = tot > 0 || (!(d > 0) && num(m.lifetime_budget) > 0);
+        const valor = d > 0 ? centavos(d) : tot > 0 ? centavos(tot) : num(m.daily_budget) || num(m.lifetime_budget);
+        if (!valor) throw new Error(`Informe o orçamento do conjunto "${nome}".`);
+        params[vitalicio ? "lifetime_budget" : "daily_budget"] = valor;
+        mudancas.unshift(`${reais(valor / 100)}${vitalicio ? " no total" : "/dia"}`);
+      }
+      const ini = dataMeta(s.inicio || plano.inicio);
+      const fim = dataMeta(s.fim || plano.fim, true) ?? (m.end_time && Date.parse(m.end_time) > Date.now() ? m.end_time : undefined);
+      if (ini) params.start_time = ini;
+      if (fim) params.end_time = fim;
+      if ((params.lifetime_budget || vitalicia) && !fim) throw new Error("O orçamento é total e o conjunto original já terminou: informe a data de fim.");
+      linhas.push(`Conjunto novo, igual a "${m.name}": ${nome}`, `   ${mudancas.length ? mudancas.join(" · ") : "sem mudanças"}. O resto do público, posicionamento e destino fica igual.`);
     } else {
       nome = s.nome?.trim() ?? "";
       if (!nome) throw new Error("Dê um nome pro conjunto.");
@@ -564,6 +731,17 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
       linhas.push(`Conjunto novo: ${nome} · ${cbo ? "orçamento da campanha" : `${reais(d || t)}${d > 0 ? "/dia" : " no total"}`}${ini || fim ? ` · ${s.inicio || plano.inicio || "hoje"} a ${s.fim || plano.fim || "sem fim"}` : ""}`, `   ${pub.resumo}`);
     }
     const ads: (typeof montados)[number]["ads"] = [];
+    if (s.copiar_de && s.copiar_anuncios?.length) {
+      const doModelo = new Map((await listar<AdModelo>(cred, `${idMeta(s.copiar_de)}/ads`, { fields: CAMPOS_AD, limit: 50 }, 100)).map((a) => [a.id, a]));
+      for (const c of s.copiar_anuncios) {
+        const a = doModelo.get(String(c.id));
+        if (!a?.creative?.id) throw new Error("Um dos anúncios escolhidos não está mais no conjunto original.");
+        const nova = c.texto !== undefined && c.texto !== legendaDe(a);
+        if (nova && !legendaEditavel(a)) throw new Error(`"${a.name}" usa a legenda do post do Instagram e não dá pra trocar.`);
+        ads.push({ nome: a.name ?? a.id, ativo: false, criativo: nova ? criativoComLegenda(a, c.texto!) : null, pronto: a.creative.id, rastreio: a.tracking_specs });
+        linhas.push(`   Anúncio copiado: ${a.name}${nova ? " · legenda nova" : ""}`);
+      }
+    }
     for (const a0 of s.anuncios ?? []) {
       const a = { ...a0 };
       if (typeof a.midia === "string" || (ehPar(a.midia) && typeof a.midia.feed === "string")) throw new Error(`O anúncio "${a.nome ?? ""}" usa um arquivo do seu computador. Anexe o arquivo no formulário ou use um post do Instagram.`);
@@ -577,7 +755,7 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
       linhas.push(`   Anúncio: ${a.nome} · ${post ? "post do Instagram" : ehPar(a.midia) ? "feed + story" : (a.midia as Midia).tipo === "video" ? "vídeo" : "imagem"}${ativo ? " · JÁ NASCE ATIVO" : ""}`);
       if (ativo) avisos.push(`"${a.nome}" já começa a rodar assim que for criado.`);
     }
-    if (s.conjunto_id && !ads.length) throw new Error(`Inclua pelo menos um anúncio no conjunto "${nome}".`);
+    if ((s.conjunto_id || s.copiar_de) && !ads.length) throw new Error(`Inclua pelo menos um anúncio no conjunto "${nome}".`);
     montados.push({ nome, existente: s.conjunto_id ?? null, params, ads });
   }
 
@@ -598,6 +776,7 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
           ok.push(`conjunto ${m.nome}`);
         }
         for (const a of m.ads) {
+          if (!a.criativo) continue; // reaproveita o criativo que já está rodando
           await gravar(cred, `${act}/adcreatives`, { ...a.criativo, ...so });
           ok.push(`criativo ${a.nome}`);
         }
@@ -615,9 +794,9 @@ export async function prepararPlano(cred: MetaCred, conta: string, plano: Plano)
           criados.conjuntos.push(sid);
         }
         for (const a of m.ads) {
-          const creative_id = (await gravar<{ id: string }>(cred, `${act}/adcreatives`, a.criativo)).id;
+          const creative_id = a.criativo ? (await gravar<{ id: string }>(cred, `${act}/adcreatives`, a.criativo)).id : a.pronto;
           const status = m.existente && !a.ativo ? "PAUSED" : "ACTIVE"; // em conjunto/campanha nova, quem segura é o pai pausado
-          criados.anuncios.push((await gravar<{ id: string }>(cred, `${act}/ads`, { name: a.nome, adset_id: sid, creative: { creative_id }, status })).id);
+          criados.anuncios.push((await gravar<{ id: string }>(cred, `${act}/ads`, { name: a.nome, adset_id: sid, creative: { creative_id }, status, tracking_specs: a.rastreio })).id);
         }
       }
     },

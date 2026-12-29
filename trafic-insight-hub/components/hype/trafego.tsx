@@ -309,6 +309,7 @@ export function Trafego() {
                       {plat === "meta" ? <Link href={`/hype/trafego/${l.conta_id}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">{l.cliente || l.nome}</Link> : <div className="font-semibold">{l.cliente || l.nome}</div>}
                       <div className="text-[11px] text-zinc-500">{l.nome} · {fmtConta(plat, l.conta_id)}</div>
                       <button onClick={() => setEditando(editando === l.id ? null : l.id)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">editar</button>
+                      {plat === "meta" ? <Link href={`/hype/trafego/${l.conta_id}?criar=1`} className="ml-3 text-[11px] font-medium text-blue-700 hover:underline dark:text-blue-300">+ criar anúncio</Link> : null}
                     </td>
                     <td className="px-3 py-2">
                       <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${COR[l.status]}`}>{l.situacao}</span>
