@@ -175,9 +175,9 @@ export function Desempenho({ conta, onCriar }: { conta: string; onCriar: (i: Ini
                   <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-xs font-medium text-blue-700 dark:text-blue-300">
                     <button className="hover:underline" onClick={() => pedir({ acao: "status", id: i.id, nivel: i.nivel, ligar: !i.ligado })}>{i.ligado ? "Pausar" : "Ativar"}</button>
                     {i.orcamento != null ? <button className="hover:underline" onClick={() => setAbrir({ tipo: "orcamento", item: i })}>Orçamento</button> : null}
-                    <button className="hover:underline" title={i.nivel === "adset" ? "Cria um conjunto igual, com as mudanças que você quiser" : undefined} onClick={() => (i.nivel === "adset" ? onCriar({ onde: "duplicar", conjunto: i.id }) : setAbrir({ tipo: "duplicar", item: i }))}>Duplicar</button>
+                    <button className="hover:underline" title={i.nivel === "adset" ? "Cria um conjunto igual, com as mudanças que você quiser" : undefined} onClick={() => (i.nivel === "adset" ? onCriar({ onde: "duplicar", conjunto: i.id, nome: i.nome }) : setAbrir({ tipo: "duplicar", item: i }))}>Duplicar</button>
                     <button className="hover:underline" onClick={() => setAbrir({ tipo: "editar", item: i })}>Editar</button>
-                    {i.nivel === "adset" ? <button className="hover:underline" onClick={() => onCriar({ onde: "conjunto", conjunto: i.id })}>+ Anúncio</button> : null}
+                    {i.nivel === "adset" ? <button className="hover:underline" onClick={() => onCriar({ onde: "conjunto", conjunto: i.id, nome: i.nome })}>+ Anúncio</button> : null}
                   </div>
                 </td>
               </tr>

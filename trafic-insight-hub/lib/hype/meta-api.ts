@@ -10,6 +10,7 @@ const GRAPH = `https://graph.facebook.com/${VERSAO}`;
 
 export interface MetaCred {
   token: string;
+  segredo?: string; // chave secreta do app, pra assinar também o token da página
   prova?: string; // appsecret_proof (só quando a chave secreta do app está nas Configurações)
 }
 
@@ -53,12 +54,14 @@ export async function lerMetaConfig(db: SupabaseClient, userId: string): Promise
   return { ...c, saldo_minimo: Number(c.saldo_minimo), saldo_dias: Number(c.saldo_dias), gasto_alerta: Number(c.gasto_alerta) };
 }
 
+export const montarCred = (token: string, segredo?: string): MetaCred => ({ token, segredo, prova: segredo ? createHmac("sha256", segredo).update(token).digest("hex") : undefined });
+
 // Token da HYPE. Sem ele devolve null — aqui NUNCA cai no token da SPEED (estas telas alteram e criam campanha).
 export async function credHypeOuNull(db: SupabaseClient, userId: string): Promise<MetaCred | null> {
   const [cfg, mc] = await Promise.all([lerConfig(db, userId), lerMetaConfig(db, userId)]);
   if (!cfg.meta_token) return null;
   const segredo = mc?.app_secret ?? "";
-  return { token: cfg.meta_token, prova: segredo ? createHmac("sha256", segredo).update(cfg.meta_token).digest("hex") : undefined };
+  return montarCred(cfg.meta_token, segredo);
 }
 
 export async function credHype(db: SupabaseClient, userId: string): Promise<MetaCred> {

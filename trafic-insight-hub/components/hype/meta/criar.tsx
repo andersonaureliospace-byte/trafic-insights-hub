@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Btn, Card } from "@/components/estrategia/ui";
+import { CriarIA } from "@/components/hype/meta/ia";
+import { enviarArquivo } from "@/components/hype/meta/enviar";
+import { Previa, Resultado, type Feito } from "@/components/hype/meta/finalizar";
 import { api, area, campo, Campo, Erro } from "@/components/hype/meta/base";
 import type { Ficha } from "@/components/hype/meta/conta";
 import { MapaPonto, type Ponto } from "@/components/hype/meta/mapa";
-import type { ConjuntoPlano, Criados, Midia, Modelo, Plano, Tipo } from "@/lib/hype/meta-gestor";
+import type { ConjuntoPlano, Midia, Modelo, Plano, Tipo } from "@/lib/hype/meta-gestor";
 import type { Perfil, PostIg } from "@/lib/hype/meta-relatorio";
 
 // Etapa 379: criar campanha, conjunto ou anúncio. Dois passos: Conferir (a Meta valida, nada é criado) e Criar.
@@ -29,18 +32,37 @@ interface Anuncio {
   mensagem: string;
   ativo: boolean;
 }
-const TIPOS: Record<Tipo, string> = { whatsapp: "Conversas no WhatsApp", visitas_perfil: "Visitas ao perfil", vendas_site: "Vendas no site", trafego_site: "Tráfego pro site", alcance: "Alcance" };
+const TIPOS: Record<Tipo, string> = { whatsapp: "Conversas no WhatsApp", formulario: "Formulário (leads)", visitas_perfil: "Visitas ao perfil", vendas_site: "Vendas no site", trafego_site: "Tráfego pro site", alcance: "Alcance" };
 const EVENTOS = { PURCHASE: "Compra", LEAD: "Lead", INITIATED_CHECKOUT: "Checkout iniciado", ADD_TO_CART: "Adição ao carrinho", COMPLETE_REGISTRATION: "Cadastro", CONTACT: "Contato" };
-const BOTOES = { "": "Padrão", SHOP_NOW: "Comprar agora", ORDER_NOW: "Pedir agora", LEARN_MORE: "Saiba mais", SIGN_UP: "Cadastre-se", CONTACT_US: "Fale conosco", GET_OFFER: "Obter oferta" };
+const BOTOES = { "": "Padrão", SHOP_NOW: "Comprar agora", ORDER_NOW: "Pedir agora", LEARN_MORE: "Saiba mais", SIGN_UP: "Cadastre-se", GET_QUOTE: "Obter cotação", APPLY_NOW: "Candidatar-se", CONTACT_US: "Fale conosco", GET_OFFER: "Obter oferta" };
 type Onde = "duplicar" | "conjunto" | "campanha" | "nova";
 export interface Inicio {
   onde: Onde;
   conjunto: string;
+  nome?: string; // nome do conjunto, pra já começar o pedido da IA
 }
 let seq = 0;
 const novo = (): Anuncio => ({ chave: ++seq, nome: "", post: null, midia: null, story: null, texto: "", titulo: "", descricao: "", mensagem: "", ativo: false });
 
+// Com IA (padrão) ou no formulário. Os dois ficam montados: trocar de modo não perde o que você já fez.
 export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
+  const [manual, setManual] = useState(false);
+  const [jaManual, setJaManual] = useState(false);
+  const pedido = !inicio.nome ? "" : inicio.onde === "conjunto" ? `Coloca os criativos que marquei como anúncio no conjunto "${inicio.nome}". ` : `Duplica o conjunto "${inicio.nome}" com os criativos que marquei. `;
+  return (
+    <>
+      <div className="inline-flex self-start overflow-hidden rounded-lg border border-zinc-300 dark:border-white/10">
+        {[false, true].map((m) => (
+          <button key={String(m)} aria-pressed={manual === m} onClick={() => { setManual(m); if (m) setJaManual(true); }} className={`px-3 py-1.5 text-sm font-medium ${manual === m ? "bg-blue-600 text-white" : "hover:bg-zinc-100 dark:hover:bg-white/5"}`}>{m ? "Manual" : "Com IA"}</button>
+        ))}
+      </div>
+      <div className={manual ? "hidden" : ""}><CriarIA conta={ficha.conta_id} pedidoInicial={pedido} /></div>
+      {jaManual ? <div className={manual ? "" : "hidden"}><CriarManual ficha={ficha} inicio={inicio} /></div> : null}
+    </>
+  );
+}
+
+function CriarManual({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
   const conta = ficha.conta_id;
   const [perfis, setPerfis] = useState<Perfil[]>([]);
   const [estrutura, setEstrutura] = useState<Estrutura | null>(null);
@@ -51,7 +73,7 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
   const [ponto, setPonto] = useState<Ponto | null>(null);
   const [verMapa, setVerMapa] = useState(false);
   const [f, setF] = useState({
-    tipo: "whatsapp" as Tipo, ig: ficha.extra.ig_id, campanhaId: "", conjuntoId: inicio.conjunto, campanha: "", conjunto: "", orcEm: "conjunto", orcTipo: "diario", valor: "", inicio: "", fim: "",
+    tipo: (inicio.onde === "nova" || inicio.onde === "campanha" ? "whatsapp" : "") as Tipo | "", formulario: "", ig: ficha.extra.ig_id, campanhaId: "", conjuntoId: inicio.conjunto, campanha: "", conjunto: "", orcEm: "conjunto", orcTipo: "diario", valor: "", inicio: "", fim: "",
     whatsapp: "", pixel: "", evento: "PURCHASE", link: "", botao: "", idadeMin: "18", idadeMax: "65", genero: "todos", posicoes: "automatico", raio: "", advantage: false,
   });
   const [cidades, setCidades] = useState<Op[]>([]);
@@ -60,13 +82,14 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
   const [excluir, setExcluir] = useState<Op[]>([]);
   const [publicos, setPublicos] = useState<Op[] | null>(null);
   const [pixels, setPixels] = useState<Op[] | null>(null);
+  const [forms, setForms] = useState<{ pagina: string; itens: Op[]; erro: string } | null>(null);
   const [anuncios, setAnuncios] = useState<Anuncio[]>(() => (inicio.onde === "duplicar" ? [] : [novo()]));
   const [enviando, setEnviando] = useState(0);
   const [colado, setColado] = useState("");
   const [erro, setErro] = useState("");
   const [rodando, setRodando] = useState<"" | "conferir" | "criar">("");
   const [previa, setPrevia] = useState<{ plano: Plano; linhas: string[]; avisos: string[] } | null>(null);
-  const [feito, setFeito] = useState<{ criados: Criados; erro_meta: string | null; parcial: boolean } | null>(null);
+  const [feito, setFeito] = useState<Feito | null>(null);
 
   useEffect(() => {
     api<{ itens: Perfil[] }>("/api/hype/meta/opcoes?tipo=perfis").then((d) => setPerfis(d.itens)).catch((e: Error) => setErro(e.message));
@@ -87,7 +110,9 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
         setPonto(m.ponto);
         setF((x) => ({
           ...x,
-          tipo: m.tipo ?? x.tipo,
+          tipo: m.tipo ?? "", // não reconheceu: você escolhe, em vez de o Hub chutar
+          formulario: m.formulario ?? "",
+          botao: m.botao && m.botao in BOTOES ? m.botao : "",
           ig: m.ig_id ?? x.ig,
           link: m.link || x.link,
           conjunto: m.nome_sugerido,
@@ -103,6 +128,19 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
       vivo = false;
     };
   }, [conta, f.conjuntoId]);
+
+  const pagina = perfis.find((p) => p.ig_id === f.ig)?.page_id ?? "";
+  useEffect(() => {
+    if (f.tipo !== "formulario" || !pagina) return;
+    let vivo = true;
+    api<{ itens: Op[] }>(`/api/hype/meta/opcoes?tipo=formularios&pagina=${pagina}`)
+      .then((d) => vivo && setForms({ pagina, itens: d.itens, erro: "" }))
+      .catch((e: Error) => vivo && setForms({ pagina, itens: [], erro: e.message }));
+    return () => {
+      vivo = false;
+    };
+  }, [f.tipo, pagina]);
+  const formsPg = forms?.pagina === pagina ? forms : null;
 
   // Qualquer mudança depois de conferir invalida a conferência: só se cria exatamente o que foi conferido.
   const mexeu = () => setPrevia(null);
@@ -143,7 +181,9 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
       botao: f.botao || undefined,
       ativo: a.ativo,
     }));
-    const comum = { conta, tipo: f.tipo, instagram: perfil?.usuario ?? "", whatsapp: f.whatsapp || undefined, pixel: f.pixel || undefined, evento: f.evento, link: f.link || undefined, inicio: f.inicio || undefined, fim: f.fim || undefined };
+    if (!f.tipo && (onde !== "duplicar" || anuncios.length)) throw new Error("Escolha o tipo.");
+    if (f.tipo === "formulario" && !f.formulario && anuncios.length) throw new Error("Escolha o formulário.");
+    const comum = { conta, tipo: f.tipo as Tipo, formulario: f.formulario || undefined, instagram: perfil?.usuario ?? "", whatsapp: f.whatsapp || undefined, pixel: f.pixel || undefined, evento: f.evento, link: f.link || undefined, inicio: f.inicio || undefined, fim: f.fim || undefined };
     if (onde === "duplicar") {
       if (!modelo || carregandoModelo) throw new Error("Escolha o conjunto pra duplicar.");
       const idade: [number, number] = [Number(f.idadeMin), Number(f.idadeMax)];
@@ -215,7 +255,7 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
     const { plano } = previa;
     setPrevia(null); // um clique, uma criação
     try {
-      setFeito(await api<{ criados: Criados; erro_meta: string | null; parcial: boolean }>("/api/hype/meta/criar", { conta, plano, aplicar: true }));
+      setFeito(await api<Feito>("/api/hype/meta/criar", { conta, plano, aplicar: true }));
     } catch (e) {
       setErro((e as Error).message);
     }
@@ -248,7 +288,7 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Campo label="Tipo" dica={onde === "nova" ? undefined : usaConjunto ? (modelo && !modelo.tipo ? "Não reconheci o tipo deste conjunto: escolha." : "Vem do conjunto escolhido.") : "Use o mesmo tipo da campanha escolhida."}><select {...txt("tipo")} className={campo}>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
+          <Campo label="Tipo" dica={onde === "nova" ? undefined : usaConjunto ? (modelo && !modelo.tipo ? "Não reconheci o tipo deste conjunto: escolha." : "Vem do conjunto escolhido.") : "Use o mesmo tipo da campanha escolhida."}><select {...txt("tipo")} className={campo}>{f.tipo ? null : <option value="">Escolha…</option>}{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
           <Campo label="Instagram"><select {...txt("ig")} className={campo}><option value="">Escolha…</option>{perfis.map((p) => <option key={p.ig_id} value={p.ig_id}>@{p.usuario}</option>)}</select></Campo>
           {onde === "nova" ? <Campo label="Nome da campanha"><input {...txt("campanha")} placeholder="ENGAJAMENTO | WHATSAPP | JANEIRO" className={campo} /></Campo> : null}
           {onde === "campanha" ? <Campo label="Campanha"><select {...txt("campanhaId")} className={campo}><option value="">{estrutura ? "Escolha…" : "Carregando…"}</option>{estrutura?.campanhas.map((c) => <option key={c.id} value={c.id}>{c.ativa ? "" : "(pausada) "}{c.nome}</option>)}</select></Campo> : null}
@@ -265,7 +305,16 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
           ) : null}
           {f.tipo === "whatsapp" && !usaConjunto ? <Campo label="WhatsApp que recebe" dica="Com 55 e DDD"><input {...txt("whatsapp")} placeholder="5563999999999" className={campo} /></Campo> : null}
           {comLink ? <Campo label="Link"><input {...txt("link")} placeholder="https://…" className={campo} /></Campo> : null}
-          {comLink ? <Campo label="Botão"><select {...txt("botao")} className={campo}>{Object.entries(BOTOES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo> : null}
+          {f.tipo === "formulario" ? (
+            <Campo label="Formulário" dica={formsPg?.erro ? `Não consegui listar os formulários: ${formsPg.erro}` : usaConjunto && f.formulario && f.formulario === modelo?.formulario ? "O mesmo do conjunto escolhido." : undefined}>
+              <select {...txt("formulario")} className={campo}>
+                <option value="">{!pagina ? "Escolha o Instagram primeiro" : formsPg ? "Escolha…" : "Carregando…"}</option>
+                {f.formulario && !formsPg?.itens.some((x) => x.id === f.formulario) ? <option value={f.formulario}>Formulário atual ({f.formulario})</option> : null}
+                {formsPg?.itens.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+              </select>
+            </Campo>
+          ) : null}
+          {comLink || f.tipo === "formulario" ? <Campo label="Botão"><select {...txt("botao")} className={campo}>{Object.entries(BOTOES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo> : null}
           {f.tipo === "vendas_site" && !usaConjunto ? (
             <>
               <Campo label="Pixel"><select {...txt("pixel")} className={campo}><option value="">{pixels ? "Escolha…" : "Carregando…"}</option>{pixels?.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Campo>
@@ -356,27 +405,8 @@ export function Criar({ ficha, inicio }: { ficha: Ficha; inicio: Inicio }) {
 
       <Erro>{erro}</Erro>
       {rodando === "criar" ? <p className="text-sm">Criando na Meta… não feche a tela.</p> : null}
-      {previa ? (
-        <Card className="flex flex-col gap-3 border-blue-500/50 p-4">
-          <h2 className="text-sm font-semibold">A Meta aceitou. Vai ser criado:</h2>
-          <pre className="text-sm break-words whitespace-pre-wrap">{previa.linhas.join("\n")}</pre>
-          {previa.avisos.map((x) => <p key={x} className="text-sm font-medium text-amber-700 dark:text-amber-300">{x}</p>)}
-          <p className="text-xs text-zinc-500">{previa.linhas.some((l) => l.includes("JÁ NASCE ATIVO")) ? "Os anúncios marcados já começam a rodar; o resto nasce pausado." : "Tudo nasce pausado. Pra ligar, use a aba Desempenho com \"Mostrar pausados\"."}</p>
-          <div><Btn primary onClick={() => void criar()}>Criar na Meta</Btn></div>
-        </Card>
-      ) : null}
-      {feito ? (
-        <Card className="flex flex-col gap-2 p-4 text-sm">
-          {feito.erro_meta ? <Erro>{feito.parcial ? "Parou no meio: " : "Nada foi criado: "}{feito.erro_meta}</Erro> : <p className="font-semibold text-emerald-700 dark:text-emerald-400">Criado.</p>}
-          {feito.criados.campanha && (feito.parcial || !feito.erro_meta) ? (
-            <p>
-              {feito.criados.conjuntos.length} conjunto(s) e {feito.criados.anuncios.length} anúncio(s).{" "}
-              <a className="text-blue-700 hover:underline dark:text-blue-300" target="_blank" rel="noreferrer" href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${conta}&selected_campaign_ids=${feito.criados.campanha}`}>Conferir no Gerenciador ↗</a>
-            </p>
-          ) : null}
-          {feito.parcial ? <p className="text-amber-700 dark:text-amber-300">Antes de criar de novo, apague ou complete o que já entrou, pra não duplicar.</p> : null}
-        </Card>
-      ) : null}
+      {previa ? <Previa linhas={previa.linhas} avisos={previa.avisos} onCriar={() => void criar()} /> : null}
+      {feito ? <Resultado conta={conta} feito={feito} /> : null}
     </fieldset>
   );
 }
@@ -452,7 +482,7 @@ function Escolher({ label, opcoes, valor, onMudar }: { label: string; opcoes: Op
   );
 }
 
-function CartaoAnuncio({ conta, n, a, tipo, ig, existente, onMudar, onEnviando, onTirar }: { conta: string; n: number; a: Anuncio; tipo: Tipo; ig: string; existente: boolean; onMudar: (p: Partial<Anuncio>) => void; onEnviando: (d: 1 | -1) => void; onTirar?: () => void }) {
+function CartaoAnuncio({ conta, n, a, tipo, ig, existente, onMudar, onEnviando, onTirar }: { conta: string; n: number; a: Anuncio; tipo: Tipo | ""; ig: string; existente: boolean; onMudar: (p: Partial<Anuncio>) => void; onEnviando: (d: 1 | -1) => void; onTirar?: () => void }) {
   const [posts, setPosts] = useState<PostIg[] | null>(null);
   const [erro, setErro] = useState("");
   async function verPosts() {
@@ -519,27 +549,8 @@ function Arquivo({ conta, rotulo, valor, onMudar, onEnviando }: { conta: string;
     setErro("");
     onEnviando(1);
     try {
-      setEstado("Enviando…");
-      const u = await api<{ upload_url: string; path: string }>("/api/hype/meta/midia", { acao: "upload", nome: file.name, bytes: file.size });
-      const r = await fetch(u.upload_url, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-      if (!r.ok) throw new Error(`Não consegui subir o arquivo (${r.status}).`);
-      setEstado("Mandando pra Meta…");
-      const d = await api<{ midia: Midia; pronto: boolean }>("/api/hype/meta/midia", { acao: "enviar", conta, path: u.path, nome: file.name });
-      if (!d.pronto) {
-        const ate = Date.now() + 10 * 60_000;
-        for (;;) {
-          setEstado("A Meta está processando o vídeo…");
-          await new Promise((ok) => setTimeout(ok, 5000));
-          if (!vivo.current) return;
-          if (Date.now() > ate) throw new Error("O vídeo demorou demais pra processar. Tente de novo mais tarde.");
-          const s = await api<{ pronto: boolean; capa?: string | null }>(`/api/hype/meta/midia?video=${d.midia.id}&path=${encodeURIComponent(u.path)}`);
-          if (s.pronto) {
-            if (s.capa) d.midia.capa = s.capa;
-            break;
-          }
-        }
-      }
-      if (vivo.current) onMudar(d.midia);
+      const m = await enviarArquivo(conta, file, setEstado, () => vivo.current);
+      if (vivo.current) onMudar(m);
     } catch (e) {
       setErro((e as Error).message);
     } finally {
