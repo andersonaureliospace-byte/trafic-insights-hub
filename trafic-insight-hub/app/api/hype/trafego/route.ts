@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireMaster, hypeError } from "@/lib/hype/master";
-import { CONTA_CAMPOS, painelGoogle, painelMeta, tokenMetaHype, type ContaAds } from "@/lib/hype/trafego";
+import { painelMetaAtual } from "@/lib/hype/meta-painel";
+import { CONTA_CAMPOS, painelGoogle, type ContaAds } from "@/lib/hype/trafego";
+
+export const maxDuration = 60;
 
 // Etapa 375: painel de tráfego da HYPE — ?plataforma=meta|google. Adicionar (POST), editar/remover (PATCH).
 export async function GET(request: Request) {
@@ -12,8 +15,7 @@ export async function GET(request: Request) {
     const contas = (data ?? []) as ContaAds[];
     if (plataforma === "google") return NextResponse.json({ linhas: painelGoogle(contas) });
     if (!contas.length) return NextResponse.json({ linhas: [] });
-    const token = await tokenMetaHype(db, userId);
-    return NextResponse.json({ linhas: await painelMeta(token, contas) });
+    return NextResponse.json({ linhas: await painelMetaAtual(db, userId, contas) });
   } catch (e) {
     return hypeError(e);
   }

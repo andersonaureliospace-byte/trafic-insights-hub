@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card } from "@/components/estrategia/ui";
+import { ConfigMeta } from "@/components/hype/meta/config";
 import { WORKER_CODE } from "@/lib/hype/worker-code";
 
 // Etapa 371: Configurações da HYPE — WhatsApp da prospecção (Uazapi), limite e pausa dos envios,
@@ -185,10 +186,12 @@ export function Configuracoes() {
 
         <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
           <h2 className="text-sm font-semibold">Meta Ads da HYPE (app próprio)</h2>
-          <Campo label="Token do usuário do sistema" dica="Token do app da HYPE (separado da SPEED), com ads_read e business_management. Em branco = a aba Tráfego usa o token da SPEED.">
+          <Campo label="Token do usuário do sistema" dica="Token do app da HYPE (separado da SPEED), o mesmo que você usava no meta_anderson. Em branco = a aba Tráfego só mostra a tabela, com o token da SPEED.">
             <input value={c.meta_token} onChange={(e) => set({ meta_token: e.target.value })} type="password" autoComplete="off" className={input} />
           </Campo>
         </Card>
+
+        <ConfigMeta />
 
         <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
           <h2 className="text-sm font-semibold">IA de dúvidas (Groq)</h2>

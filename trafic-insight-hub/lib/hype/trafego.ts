@@ -73,16 +73,18 @@ export interface Linha {
   alertas: string[];
   sync_em?: string | null;
   saldo_estimado_em?: string | null;
+  resultado_rotulo?: string; // Etapa 379: a que resultado o CPA se refere (compras, visitas ao perfil…)
+  moeda?: string;
 }
 
 const diaDoMes = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", day: "numeric" }).format(new Date()));
-const horaBR = () => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }).format(new Date()));
+export const horaBR = () => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }).format(new Date()));
 const diasNoMes = () => {
   const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 
-function ritmo(verba: number, gastoMes: number | undefined) {
+export function ritmo(verba: number, gastoMes: number | undefined) {
   if (!verba || gastoMes == null) return null;
   const devia = (verba / diasNoMes()) * diaDoMes();
   return { devia, diferenca: gastoMes - devia };
@@ -153,7 +155,7 @@ export async function painelMeta(token: string, contas: ContaAds[]): Promise<Lin
   );
 }
 
-function base(c: ContaAds) {
+export function base(c: ContaAds) {
   return { id: c.id, conta_id: c.conta_id, nome: c.nome, cliente: c.cliente, verba_mensal: Number(c.verba_mensal), cpa_meta: c.cpa_meta == null ? null : Number(c.cpa_meta) };
 }
 

@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { HypeHeader } from "@/components/hype/shell";
 import { Btn, Card, fmtBRL } from "@/components/estrategia/ui";
+import { moedaFmt } from "@/components/hype/meta/base";
+import { PenteFino } from "@/components/hype/meta/pente-fino";
 
-// Etapa 375: Tráfego da HYPE — clientes pessoais que investem em anúncio. Duas abas: Meta Ads (pela API, mesmo
-// token do Hub) e Google Ads (foto de hora em hora mandada pelo script do Google Ads).
+// Etapa 379: clicar no cliente (Meta) abre a conta por dentro — desempenho, auditoria, relatório, Instagram e criação.
+// Etapa 375: Tráfego da HYPE — clientes pessoais que investem em anúncio. Duas abas: Meta Ads (pela API, token
+// próprio da HYPE) e Google Ads (foto de hora em hora mandada pelo script do Google Ads).
 
 type Plat = "meta" | "google";
 interface Met {
@@ -31,6 +35,8 @@ interface Linha {
   alertas: string[];
   sync_em?: string | null;
   saldo_estimado_em?: string | null;
+  resultado_rotulo?: string;
+  moeda?: string;
 }
 
 const COR = {
@@ -97,6 +103,8 @@ export function Trafego() {
   const [novoCliente, setNovoCliente] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [atualizado, setAtualizado] = useState<Date | null>(null);
+  const [pente, setPente] = useState(false);
+  const fecharPente = useCallback(() => setPente(false), []);
 
   const carregar = useCallback(async (p: Plat) => {
     setLinhas(null);
@@ -135,6 +143,19 @@ export function Trafego() {
     setNovoCliente("");
     void carregar("meta");
   }
+  // Etapa 379: põe no painel todas as contas que o token da HYPE enxerga e que ainda não estão
+  async function adicionarTodas() {
+    const tem = new Set((linhas ?? []).map((l) => l.conta_id));
+    for (const c of (contasMeta ?? []).filter((x) => !tem.has(x.id))) {
+      const d = await fetch("/api/hype/trafego", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plataforma: "meta", conta_id: c.id, nome: c.nome, cliente: c.nome }) }).then((r) => r.json());
+      if (d.error) {
+        setErro(d.error);
+        break;
+      }
+    }
+    setAdicionar(false);
+    void carregar("meta");
+  }
   async function copiarScript() {
     const d = await fetch("/api/hype/trafego/google-script", { cache: "no-store" }).then((r) => r.json());
     if (d.error) return setErro(d.error);
@@ -144,8 +165,9 @@ export function Trafego() {
 
   const problemas = (linhas ?? []).filter((l) => l.status === "problema").length;
   const atencao = (linhas ?? []).filter((l) => l.status === "atencao").length;
-  const gastoHoje = (linhas ?? []).reduce((n, l) => n + (l.hoje?.gasto ?? 0), 0);
-  const gastoMes = (linhas ?? []).reduce((n, l) => n + (l.mes?.gasto ?? 0), 0);
+  const emReais = (linhas ?? []).filter((l) => !l.moeda || l.moeda === "BRL"); // conta em dólar não entra na soma
+  const gastoHoje = emReais.reduce((n, l) => n + (l.hoje?.gasto ?? 0), 0);
+  const gastoMes = emReais.reduce((n, l) => n + (l.mes?.gasto ?? 0), 0);
   const ordenadas = [...(linhas ?? [])].sort((a, b) => ["problema", "atencao", "ok"].indexOf(a.status) - ["problema", "atencao", "ok"].indexOf(b.status) || a.cliente.localeCompare(b.cliente, "pt-BR"));
 
   return (
@@ -182,6 +204,7 @@ export function Trafego() {
           <span>Gasto hoje <b>{fmtBRL(gastoHoje)}</b></span>
           <span>No mês <b>{fmtBRL(gastoMes)}</b></span>
           <span className="ml-auto flex gap-2">
+            {plat === "meta" ? <Btn small onClick={() => setPente(true)}>Pente fino</Btn> : null}
             {plat === "meta" ? <Btn small primary onClick={() => void abrirAdicionar()}>+ Adicionar conta do Meta</Btn> : <Btn small primary onClick={() => void copiarScript()}>📋 Copiar script do Google Ads</Btn>}
           </span>
         </div>
@@ -201,6 +224,7 @@ export function Trafego() {
             </label>
             <label className="flex flex-col gap-0.5">Nome do cliente<input value={novoCliente} onChange={(e) => setNovoCliente(e.target.value)} className={`${input} w-48`} /></label>
             <Btn small primary onClick={() => void salvarNova()} disabled={!novaConta}>Adicionar</Btn>
+            {contasMeta?.some((c) => !linhas?.some((l) => l.conta_id === c.id)) ? <Btn small onClick={() => void adicionarTodas()} disabled={!linhas}>Adicionar todas ({contasMeta.filter((c) => !linhas?.some((l) => l.conta_id === c.id)).length})</Btn> : null}
             <Btn small onClick={() => setAdicionar(false)}>Cancelar</Btn>
           </Card>
         ) : null}
@@ -241,7 +265,7 @@ export function Trafego() {
                 ordenadas.flatMap((l) => [
                   <tr key={l.id} className="border-b border-zinc-100 align-top last:border-0 dark:border-white/5">
                     <td className="px-3 py-2">
-                      <div className="font-semibold">{l.cliente || l.nome}</div>
+                      {plat === "meta" ? <Link href={`/hype/trafego/${l.conta_id}`} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">{l.cliente || l.nome}</Link> : <div className="font-semibold">{l.cliente || l.nome}</div>}
                       <div className="text-[11px] text-zinc-500">{l.nome} · {fmtConta(plat, l.conta_id)}</div>
                       <button onClick={() => setEditando(editando === l.id ? null : l.id)} className="text-[11px] text-blue-700 hover:underline dark:text-blue-300">editar</button>
                     </td>
@@ -250,29 +274,29 @@ export function Trafego() {
                       {l.sync_em ? <div className="mt-1 text-[11px] text-zinc-500">dados de {new Date(l.sync_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div> : null}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {l.saldo == null ? <span className="text-[11px] text-zinc-500">{l.saldo_rotulo || "—"}</span> : <>{fmtBRL(l.saldo)}<div className="text-[11px] text-zinc-500">{l.saldo_rotulo}</div></>}
+                      {l.saldo == null ? <span className="text-[11px] text-zinc-500">{l.saldo_rotulo || "—"}</span> : <>{moedaFmt(l.moeda ?? "BRL")(l.saldo)}<div className="text-[11px] text-zinc-500">{l.saldo_rotulo}</div></>}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{l.orcamento_diario == null ? "—" : fmtBRL(l.orcamento_diario)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{l.orcamento_diario == null ? "—" : moedaFmt(l.moeda ?? "BRL")(l.orcamento_diario)}</td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {l.hoje ? <>{fmtBRL(l.hoje.gasto)}<div className="text-[11px] text-zinc-500">{conv(l.hoje.conversoes)} conv.</div></> : "—"}
+                      {l.hoje ? <>{moedaFmt(l.moeda ?? "BRL")(l.hoje.gasto)}<div className="text-[11px] text-zinc-500">{conv(l.hoje.conversoes)} {l.resultado_rotulo || "conv."}</div></> : "—"}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {l.mes ? (
                         <>
-                          {fmtBRL(l.mes.gasto)}
-                          {l.verba_mensal ? <span className="text-[11px] text-zinc-500"> / {fmtBRL(l.verba_mensal)}</span> : null}
-                          <div className="text-[11px] text-zinc-500">{conv(l.mes.conversoes)} conv.</div>
+                          {moedaFmt(l.moeda ?? "BRL")(l.mes.gasto)}
+                          {l.verba_mensal ? <span className="text-[11px] text-zinc-500"> / {moedaFmt(l.moeda ?? "BRL")(l.verba_mensal)}</span> : null}
+                          <div className="text-[11px] text-zinc-500">{conv(l.mes.conversoes)} {l.resultado_rotulo || "conv."}</div>
                           {l.ritmo ? (
                             <div className={`text-[11px] font-semibold ${l.ritmo.diferenca < 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                              {l.ritmo.diferenca < 0 ? `atrasado ${fmtBRL(-l.ritmo.diferenca)}` : `adiantado ${fmtBRL(l.ritmo.diferenca)}`}
+                              {l.ritmo.diferenca < 0 ? `atrasado ${moedaFmt(l.moeda ?? "BRL")(-l.ritmo.diferenca)}` : `adiantado ${moedaFmt(l.moeda ?? "BRL")(l.ritmo.diferenca)}`}
                             </div>
                           ) : null}
                         </>
                       ) : "—"}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {l.cpa_mes == null ? "—" : fmtBRL(l.cpa_mes)}
-                      {l.cpa_meta ? <div className={`text-[11px] ${l.cpa_mes != null && l.cpa_mes > l.cpa_meta ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>meta {fmtBRL(l.cpa_meta)}</div> : null}
+                      {l.cpa_mes == null ? "—" : moedaFmt(l.moeda ?? "BRL")(l.cpa_mes)}
+                      {l.cpa_meta ? <div className={`text-[11px] ${l.cpa_mes != null && l.cpa_mes > l.cpa_meta ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}`}>meta {moedaFmt(l.moeda ?? "BRL")(l.cpa_meta)}</div> : null}
                     </td>
                     <td className="px-3 py-2">
                       {l.alertas.length ? (
@@ -305,9 +329,10 @@ export function Trafego() {
             </tbody>
           </table>
         </Card>
+        {pente ? <PenteFino onFechar={fecharPente} /> : null}
         <p className="text-[11px] text-zinc-500">
           {plat === "meta"
-            ? "Meta: saldo = teto de gasto − já gasto (conta pré-paga). \"a pagar\" = conta com cartão/fatura. Dados ao vivo da Meta ao abrir ou clicar em Atualizar."
+            ? "Clique no cliente pra abrir a conta. Conversões = o resultado principal de cada conta (conversas, compras, visitas ao perfil…). \"a pagar\" = conta com cartão/fatura. Dados ao vivo da Meta ao abrir ou clicar em Atualizar."
             : "Google: o script manda os dados 1 vez por dia, de manhã (gasto e saldo valem até ali). O Google não informa o saldo da conta pré-paga — informe o saldo (editar) e o Hub desconta o gasto sozinho; a cada recarga, some em \"+ recarga\". Avisos de saldo/pagamento/conta parada vão pro seu WhatsApp de hora em hora (08h–20h)."}
         </p>
       </div>
