@@ -770,9 +770,9 @@ export function ResumoCarteira({ linhas, dataAt, onSalvo }: { linhas: Linha[]; d
                                 key={p.id}
                                 onClick={() => abrir({ key, titulo: `${g.nome}: ${p.label}`, filtro: (i) => i.gestor === g.nome && i.prio === p.id, per: "h" })}
                                 aria-pressed={sel?.key === key}
-                                className="min-h-6 text-zinc-700 hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-zinc-300"
+                                className="min-h-6 whitespace-nowrap text-zinc-700 hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-zinc-300"
                               >
-                                {p.label} <b>{pctDe(n, g.dele.length)}%</b>
+                                {p.label} <b>{pctDe(n, g.dele.length)}%</b> ({String(n).padStart(2, "0")})
                               </button>
                             ) : null;
                           })}
