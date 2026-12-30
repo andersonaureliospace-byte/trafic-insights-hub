@@ -9,7 +9,7 @@ import { loadConfig } from "@/lib/estrategia/auditorias/run";
 import { loadGestorNumbers, toWhats } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
-import { mesAtualSP, mesLongo, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type Situacao } from "./adesao";
+import { LOJAS_PROPRIAS_KEY, adesaoAutomatica, lojaPropria, mesAtualSP, mesLongo, nomeDePropria, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type Situacao } from "./adesao";
 import { SISTEMA, falaDePromo, interpretar, montarPergunta, temConteudo, type MsgGrupo } from "./adesao-leitura";
 
 const normId = (id: string) => String(id ?? "").replace(/^act_/, "");
@@ -56,6 +56,29 @@ async function lerLinhas(db: SupabaseClient, userId: string, mes: string): Promi
   const { data, error } = await db.from("ofertas_adesao").select("*").eq("user_id", userId).eq("mes", mes).limit(1000);
   if (error) throw erroSql(error);
   return (data ?? []) as Row[];
+}
+
+async function lerMarcadas(db: SupabaseClient, userId: string): Promise<Record<string, boolean>> {
+  const { data, error } = await db.from("user_ui_prefs").select("pref_value").eq("user_id", userId).eq("pref_key", LOJAS_PROPRIAS_KEY).maybeSingle();
+  if (error) throw new Error(error.message);
+  const v = data?.pref_value;
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, boolean>) : {};
+}
+
+// mudancas = { conta: é própria? }. Guarda só o que for diferente do que o nome já diz.
+export async function salvarLojasProprias(db: SupabaseClient, userId: string, mudancas: Record<string, boolean>): Promise<void> {
+  const [marcadas, contas] = await Promise.all([lerMarcadas(db, userId), lerContas(db, userId)]);
+  const nomes = new Map(contas.map((c) => [c.id, c.nome]));
+  const novo = { ...marcadas };
+  for (const [k, v] of Object.entries(mudancas)) {
+    const id = normId(k);
+    const nome = nomes.get(id);
+    if (nome === undefined || typeof v !== "boolean") continue;
+    if (v === nomeDePropria(nome)) delete novo[id];
+    else novo[id] = v;
+  }
+  const { error } = await db.from("user_ui_prefs").upsert({ user_id: userId, pref_key: LOJAS_PROPRIAS_KEY, pref_value: novo }, { onConflict: "user_id,pref_key" });
+  if (error) throw new Error(error.message);
 }
 
 // Contas da carteira com o grupo de WhatsApp de cada uma (o da ficha; se não tiver, o ligado no WhatsApp do Hub).
@@ -117,7 +140,7 @@ export async function dadosAdesao(db: SupabaseClient, userId: string, mesPedido:
   const meses = (camps ?? []).map((c) => c.mes as string);
   // Sem mês pedido: a campanha mais nova, se for deste mês ou do próximo; senão, o mês atual (vazio = zerou).
   const mes = mesPedido ?? (meses[0] && meses[0] >= mesAtual ? meses[0] : mesAtual);
-  const [campanha, linhas, contas] = await Promise.all([lerCampanha(db, userId, mes), lerLinhas(db, userId, mes), lerContas(db, userId)]);
+  const [campanha, linhas, contas, marcadas] = await Promise.all([lerCampanha(db, userId, mes), lerLinhas(db, userId, mes), lerContas(db, userId), lerMarcadas(db, userId)]);
   const naFila = await sincronizarEnvios(db, userId, mes, linhas);
   const porId = new Map(linhas.map((r) => [r.ad_account_id, r]));
   const out: ContaAdesao[] = contas
@@ -141,7 +164,8 @@ export async function dadosAdesao(db: SupabaseClient, userId: string, mesPedido:
             lembrete_em: r.lembrete_em,
           }
         : null;
-      return { id: c.id, nome: c.nome, responsavel: c.responsavel, grupo: c.grupo, adesao };
+      const propria = lojaPropria(c.nome, c.id, marcadas);
+      return { id: c.id, nome: c.nome, responsavel: c.responsavel, grupo: c.grupo, propria, adesao: propria ? adesaoAutomatica(adesao, campanha?.promos ?? []) : adesao };
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   return { mes, mesAtual, meses, campanha, contas: out, podeEnviar: !allowed };
@@ -260,8 +284,12 @@ export async function salvarConta(db: SupabaseClient, userId: string, mes: strin
     if (e.observacao !== undefined) patch.observacao = txt(e.observacao);
     if (e.situacao || e.escolhas) {
       const ok = new Set(camp.promos.map((p) => p.id));
-      const { data: atual } = await db.from("ofertas_adesao").select("escolhas, respondeu_em").eq("user_id", userId).eq("mes", mes).eq("ad_account_id", id).maybeSingle();
-      const escolhas = { ...((atual?.escolhas as Record<string, Escolha> | null) ?? {}) };
+      const { data: atual } = await db.from("ofertas_adesao").select("escolhas, respondeu_em, situacao").eq("user_id", userId).eq("mes", mes).eq("ad_account_id", id).maybeSingle();
+      // Loja própria que ainda está no automático: mexer numa promoção não pode apagar as outras.
+      const automatica = atual?.situacao !== "respondeu" && lojaPropria(conta.nome, id, await lerMarcadas(db, userId));
+      const escolhas: Record<string, Escolha> = automatica
+        ? Object.fromEntries(camp.promos.map((p) => [p.id, "sim" as const]))
+        : { ...((atual?.escolhas as Record<string, Escolha> | null) ?? {}) };
       for (const [k, v] of Object.entries(e.escolhas ?? {})) if (ok.has(k) && ["sim", "adaptada", "nao"].includes(v)) escolhas[k] = v;
       patch.situacao = e.situacao ?? "respondeu";
       patch.escolhas = escolhas;
@@ -438,7 +466,9 @@ async function meuWhatsapp(db: SupabaseClient, userId: string): Promise<string> 
 
 async function avisarSemResposta(db: SupabaseClient, userId: string, camp: Campanha, rel: RelatorioAdesao): Promise<void> {
   if (!horaDeAvisar()) return;
-  const alvo = quemAvisar(await lerLinhas(db, userId, camp.mes), camp.avisar_horas); // relê: a IA acabou de marcar
+  const marcadas = await lerMarcadas(db, userId);
+  const linhas = (await lerLinhas(db, userId, camp.mes)).filter((r) => !lojaPropria(r.cliente, r.ad_account_id, marcadas)); // relê: a IA acabou de marcar
+  const alvo = quemAvisar(linhas, camp.avisar_horas);
   if (!alvo.length) return;
   const meu = await meuWhatsapp(db, userId);
   if (!meu) {

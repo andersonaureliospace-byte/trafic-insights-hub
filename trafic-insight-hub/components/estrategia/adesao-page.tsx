@@ -5,6 +5,7 @@ import {
   ORDEM_STATUS, aderiu, mesLongo, somaMes, statusDe, statusLabel,
   type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type StatusId,
 } from "@/lib/estrategia/adesao";
+import { LojasProprias } from "./adesao-lojas";
 import { JanelaCampanha, postAdesao, type ModoEnvio } from "./adesao-campanha";
 import { PageHeader, useEstr } from "./shell";
 import { matchesResp } from "./use-carteira";
@@ -55,6 +56,7 @@ export function AdesaoPage() {
   const [aberta, setAberta] = useState<string | null>(null);
   const [janela, setJanela] = useState<ModoEnvio | null>(null);
   const [lendo, setLendo] = useState(false);
+  const [lojas, setLojas] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -126,16 +128,18 @@ export function AdesaoPage() {
   const emDia = !!dados && dados.mes >= dados.mesAtual;
   const contaAberta = itens.find((i) => i.c.id === aberta) ?? null;
   const receberam = itens.filter((i) => i.st !== "nao_enviado" && i.st !== "na_fila").length;
-  const responderam = itens.filter((i) => i.c.adesao?.situacao === "respondeu").length;
+  const responderam = itens.filter((i) => i.c.adesao?.situacao === "respondeu" && !i.c.adesao.automatica).length;
+  const autos = itens.filter((i) => i.c.adesao?.automatica).length;
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Adesão das ofertas" sub={camp ? `${responderam} de ${receberam} contas responderam` : undefined}>
+      <PageHeader title="Adesão das ofertas" sub={camp ? [receberam - autos ? `${responderam} de ${receberam - autos} contas responderam` : "", autos ? `${autos} ${autos === 1 ? "loja própria aderida" : "lojas próprias aderidas"} no automático` : ""].filter(Boolean).join(", ") || undefined : undefined}>
         {dados ? (
           <select value={dados.mes} onChange={(e) => { setFiltro(null); setAberta(null); setMes(e.target.value); }} aria-label="Mês" className="h-10 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]">
             {opcoes.map((m) => <option key={m} value={m}>{mesLongo(m)}</option>)}
           </select>
         ) : null}
+        {envia ? <Btn onClick={() => setLojas(true)}>Lojas próprias</Btn> : null}
         {envia && mesesLivres.length ? <Btn primary onClick={() => setJanela("nova")}>Nova campanha</Btn> : null}
       </PageHeader>
 
@@ -199,7 +203,7 @@ export function AdesaoPage() {
                       <tr key={c.id} className="border-b border-zinc-100 align-top last:border-0 hover:bg-zinc-50 dark:border-white/5 dark:hover:bg-white/[0.03]">
                         <td className="px-5 py-3">
                           <button onClick={() => setAberta(c.id)} className="text-left font-medium hover:text-blue-700 hover:underline dark:hover:text-blue-300">{c.nome}</button>
-                          {role === "gestor" ? null : <div className="text-xs text-zinc-500">{c.responsavel ?? SEM_RESP}</div>}
+                          <div className="text-xs text-zinc-500">{[role === "gestor" ? "" : (c.responsavel ?? SEM_RESP), c.propria ? "loja própria" : ""].filter(Boolean).join(", ")}</div>
                         </td>
                         <td className="px-3 py-3">
                           <Pill tone={TOM[st]}>{statusLabel(st, promos.length)}</Pill>
@@ -228,6 +232,16 @@ export function AdesaoPage() {
 
       {contaAberta && camp ? (
         <Painel key={contaAberta.c.id} item={contaAberta} promos={promos} onClose={() => setAberta(null)} onSalvar={(e) => salvar(contaAberta.c, e)} />
+      ) : null}
+      {lojas && dados ? (
+        <LojasProprias
+          contas={dados.contas}
+          onClose={() => setLojas(false)}
+          onSalvar={async (mudancas) => {
+            await postAdesao({ acao: "lojas", mes: dados.mes, mudancas });
+            await carregar();
+          }}
+        />
       ) : null}
       {janela && dados ? (
         <JanelaCampanha
@@ -359,13 +373,14 @@ function Painel({ item, promos, onClose, onSalvar }: { item: Item; promos: Promo
   }
   const marcar = (v: Record<string, Escolha>) => { setEsc(v); setMexeu(true); };
   const completo = promos.every((p) => esc[p.id]);
-  const confirmar = mexeu || st === "conferir";
+  const confirmar = mexeu || st === "conferir"; // automática sem mexer nas promoções continua automática
   const campo = "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#14223F]";
   const fatos = [
+    a?.automatica ? "Loja própria: aderida no automático" : null,
     a?.enviado_em ? `Mensagem enviada em ${diaHora(a.enviado_em)}` : a?.na_fila ? "Na fila de envio" : "Mensagem não enviada pelo Hub",
     a?.lembrete_em ? `Cobrada em ${diaHora(a.lembrete_em)}` : null,
     a?.respondeu_em ? `Respondeu em ${diaHora(a.respondeu_em)}${a.respondeu_por ? `, ${a.respondeu_por}` : ""}` : null,
-    a?.manual ? `Marcada à mão${a.marcado_por ? ` por ${a.marcado_por}` : ""}` : a?.situacao !== "aguardando" && a ? "Marcada pela IA" : null,
+    a?.manual ? `Marcada à mão${a.marcado_por ? ` por ${a.marcado_por}` : ""}` : a?.situacao !== "aguardando" && a && !a.automatica ? "Marcada pela IA" : null,
     a?.envio_erro ? `Erro no envio: ${a.envio_erro}` : null,
   ].filter(Boolean);
   return (

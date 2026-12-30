@@ -76,7 +76,7 @@ export function JanelaCampanha({
   const [promos, setPromos] = useState<Promo[]>(() => (modo === "nova" ? [1, 2, 3].map((n) => ({ id: `n${n}`, nome: "", detalhe: "" })) : (campanha?.promos ?? [])));
   const [texto, setTexto] = useState<string | null>(modo === "nova" ? null : modo === "lembrete" ? LEMBRETE_PADRAO(mesInicial) : (campanha?.mensagem || null));
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
-  const [sel, setSel] = useState(() => new Set(contas.filter((c) => c.grupo).map((c) => c.id)));
+  const [sel, setSel] = useState(() => new Set(contas.filter((c) => c.grupo && !c.propria).map((c) => c.id))); // loja própria já entra aderida: não precisa da pergunta
   const [busca, setBusca] = useState("");
   const [horas, setHoras] = useState(24);
   const [agendar, setAgendar] = useState(false);
@@ -100,6 +100,9 @@ export function JanelaCampanha({
     const t = flat(busca).split(/\s+/).filter(Boolean);
     return contas.filter((c) => c.grupo && t.every((x) => flat(`${c.nome} ${c.responsavel ?? ""}`).includes(x)));
   }, [contas, busca]);
+  const perguntar = contas.filter((c) => c.grupo && !c.propria);
+  const nProprias = contas.filter((c) => c.propria).length;
+  const todasMarcadas = perguntar.length > 0 && perguntar.every((c) => sel.has(c.id));
   const nGrupos = new Set(contas.filter((c) => c.grupo && sel.has(c.id)).map((c) => c.grupo)).size;
   const subindo = arquivos.some((a) => !a.anexo && !a.erro);
   const falta =
@@ -241,10 +244,10 @@ export function JanelaCampanha({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="text-sm font-medium">Contas ({sel.size})</span>
                 <button
-                  onClick={() => mudar(setSel)(sel.size === contas.length - semGrupo.length ? new Set() : new Set(contas.filter((c) => c.grupo).map((c) => c.id)))}
+                  onClick={() => mudar(setSel)(todasMarcadas ? new Set() : new Set(perguntar.map((c) => c.id)))}
                   className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
                 >
-                  {sel.size === contas.length - semGrupo.length ? "Desmarcar todas" : "Marcar todas"}
+                  {todasMarcadas ? "Desmarcar todas" : "Marcar todas"}
                 </button>
               </div>
               <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar conta ou gestor" aria-label="Pesquisar conta" className={`${campo} mb-2`} />
@@ -253,10 +256,11 @@ export function JanelaCampanha({
                   <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-white/5">
                     <input type="checkbox" checked={sel.has(c.id)} onChange={() => alternar(c.id)} />
                     <span className="min-w-0 flex-1 truncate">{c.nome}</span>
-                    <span className="text-xs text-zinc-500">{c.responsavel}</span>
+                    <span className="text-xs text-zinc-500">{c.propria ? "loja própria" : c.responsavel}</span>
                   </label>
                 ))}
               </div>
+              {nProprias ? <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">{nProprias === 1 ? "1 loja própria já entra como aderida" : `${nProprias} lojas próprias já entram como aderidas`}, sem receber a mensagem. Marque se quiser mandar mesmo assim.</p> : null}
               {semGrupo.length ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Sem grupo de WhatsApp ligado, ficam de fora: {semGrupo.map((c) => c.nome).join(", ")}.</p> : null}
             </div>
 

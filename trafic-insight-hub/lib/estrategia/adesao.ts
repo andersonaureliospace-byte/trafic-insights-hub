@@ -22,6 +22,7 @@ export interface Adesao {
   manual: boolean;
   marcado_por: string | null;
   lembrete_em: string | null;
+  automatica?: boolean; // loja própria: aderida sem perguntar (não está gravado no banco, sai da marcação de loja própria)
 }
 export interface ContaAdesao {
   id: string;
@@ -29,6 +30,7 @@ export interface ContaAdesao {
   responsavel: string | null;
   grupo: string | null; // id do grupo de WhatsApp
   adesao: Adesao | null;
+  propria: boolean; // loja própria (nome terminado em "- P" ou marcada em "Lojas próprias")
 }
 export interface Anexo {
   url: string;
@@ -50,6 +52,22 @@ export interface DadosAdesao {
   campanha: Campanha | null;
   contas: ContaAdesao[];
   podeEnviar: boolean;
+}
+
+// Dez/2026: LOJA PRÓPRIA entra como aderida a todas as promoções, sem perguntar. É reconhecida pelo "- P" no fim do nome
+// ("IVS PEDRA 90 - P"; "LAPA - PR" não é) e dá pra corrigir na mão: a preferência "lojas_proprias" guarda só as exceções.
+export const LOJAS_PROPRIAS_KEY = "lojas_proprias";
+export const nomeDePropria = (nome: string) => /\s[-–—]\s*P\.?\s*$/i.test(nome);
+export const lojaPropria = (nome: string, id: string, marcadas: Record<string, boolean>) => marcadas[id] ?? nomeDePropria(nome);
+
+// Vale enquanto ninguém respondeu nem marcou outra coisa nessa conta.
+export function adesaoAutomatica(a: Adesao | null, promos: Promo[]): Adesao | null {
+  if (!promos.length || a?.situacao === "respondeu") return a;
+  const base: Adesao = a ?? {
+    enviado_em: null, envio_erro: null, na_fila: false, situacao: "aguardando", escolhas: {}, outras: null, prazos: null, observacao: null,
+    respondeu_em: null, respondeu_por: null, manual: false, marcado_por: null, lembrete_em: null,
+  };
+  return { ...base, situacao: "respondeu", escolhas: Object.fromEntries(promos.map((p) => [p.id, "sim" as const])), automatica: true };
 }
 
 export type StatusId = "todas" | "todas_outras" | "algumas" | "outras" | "nao" | "conferir" | "sem_resposta" | "na_fila" | "nao_enviado";

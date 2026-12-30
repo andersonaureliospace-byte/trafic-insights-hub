@@ -2,12 +2,13 @@ import { NextResponse, after } from "next/server";
 import { canSee, getHubCtx } from "@/lib/hub-context";
 import { createServiceClient } from "@/lib/supabase/server";
 import { chainDisparos, runDisparos } from "@/lib/estrategia/disparos";
-import { conferirAdesao, dadosAdesao, enviarCampanha, enviarLembrete, salvarConta, type Edicao } from "@/lib/estrategia/adesao-server";
+import { conferirAdesao, dadosAdesao, enviarCampanha, enviarLembrete, salvarConta, salvarLojasProprias, type Edicao } from "@/lib/estrategia/adesao-server";
 import { mesAtualSP, mesValido, somaMes, type Anexo, type Promo } from "@/lib/estrategia/adesao";
 
 // Dez/2026: Adesão das ofertas do mês.
 //   GET  ?mes=AAAA-MM-01              → campanha + contas (gestor: só as contas dele)
 //   POST { acao: "salvar", ... }      → marca/edita uma conta (gestor: só as dele)
+//   POST { acao: "lojas", mudancas }  → quais contas são lojas próprias (só o estrategista)
 //   POST { acao: "enviar" | "lembrar" | "conferir" } → só o estrategista
 export const maxDuration = 60;
 
@@ -41,6 +42,12 @@ export async function POST(request: Request) {
     }
 
     if (ctx.isGestor) return NextResponse.json({ error: "Só o estrategista envia a campanha." }, { status: 403 });
+
+    if (b.acao === "lojas") {
+      const m = b.mudancas && typeof b.mudancas === "object" ? (b.mudancas as Record<string, boolean>) : {};
+      await salvarLojasProprias(ctx.db, ctx.ownerId, m);
+      return NextResponse.json({ ok: true });
+    }
 
     if (b.acao === "conferir") {
       const r = await conferirAdesao(createServiceClient(), ctx.ownerId, { avisar: false });
