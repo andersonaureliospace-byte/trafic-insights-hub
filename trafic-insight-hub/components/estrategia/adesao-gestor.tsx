@@ -1,29 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { exameDe, mensagemResumo, type Escolha, type Promo } from "@/lib/estrategia/adesao";
-import { CampoExame } from "./adesao-exame";
+import { aderiu, exameDe, lerValor, mensagemResumo, nomeCurto, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
 import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 
-// Dez/2026: página do link externo da Adesão. A pessoa escolhe o nome dela e marca as contas; salva a cada toque.
-const OPCOES: Array<{ id: Escolha; label: string; on: string }> = [
-  { id: "sim", label: "Aderiu", on: "border-emerald-500 bg-emerald-500/20 text-emerald-200" },
-  { id: "adaptada", label: "Adaptada", on: "border-blue-400 bg-blue-500/20 text-blue-200" },
-  { id: "nao", label: "Não", on: "border-red-400 bg-red-500/20 text-red-200" },
-];
+// Dez/2026: página do link externo da Adesão. Uma linha por loja: nome, Sim/Não e o exame. Salva a cada toque.
+// O raro (adaptada, outras campanhas, prazos, frase do cliente) fica escondido no toque do nome.
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
+const dono = (c: ContaLink) => c.responsavel || SEM;
 // Loja pronta = promoção respondida e exame informado (com valor, ou "não tem").
 const pronta = (c: ContaLink) => c.situacao === "respondeu" && ["valor", "nao"].includes(exameDe(c.exame));
-const flat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const campo = "mt-1 w-full rounded-lg border border-white/15 bg-[#14223F] px-3 py-2 text-base text-zinc-100";
+const botao = "h-10 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-400";
+const apagado = "bg-white/[0.06] text-zinc-300 hover:bg-white/10";
+const campo = "h-10 w-full min-w-0 rounded-lg bg-white/[0.06] px-3 text-base text-zinc-100 placeholder:text-zinc-400 focus:outline-2 focus:outline-blue-400";
 
 export function AdesaoGestor({ token }: { token: string }) {
   const [dados, setDados] = useState<DadosLink | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const [quem, setQuem] = useState(""); // "" = todas
   const [soFaltam, setSoFaltam] = useState(false);
-  const [quem, setQuem] = useState<string | null>(null); // null = ainda não escolheu; "" = todas as contas
+  const [msg, setMsg] = useState(false);
   const api = `/api/public/adesao/${encodeURIComponent(token)}`;
 
   const carregar = useCallback(async () => {
@@ -37,190 +35,200 @@ export function AdesaoGestor({ token }: { token: string }) {
     }
   }, [api]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir
     void carregar();
     try {
-      setQuem(localStorage.getItem(GUARDA));
-    } catch {} // navegador sem armazenamento: só pergunta de novo
+      setQuem(localStorage.getItem(GUARDA) ?? "");
+    } catch {} // navegador sem armazenamento: abre em "Todas"
   }, [carregar]);
-  function escolher(nome: string | null) {
+  function escolher(nome: string) {
     setQuem(nome);
-    setBusca("");
-    setSoFaltam(false);
     try {
-      if (nome === null) localStorage.removeItem(GUARDA);
-      else localStorage.setItem(GUARDA, nome);
+      localStorage.setItem(GUARDA, nome);
     } catch {}
-    window.scrollTo(0, 0);
   }
 
-  async function salvar(conta: string, patch: Partial<ContaLink>) {
+  // Pinta na hora e salva por trás; se falhar, a linha volta e mostra o erro.
+  async function salvar(c: ContaLink, patch: Partial<ContaLink>) {
     if (!dados) return;
-    const r = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mes: dados.mes, conta, quem, ...patch }) });
-    const d = (await r.json().catch(() => ({ error: "Não salvou. Tente de novo." }))) as { error?: string };
-    if (d.error) throw new Error(d.error);
-    setDados((x) => x && { ...x, contas: x.contas.map((c) => (c.id === conta ? { ...c, ...patch, ...(patch.escolhas ? { situacao: "respondeu" as const, automatica: false } : {}) } : c)) });
+    const aplicar = (p: Partial<ContaLink>) => setDados((x) => x && { ...x, contas: x.contas.map((k) => (k.id === c.id ? { ...k, ...p } : k)) });
+    aplicar({ ...patch, ...(patch.escolhas ? { situacao: "respondeu", automatica: false } : {}) });
+    setErros((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== c.id)));
+    try {
+      const r = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mes: dados.mes, conta: c.id, quem, ...patch }) });
+      const d = (await r.json()) as { error?: string };
+      if (d.error) throw new Error(d.error);
+    } catch (e) {
+      const volta: Partial<ContaLink> = Object.fromEntries(Object.keys(patch).map((k) => [k, c[k as keyof ContaLink]]));
+      aplicar({ ...volta, ...(patch.escolhas ? { situacao: c.situacao, automatica: c.automatica } : {}) });
+      setErros((x) => ({ ...x, [c.id]: e instanceof SyntaxError || e instanceof TypeError ? "Não salvou. Tente de novo." : (e as Error).message }));
+    }
   }
 
   const todas = dados?.contas ?? [];
-  const nomes = [...new Set(todas.map((c) => c.responsavel || SEM))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const atual = quem === null || quem === "" || nomes.includes(quem) ? quem : null; // nome guardado que não existe mais
-  const contas = atual ? todas.filter((c) => (c.responsavel || SEM) === atual) : todas;
+  const nomes = [...new Set(todas.map(dono))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const atual = nomes.includes(quem) ? quem : "";
+  const contas = atual ? todas.filter((c) => dono(c) === atual) : todas;
+  const grupos = (atual ? [atual] : nomes).map((nome) => ({ nome, contas: todas.filter((c) => dono(c) === nome) }));
   const feitas = contas.filter(pronta).length;
-  const vis = contas.filter((c) => (!soFaltam || !pronta(c)) && flat(c.nome).includes(flat(busca.trim())));
 
+  if (!dados || !dados.promos.length) {
+    return (
+      <main className="dark flex min-h-screen items-center justify-center bg-[#070F20] px-6 text-center text-zinc-100">
+        <p>{erro ?? (dados ? "Ainda não tem campanha aberta. Este mesmo link vai funcionar quando abrir." : "Carregando…")}</p>
+      </main>
+    );
+  }
   return (
     <main className="dark min-h-screen bg-[#070F20] text-zinc-100 [color-scheme:dark]">
-      <div className="mx-auto max-w-2xl px-4 py-8">
-        {!dados ? (
-          erro ? (
-            <div className="pt-16 text-center"><h1 className="font-display text-xl font-bold">Não deu pra abrir</h1><p className="mt-2 text-zinc-300">{erro}</p></div>
-          ) : <p className="pt-16 text-center text-zinc-300">Carregando…</p>
-        ) : !dados.promos.length ? (
-          <div className="pt-16 text-center"><h1 className="font-display text-xl font-bold">Ainda não tem campanha aberta</h1><p className="mt-2 text-zinc-300"> Este mesmo link vai funcionar quando abrir.</p></div>
-        ) : (
-          <>
-            <h1 className="font-display text-2xl font-extrabold">Adesão das ofertas</h1>
-            <ul className="mt-4 space-y-1">
-              {dados.promos.map((p) => <li key={p.id}><b>{p.nome}</b>{p.detalhe ? <span className="text-zinc-300">: {p.detalhe}</span> : null}</li>)}
-            </ul>
-            {atual === null ? (
-              <section className="mt-8">
-                <h2 className="font-display text-lg font-bold">Quem é você?</h2>
-                <div className="mt-3 grid gap-2">
-                  {[...nomes, ""].map((n) => {
-                    const dele = n ? todas.filter((c) => (c.responsavel || SEM) === n) : todas;
-                    return (
-                      <button key={n} type="button" onClick={() => escolher(n)} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-white/15 px-4 text-left hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-blue-400">
-                        <span className="font-semibold">{n || "Ver todas as contas"}</span>
-                        <span className="text-sm text-zinc-300 tabular-nums">{dele.filter(pronta).length} de {dele.length} prontas</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : (
-              <>
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <h2 className="font-display text-lg font-bold">{atual || "Todas as contas"}</h2>
-              <button type="button" onClick={() => escolher(null)} className="min-h-9 text-sm font-medium text-blue-300 hover:underline">Trocar nome</button>
-            </div>
-            <p className="mt-1 text-sm text-zinc-300">Marque a resposta e o exame de cada loja. Salva sozinho.</p>
-            <Mensagens grupos={(atual ? [atual] : nomes).map((n) => ({ nome: n, contas: todas.filter((c) => (c.responsavel || SEM) === n) }))} promos={dados.promos} />
+      <div className="mx-auto max-w-xl px-4 pt-6 pb-16">
+        <h1 className="font-display text-xl font-extrabold">{dados.promos.map((p) => p.nome).join(" + ")}</h1>
 
-            <div className="sticky top-0 z-10 -mx-4 mt-4 border-b border-white/10 bg-[#070F20] px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <span role="status" className="font-semibold tabular-nums">{feitas} de {contas.length} {feitas === contas.length ? "prontas, tudo certo" : "prontas"}</span>
-                <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={soFaltam} onChange={(e) => setSoFaltam(e.target.checked)} className="h-4 w-4" />Só as que faltam</label>
-              </div>
-              {contas.length > 8 ? <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar loja" aria-label="Pesquisar loja" className={campo} /> : null}
-            </div>
+        <div className="sticky top-0 z-10 -mx-4 bg-[#070F20] px-4 pt-3 pb-2">
+          <div role="group" aria-label="Gestor" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2">
+            {["", ...nomes].map((n) => (
+              <button key={n} type="button" aria-pressed={atual === n} onClick={() => escolher(n)} className={`${botao} shrink-0 px-3.5 ${atual === n ? "bg-blue-600 text-white" : apagado}`}>{n || "Todas"}</button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm whitespace-nowrap">
+            <span role="status" className="tabular-nums">{feitas} de {contas.length} prontas</span>
+            <span className="flex gap-4">
+              <button type="button" aria-pressed={soFaltam} onClick={() => setSoFaltam(!soFaltam)} className="min-h-9 font-medium text-blue-300">{soFaltam ? "Ver todas" : "Só faltando"}</button>
+              <button type="button" aria-expanded={msg} onClick={() => setMsg(!msg)} className="min-h-9 font-medium text-blue-300">{msg ? "Fechar" : "Mensagem pronta"}</button>
+            </span>
+          </div>
+        </div>
 
-            <ul>{vis.map((c) => <Conta key={c.id} c={c} dono={atual === "" ? c.responsavel || SEM : null} promos={dados.promos} onSalvar={(p) => salvar(c.id, p)} />)}</ul>
-            {!vis.length ? <p className="py-10 text-center text-zinc-300">{soFaltam && !busca ? "Nenhuma faltando." : "Nenhuma loja aqui."}</p> : null}
-              </>
-            )}
-          </>
-        )}
+        {msg ? <Mensagens grupos={grupos} promos={dados.promos} /> : null}
+
+        {grupos.map((g) => {
+          const vis = g.contas.filter((c) => !soFaltam || !pronta(c));
+          if (!vis.length) return null;
+          return (
+            <section key={g.nome}>
+              {atual ? null : <h2 className="pt-5 pb-1 text-sm font-semibold text-zinc-400">{g.nome}</h2>}
+              <ul className="divide-y divide-white/[0.07]">
+                {vis.map((c) => <Loja key={c.id} c={c} promos={dados.promos} erro={erros[c.id]} onSalvar={(p) => void salvar(c, p)} />)}
+              </ul>
+            </section>
+          );
+        })}
+        {soFaltam && feitas === contas.length ? <p className="py-10 text-center">Tudo pronto.</p> : null}
       </div>
     </main>
   );
 }
 
-// Mensagem pronta (aderiram, aguardando, não vão aderir) pra colar no WhatsApp. Em "todas as contas", uma por gestor.
-function Mensagens({ grupos, promos }: { grupos: Array<{ nome: string; contas: ContaLink[] }>; promos: Promo[] }) {
-  const [aberto, setAberto] = useState(false);
-  const [comExame, setComExame] = useState(false);
-  const [copiada, setCopiada] = useState<string | null>(null);
-  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="mt-3 min-h-11 w-full rounded-lg border border-white/15 text-sm font-semibold hover:bg-white/5">Gerar mensagem {grupos.length > 1 ? "de cada gestor" : "das minhas lojas"}</button>;
+function SimNao({ valor, rotulo, onChange }: { valor: Escolha | undefined; rotulo: string; onChange: (v: Escolha) => void }) {
   return (
-    <section className="mt-3 rounded-xl border border-white/15 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={comExame} onChange={(e) => { setComExame(e.target.checked); setCopiada(null); }} className="h-4 w-4" />Incluir o exame</label>
-        <button type="button" onClick={() => setAberto(false)} className="min-h-9 text-sm font-medium text-blue-300 hover:underline">Fechar</button>
-      </div>
-      {grupos.map((g) => {
-        const texto = mensagemResumo(g.contas, promos, comExame);
-        return (
-          <div key={g.nome} className="mt-3">
-            {grupos.length > 1 ? <h3 className="mb-1 font-semibold">{g.nome}</h3> : null}
-            <pre className="max-h-80 overflow-y-auto rounded-lg bg-[#14223F] p-3 font-sans text-sm whitespace-pre-wrap select-all">{texto}</pre>
-            <button type="button" onClick={() => void navigator.clipboard.writeText(texto).then(() => setCopiada(`${g.nome}|${texto}`), () => setCopiada("erro"))} className="mt-2 min-h-11 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white">
-              {copiada === `${g.nome}|${texto}` ? "Copiada ✓" : "Copiar mensagem"}
-            </button>
-          </div>
-        );
-      })}
-      {copiada === "erro" ? <p role="alert" className="mt-2 text-sm text-red-300">Não deu pra copiar. Toque no texto e copie na mão.</p> : null}
-    </section>
+    <span role="group" aria-label={rotulo} className="flex shrink-0 gap-1">
+      <button type="button" aria-pressed={aderiu(valor)} onClick={() => !aderiu(valor) && onChange("sim")} className={`${botao} w-12 ${aderiu(valor) ? "bg-emerald-600 text-white" : apagado}`}>Sim</button>
+      <button type="button" aria-pressed={valor === "nao"} onClick={() => valor !== "nao" && onChange("nao")} className={`${botao} w-12 ${valor === "nao" ? "bg-red-600 text-white" : apagado}`}>Não</button>
+    </span>
   );
 }
 
-function Conta({ c, dono, promos, onSalvar }: { c: ContaLink; dono: string | null; promos: Promo[]; onSalvar: (p: Partial<ContaLink>) => Promise<void> }) {
-  const [esc, setEsc] = useState<Record<string, Escolha>>(c.escolhas);
-  const [texto, setTexto] = useState({ outras: c.outras, prazos: c.prazos, observacao: c.observacao });
-  const [estado, setEstado] = useState<"" | "salvando" | "salvo">("");
-  const [erro, setErro] = useState<string | null>(null);
-  const faltam = promos.filter((p) => !esc[p.id]).length;
-  const mudouTexto = texto.outras !== c.outras || texto.prazos !== c.prazos || texto.observacao !== c.observacao;
-
-  async function mandar(p: Partial<ContaLink>) {
-    setEstado("salvando");
-    setErro(null);
-    try {
-      await onSalvar(p);
-      setEstado("salvo");
-    } catch (e) {
-      setEstado("");
-      setErro((e as Error).message);
-      if (p.escolhas) setEsc(c.escolhas); // volta pro que está gravado
-    }
+function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; erro?: string; onSalvar: (p: Partial<ContaLink>) => void }) {
+  const [parcial, setParcial] = useState<Record<string, Escolha> | null>(null); // mais de uma promoção: só salva com todas marcadas
+  const [abre, setAbre] = useState<"exame" | "mais" | null>(null);
+  const esc = parcial ?? c.escolhas;
+  const nome = nomeCurto(c.nome);
+  const uma = promos.length === 1;
+  function marcar(id: string, v: Escolha) {
+    const novo = { ...esc, [id]: v };
+    if (promos.every((p) => novo[p.id])) {
+      setParcial(null);
+      onSalvar({ escolhas: novo });
+    } else setParcial(novo);
   }
-  function marcar(novo: Record<string, Escolha>) {
-    setEsc(novo);
-    setEstado("");
-    if (promos.every((p) => novo[p.id])) void mandar({ escolhas: novo });
-  }
-
-  const aviso = erro ? null
-    : estado === "salvando" ? "Salvando…"
-    : estado === "salvo" ? "Salvo ✓"
-    : c.automatica ? "Loja própria, já aderida"
-    : Object.keys(esc).length && faltam ? `Falta marcar ${faltam === 1 ? "1 promoção" : `${faltam} promoções`}`
-    : c.situacao === "conferir" ? "O cliente respondeu, mas não ficou claro" : null;
+  const ex = exameDe(c.exame);
   return (
-    <li className="border-b border-white/10 py-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="font-semibold">{c.nome}{dono ? <span className="ml-2 text-sm font-normal text-zinc-400">{dono}</span> : null}</h3>
-        {aviso ? <span role="status" className={`text-sm ${estado === "salvo" ? "text-emerald-300" : "text-zinc-300"}`}>{aviso}</span> : null}
+    <li className="py-1.5">
+      <div className="flex items-center gap-2">
+        <button type="button" aria-expanded={abre === "mais"} onClick={() => setAbre(abre === "mais" ? null : "mais")} className="min-h-10 min-w-0 flex-1 text-left leading-tight font-medium">{nome}</button>
+        {uma ? <SimNao valor={esc[promos[0].id]} rotulo={`${promos[0].nome}, ${nome}`} onChange={(v) => marcar(promos[0].id, v)} /> : null}
+        <button
+          type="button"
+          aria-expanded={abre === "exame"}
+          aria-label={`Exame, ${nome}`}
+          onClick={() => setAbre(abre === "exame" ? null : "exame")}
+          className={`${botao} w-[5.75rem] shrink-0 tabular-nums ${ex === "falta" ? "bg-amber-500/20 text-amber-200" : ex === "vazio" ? apagado : "bg-blue-500/20 text-blue-100"}`}
+        >
+          {ex === "vazio" ? "Exame" : ex === "nao" ? "Sem exame" : ex === "falta" ? "Valor?" : c.exame?.valor === 0 ? "Grátis" : `R$ ${valorTexto(c.exame?.valor)}`}
+        </button>
       </div>
-      {erro ? <p role="alert" className="mt-1 text-sm text-red-300">{erro}</p> : null}
-      {promos.map((p) => (
-        <div key={p.id} className="mt-2">
-          <div className="mb-1 text-sm text-zinc-300">{p.nome}</div>
-          <div role="group" aria-label={`${p.nome}, ${c.nome}`} className="grid grid-cols-3 gap-2">
-            {OPCOES.map((o) => (
-              <button key={o.id} type="button" aria-pressed={esc[p.id] === o.id} disabled={estado === "salvando"} onClick={() => marcar({ ...esc, [p.id]: o.id })}
-                className={`min-h-11 rounded-lg border text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-400 ${esc[p.id] === o.id ? o.on : "border-white/15 text-zinc-200 hover:bg-white/5"}`}>
-                {o.label}
-              </button>
-            ))}
-          </div>
+      {uma ? null : promos.map((p) => (
+        <div key={p.id} className="mt-1 flex items-center gap-2">
+          <span className="min-w-0 flex-1 text-sm text-zinc-300">{p.nome}</span>
+          <SimNao valor={esc[p.id]} rotulo={`${p.nome}, ${nome}`} onChange={(v) => marcar(p.id, v)} />
         </div>
       ))}
-      <div className="mt-3">
-        <div className="mb-1 text-sm text-zinc-300">Exame de vista</div>
-        <CampoExame grande exame={c.exame} rotulo={c.nome} disabled={estado === "salvando"} onChange={(exame) => void mandar({ exame })} />
-      </div>
-      <details className="mt-2" open={c.situacao === "conferir" || undefined}>
-        <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm text-blue-300">{c.outras || c.prazos || c.observacao ? "Ver detalhes" : "Adicionar detalhe"}</summary>
-        <div className="space-y-3 pt-1 pb-2">
-          <label className="block text-sm">Outras campanhas da loja<input value={texto.outras} maxLength={1000} onChange={(e) => setTexto({ ...texto, outras: e.target.value })} className={campo} /></label>
-          <label className="block text-sm">Prazos e datas<input value={texto.prazos} maxLength={1000} onChange={(e) => setTexto({ ...texto, prazos: e.target.value })} className={campo} /></label>
-          <label className="block text-sm">O que o cliente respondeu<textarea rows={3} value={texto.observacao} maxLength={1000} onChange={(e) => setTexto({ ...texto, observacao: e.target.value })} className={campo} /></label>
-          <button type="button" disabled={!mudouTexto || estado === "salvando"} onClick={() => void mandar(texto)} className="min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40">Salvar detalhe</button>
+      {c.situacao === "conferir" && !parcial && c.observacao ? <p className="text-sm text-amber-200">Cliente disse: {c.observacao}</p> : null}
+      {erro ? <p role="alert" className="text-sm text-red-300">{erro}</p> : null}
+      {abre === "exame" ? <EditarExame exame={c.exame} nome={nome} onPronto={(e) => { setAbre(null); if (e !== undefined) onSalvar({ exame: e }); }} /> : null}
+      {abre === "mais" ? (
+        <div className="space-y-2 pt-1 pb-3">
+          {promos.map((p) => aderiu(esc[p.id]) ? (
+            <label key={p.id} className="flex min-h-10 items-center gap-2 text-sm">
+              <input type="checkbox" checked={esc[p.id] === "adaptada"} onChange={(e) => marcar(p.id, e.target.checked ? "adaptada" : "sim")} className="h-4 w-4" />
+              Quer com alguma mudança{uma ? "" : `: ${p.nome}`}
+            </label>
+          ) : null)}
+          {([["outras", "Outra campanha da loja"], ["prazos", "Prazo ou data"], ["observacao", "O que o cliente respondeu"]] as const).map(([k, t]) => (
+            <input key={k} defaultValue={c[k]} placeholder={t} aria-label={`${t}, ${nome}`} maxLength={1000} className={campo} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onBlur={(e) => e.currentTarget.value.trim() !== c[k] && onSalvar({ [k]: e.currentTarget.value.trim() })} />
+          ))}
         </div>
-      </details>
+      ) : null}
     </li>
+  );
+}
+
+// Valor, ou "Não tem". Digitar 0 vale como grátis. Sair do campo com um valor já salva.
+function EditarExame({ exame, nome, onPronto }: { exame: Exame | null; nome: string; onPronto: (e?: Exame) => void }) {
+  return (
+    <div className="flex gap-2 pt-1 pb-2">
+      <input
+        autoFocus
+        defaultValue={valorTexto(exame?.valor)}
+        inputMode="decimal"
+        placeholder="Valor (0 = grátis)"
+        aria-label={`Valor do exame, ${nome}`}
+        className={campo}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") onPronto();
+        }}
+        onBlur={(e) => {
+          const v = lerValor(e.currentTarget.value);
+          onPronto(v == null || (exame?.tem && exame.valor === v) ? undefined : { tem: true, valor: v });
+        }}
+      />
+      <button type="button" onPointerDown={(e) => e.preventDefault() /* não tira o foco do campo antes do toque valer */} onMouseDown={(e) => e.preventDefault()} onClick={() => onPronto({ tem: false, valor: null })} className={`${botao} shrink-0 px-4 ${exame && !exame.tem ? "bg-blue-500/20 text-blue-100" : apagado}`}>Não tem</button>
+    </div>
+  );
+}
+
+// Mensagem pronta (aderiram, aguardando, não vão aderir) pra colar no WhatsApp. Em "Todas", uma por gestor.
+function Mensagens({ grupos, promos }: { grupos: Array<{ nome: string; contas: ContaLink[] }>; promos: Promo[] }) {
+  const [comExame, setComExame] = useState(false);
+  const [copiada, setCopiada] = useState<string | null>(null);
+  return (
+    <section className="space-y-4 rounded-xl bg-white/[0.04] p-4">
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={comExame} onChange={(e) => setComExame(e.target.checked)} className="h-4 w-4" />Incluir o exame</label>
+      {grupos.map((g) => {
+        const texto = mensagemResumo(g.contas, promos, comExame);
+        const ok = copiada === g.nome + texto;
+        return (
+          <div key={g.nome}>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold">{g.nome}</h2>
+              <button type="button" onClick={() => void navigator.clipboard.writeText(texto).then(() => setCopiada(g.nome + texto), () => setCopiada("erro"))} className={`${botao} px-4 ${ok ? "bg-emerald-600" : "bg-blue-600"} text-white`}>{ok ? "Copiada ✓" : "Copiar"}</button>
+            </div>
+            <pre className={`mt-2 overflow-y-auto font-sans text-sm whitespace-pre-wrap text-zinc-300 select-all ${grupos.length > 1 ? "max-h-40" : "max-h-80"}`}>{texto}</pre>
+          </div>
+        );
+      })}
+      {copiada === "erro" ? <p role="alert" className="text-sm text-red-300">Não deu pra copiar. Toque no texto e copie na mão.</p> : null}
+    </section>
   );
 }

@@ -6,7 +6,7 @@ import { Btn } from "./ui";
 // Dez/2026: link externo pros gestores preencherem a adesão, sem login. Um link só, com todas as contas.
 type G = { nome: string; final: string | null };
 const ROTA = "/api/estrategia/adesao/link";
-const PADRAO = "Preciso que você marque quais das suas contas vão aderir à promoção e se têm exame, com o valor. É só abrir o link, escolher o seu nome e tocar na resposta de cada loja, salva sozinho.";
+const PADRAO = "Preciso que você marque quais das suas contas vão aderir à promoção e se têm exame, com o valor. É só abrir o link, tocar no seu nome e marcar Sim ou Não em cada loja, salva sozinho.";
 const pedir = async (corpo?: Record<string, unknown>) => {
   const d = await fetch(ROTA, corpo ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) } : { cache: "no-store" }).then((r) => r.json());
   if (d.error) throw new Error(d.error);
