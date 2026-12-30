@@ -11,6 +11,7 @@ const PUBLIC_PATHS = ["/login", "/esqueci-senha", "/redefinir-senha", "/sw.js", 
 const isPublicApi = (pathname: string) =>
   pathname.startsWith("/c/") ||
   pathname.startsWith("/p/") || // Etapa 370: prévias públicas da HYPE
+  pathname.startsWith("/adesao/") || // Dez/2026: adesão das ofertas que o gestor preenche pelo link (com token)
   pathname.startsWith("/resultado/") || // Dez/2026: resultado do mês que o gestor recebe no WhatsApp (link com token)
   pathname.startsWith("/oferta/") || // Etapa 374: página de oferta da HYPE
   pathname.startsWith("/pop/") || // POP 01 público (nomenclatura) restaurado

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ORDEM_STATUS, aderiu, mesLongo, somaMes, statusDe, statusLabel,
   type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type StatusId,
 } from "@/lib/estrategia/adesao";
+import { LinkExterno } from "./adesao-link";
 import { LojasProprias } from "./adesao-lojas";
 import { JanelaCampanha, postAdesao, type ModoEnvio } from "./adesao-campanha";
 import { PageHeader, useEstr } from "./shell";
@@ -57,6 +58,7 @@ export function AdesaoPage() {
   const [janela, setJanela] = useState<ModoEnvio | null>(null);
   const [lendo, setLendo] = useState(false);
   const [lojas, setLojas] = useState(false);
+  const [link, setLink] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -80,11 +82,34 @@ export function AdesaoPage() {
   );
   const naFila = itens.some((i) => i.st === "na_fila");
   const esperando = naFila || itens.some((i) => i.st === "sem_resposta" || i.st === "conferir");
+  // 30/12/2026: com a tela aberta, lê os grupos a cada 1 minuto (o cliente responde e aparece aqui sem esperar a batida de
+  // 15 min). A IA só é chamada quando tem mensagem nova. O gestor não lê: só recarrega.
+  const mesAberto = dados?.mes;
+  const leSozinha = !!dados?.podeEnviar && !!mesAberto && mesAberto >= (dados?.mesAtual ?? "") && itens.some((i) => i.st === "sem_resposta" || (i.st === "conferir" && !!i.c.adesao?.enviado_em));
+  const lendoRef = useRef(false);
   useEffect(() => {
     if (!esperando) return;
-    const t = setInterval(() => document.visibilityState === "visible" && void carregar(), naFila ? 20_000 : 120_000);
-    return () => clearInterval(t);
+    const recarregar = setInterval(() => document.visibilityState === "visible" && void carregar(), naFila ? 20_000 : 60_000);
+    return () => clearInterval(recarregar);
   }, [esperando, naFila, carregar]);
+  useEffect(() => {
+    if (!leSozinha) return;
+    const ler = async () => {
+      if (lendoRef.current || document.visibilityState !== "visible") return;
+      lendoRef.current = true;
+      try {
+        const x = await postAdesao<{ marcados: number }>({ acao: "conferir", mes: mesAberto });
+        if (x.marcados) await carregar();
+      } catch {} // silencioso: a batida de 15 min continua lendo, e o botão "Ler respostas agora" mostra o erro
+      lendoRef.current = false;
+    };
+    const primeira = setTimeout(() => void ler(), 2_000);
+    const t = setInterval(() => void ler(), 60_000);
+    return () => {
+      clearTimeout(primeira);
+      clearInterval(t);
+    };
+  }, [leSozinha, mesAberto, carregar]);
 
   const q = flat(busca).split(/\s+/).filter(Boolean);
   const vis = itens
@@ -109,12 +134,14 @@ export function AdesaoPage() {
     if (!dados) return;
     setLendo(true);
     setAviso(null);
+    lendoRef.current = true;
     try {
       const r = await postAdesao<{ marcados: number; pendentes: number; erros: string[] }>({ acao: "conferir", mes: dados.mes });
       setAviso(`${r.marcados ? `${r.marcados} ${r.marcados === 1 ? "conta marcada" : "contas marcadas"}.` : "Nenhuma resposta nova."}${r.pendentes ? ` ${r.pendentes} grupos ficaram pra próxima leitura.` : ""}${r.erros.length ? ` Não deu pra ler: ${r.erros[0]}` : ""}`);
     } catch (e) {
       setErro((e as Error).message);
     }
+    lendoRef.current = false;
     setLendo(false);
     await carregar();
   }
@@ -139,6 +166,7 @@ export function AdesaoPage() {
             {opcoes.map((m) => <option key={m} value={m}>{mesLongo(m)}</option>)}
           </select>
         ) : null}
+        {envia ? <Btn onClick={() => setLink(true)}>Link externo</Btn> : null}
         {envia ? <Btn onClick={() => setLojas(true)}>Lojas próprias</Btn> : null}
         {envia && mesesLivres.length ? <Btn primary onClick={() => setJanela("nova")}>Nova campanha</Btn> : null}
       </PageHeader>
@@ -233,6 +261,7 @@ export function AdesaoPage() {
       {contaAberta && camp ? (
         <Painel key={contaAberta.c.id} item={contaAberta} promos={promos} onClose={() => setAberta(null)} onSalvar={(e) => salvar(contaAberta.c, e)} />
       ) : null}
+      {link ? <LinkExterno onClose={() => { setLink(false); void carregar(); }} /> : null}
       {lojas && dados ? (
         <LojasProprias
           contas={dados.contas}
