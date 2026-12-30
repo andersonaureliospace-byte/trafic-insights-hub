@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/estrategia/shell";
 import { useCarteira, type Linha } from "@/components/estrategia/use-carteira";
 import { Btn, Card, fmtBRL, Pill } from "@/components/estrategia/ui";
+import { AjudaCriterio, ManualBonificacao, type TopicoManual } from "@/components/estrategia/manual-bonificacao";
+import { CRITERIA, type Criterion } from "@/lib/estrategia/bonificacao";
 import { calendarSP } from "@/lib/estrategia/calc";
 
-type Criterion = "carteira" | "operacional" | "evolucao" | "criticas" | "proatividade";
 type Avaliacao = { scores: Partial<Record<Criterion, number>>; errors: { leve: number; medio: number; grave: number; gravissimo: number }; disqualified: boolean; accountResults: Record<string, boolean>; awards: string[] };
 type Store = Record<string, Record<string, Avaliacao>>;
 // Etapa 363: cada mês salvo guarda uma FOTO dos números das contas (store["snap:AAAA-MM"]). Mês com foto mostra a foto;
@@ -30,14 +31,6 @@ function liveRow(l: Linha, m: string, current: string): Row {
   }
   return { id: l.id, name: l.name, responsible: l.responsible ?? null, priority: l.priority ?? null, cpaTarget: l.cpaTarget ?? null, monthly: l.monthly ?? null, spend, results, parcial };
 }
-type Option = { label: string; points: number };
-const CRITERIA: Array<{ id: Criterion; title: string; weight: number; options: Option[] }> = [
-  { id: "carteira", title: "Performance da carteira", weight: 40, options: [{ label: "Acima de 80%", points: 40 }, { label: "Entre 70% e 79%", points: 30 }, { label: "Entre 50% e 69%", points: 15 }, { label: "Abaixo de 50%", points: 0 }] },
-  { id: "operacional", title: "Excelência operacional", weight: 20, options: [{ label: "Excelente", points: 20 }, { label: "Boa", points: 15 }, { label: "Regular", points: 10 }, { label: "Baixa", points: 5 }, { label: "Insatisfatória", points: 0 }] },
-  { id: "evolucao", title: "Evolução das contas", weight: 15, options: [{ label: "Excelente", points: 15 }, { label: "Boa", points: 10 }, { label: "Parcial", points: 5 }, { label: "Sem evolução", points: 0 }] },
-  { id: "criticas", title: "Gestão das contas críticas", weight: 15, options: [{ label: "Excelente", points: 15 }, { label: "Boa", points: 10 }, { label: "Regular", points: 5 }, { label: "Sem evolução", points: 0 }] },
-  { id: "proatividade", title: "Proatividade", weight: 10, options: [{ label: "Excelente", points: 10 }, { label: "Boa", points: 7 }, { label: "Regular", points: 4 }, { label: "Baixa", points: 0 }] },
-];
 const emptyEval = (): Avaliacao => ({ scores: {}, errors: { leve: 0, medio: 0, grave: 0, gravissimo: 0 }, disqualified: false, accountResults: {}, awards: [] });
 const norm = (n: string | null) => n?.trim() || "Sem gestor";
 const percent = (n: number) => `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(n)}%`;
@@ -67,6 +60,7 @@ export function PerformancePage() {
   const [summaryText, setSummaryText] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState<{ topico: TopicoManual; gestor?: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/estrategia/performance", { cache: "no-store" }).then((r) => r.json()).then((d) => {
@@ -175,6 +169,7 @@ export function PerformancePage() {
         {monthOptions.map((m) => <option key={m} value={m}>{monthLabel(m)}{getSnap(store, m) ? " · salva" : ""}</option>)}
       </select>
       {snap ? <Btn onClick={novaApuracao} disabled={loading || !linhas}>Gerar nova apuração</Btn> : <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>}
+      <Btn onClick={() => setManual({ topico: "carteira" })}>Manual de bonificação</Btn>
       <Btn onClick={buildSummary}>Gerar resumo</Btn>
       <Btn onClick={() => void save()} primary disabled={saving}>{saving ? "Salvando…" : saved ? "Salvo ✓" : "Salvar avaliação"}</Btn>
     </PageHeader>
@@ -230,9 +225,9 @@ export function PerformancePage() {
           {visibleManagers.map((m) => <section key={m.name} className="rounded-lg border border-zinc-200 p-3 dark:border-white/10">
             <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-full bg-blue-600/10 text-xs font-bold text-blue-700 dark:text-blue-300">{m.complete && !m.value.disqualified ? ranked.indexOf(m) + 1 : "·"}</span><h3 className="font-semibold">{m.name}</h3></div><div className="flex items-center gap-2"><span className="text-xs text-zinc-500">{m.points} pts {m.value.disqualified ? "· desclassificado" : !m.complete ? "· avaliação incompleta" : ""}</span><span className="text-xs font-semibold">Carteira {percent(m.perf)} ({m.achieved}/{m.eligible.length})</span></div></div>
             <div className="mb-2 rounded-lg bg-blue-50 p-2 text-xs dark:bg-blue-950/30"><div className="font-medium">Performance da carteira</div><div className="mt-1">Bateram: <b>{m.achieved} de {m.eligible.length}</b> · Não bateram: <b>{m.eligible.length - m.achieved} de {m.eligible.length}</b></div><div className="mt-0.5">Percentual: <b>{percent(m.perf)}</b> · pontuação automática: <b>{m.value.scores.carteira} pts</b></div><div className="mt-0.5 text-zinc-500">40 pontos possíveis</div></div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => c.id === "carteira" ? <div key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">Performance da carteira · cálculo automático</span><div className="flex h-9 items-center rounded-lg border border-blue-200 bg-blue-50 px-2 font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">{c.options.find((o) => o.points === m.value.scores.carteira)?.label} · {m.value.scores.carteira} pts</div></div> : <label key={c.id} className="text-xs"><span className="mb-1 block text-zinc-500">{c.title} · {c.weight} pts</span><select value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#14223F]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></label>)}</div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{CRITERIA.map((c) => c.id === "carteira" ? <div key={c.id} className="text-xs"><span className="mb-1 flex items-center justify-between gap-1 text-zinc-500">Performance da carteira · automático<AjudaCriterio sobre={c.title} onClick={() => setManual({ topico: "carteira", gestor: m.name })} /></span><div className="flex h-9 items-center rounded-lg border border-blue-200 bg-blue-50 px-2 font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">{c.options.find((o) => o.points === m.value.scores.carteira)?.label} · {m.value.scores.carteira} pts</div></div> : <div key={c.id} className="text-xs"><span className="mb-1 flex items-center justify-between gap-1 text-zinc-500">{c.title} · {c.weight} pts<AjudaCriterio sobre={c.title} onClick={() => setManual({ topico: c.id, gestor: m.name })} /></span><select aria-label={`${c.title} de ${m.name}`} value={m.value.scores[c.id] ?? ""} onChange={(e) => update(m.name, { scores: { ...m.value.scores, [c.id]: Number(e.target.value) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 dark:border-white/10 dark:bg-[#14223F]"><option value="" disabled>Selecione</option>{c.options.map((o) => <option key={o.points} value={o.points}>{o.label} · {o.points} pts</option>)}</select></div>)}</div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              {[{ id: "leve", label: "Erros leves · −1" }, { id: "medio", label: "Erros médios · −3" }, { id: "grave", label: "Erros graves · −8" }].map((x) => <label key={x.id} className="text-xs text-zinc-500">{x.label}<input type="number" min="0" value={m.value.errors[x.id as "leve" | "medio" | "grave"]} onChange={(e) => update(m.name, { errors: { ...m.value.errors, [x.id]: Math.max(0, Number(e.target.value)) } })} className="mt-1 h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 text-zinc-900 dark:border-white/10 dark:bg-[#14223F] dark:text-zinc-100" /></label>)}
+              {[{ id: "leve", label: "Erros leves · −1" }, { id: "medio", label: "Erros médios · −3" }, { id: "grave", label: "Erros graves · −8" }].map((x) => <div key={x.id} className="text-xs text-zinc-500"><span className="mb-1 flex items-center justify-between gap-1">{x.label}<AjudaCriterio sobre={x.label} onClick={() => setManual({ topico: "erros", gestor: m.name })} /></span><input type="number" aria-label={`${x.label} de ${m.name}`} min="0" value={m.value.errors[x.id as "leve" | "medio" | "grave"]} onChange={(e) => update(m.name, { errors: { ...m.value.errors, [x.id]: Math.max(0, Number(e.target.value)) } })} className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 text-zinc-900 dark:border-white/10 dark:bg-[#14223F] dark:text-zinc-100" /></div>)}
               <label className="flex items-center gap-2 self-end rounded-lg border border-red-200 p-2 text-xs dark:border-red-900"><input type="checkbox" checked={m.value.disqualified} onChange={(e) => update(m.name, { disqualified: e.target.checked })} />Erro gravíssimo · desclassificar</label>
             </div>
           </section>)}
@@ -246,6 +241,16 @@ export function PerformancePage() {
       </Card>
       {loadError ? <p className="text-sm text-red-600">{loadError}</p> : null}
       {saved ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">Avaliação de {month} salva.</p> : null}
+      {manual ? (
+        <ManualBonificacao
+          topico={manual.topico}
+          gestor={manual.gestor}
+          notas={managers.find((m) => m.name === manual.gestor)?.value.scores}
+          onTopico={(topico) => setManual((x) => (x ? { ...x, topico } : x))}
+          onNota={(c, pontos) => manual.gestor && update(manual.gestor, { scores: { ...managers.find((m) => m.name === manual.gestor)?.value.scores, [c]: pontos } })}
+          onClose={() => setManual(null)}
+        />
+      ) : null}
       {summaryOpen ? <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Resumo da análise"><Card className="w-full max-w-xl p-4"><div className="flex items-center justify-between"><h2 className="font-semibold">Resumo para compartilhar</h2><button onClick={() => setSummaryOpen(false)} aria-label="Fechar" className="rounded px-2 py-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10">✕</button></div><textarea readOnly value={summaryText} className="mt-3 h-72 w-full resize-y rounded-lg border border-zinc-300 bg-zinc-50 p-3 font-mono text-xs leading-relaxed dark:border-white/10 dark:bg-[#070F1F]"/><div className="mt-3 flex justify-end gap-2"><Btn onClick={() => setSummaryOpen(false)}>Fechar</Btn><Btn primary onClick={() => void copySummary()}>{copied ? "Copiado ✓" : "Copiar resumo"}</Btn></div></Card></div> : null}
     </div>
   </>;
