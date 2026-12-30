@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { mesLongo, type Escolha, type Promo } from "@/lib/estrategia/adesao";
+import { exameDe, mensagemResumo, type Escolha, type Promo } from "@/lib/estrategia/adesao";
+import { CampoExame } from "./adesao-exame";
 import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 
 // Dez/2026: página do link externo da Adesão. A pessoa escolhe o nome dela e marca as contas; salva a cada toque.
@@ -12,6 +13,8 @@ const OPCOES: Array<{ id: Escolha; label: string; on: string }> = [
 ];
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
+// Loja pronta = promoção respondida e exame informado (com valor, ou "não tem").
+const pronta = (c: ContaLink) => c.situacao === "respondeu" && ["valor", "nao"].includes(exameDe(c.exame));
 const flat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const campo = "mt-1 w-full rounded-lg border border-white/15 bg-[#14223F] px-3 py-2 text-base text-zinc-100";
 
@@ -63,8 +66,8 @@ export function AdesaoGestor({ token }: { token: string }) {
   const nomes = [...new Set(todas.map((c) => c.responsavel || SEM))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const atual = quem === null || quem === "" || nomes.includes(quem) ? quem : null; // nome guardado que não existe mais
   const contas = atual ? todas.filter((c) => (c.responsavel || SEM) === atual) : todas;
-  const feitas = contas.filter((c) => c.situacao === "respondeu").length;
-  const vis = contas.filter((c) => (!soFaltam || c.situacao !== "respondeu") && flat(c.nome).includes(flat(busca.trim())));
+  const feitas = contas.filter(pronta).length;
+  const vis = contas.filter((c) => (!soFaltam || !pronta(c)) && flat(c.nome).includes(flat(busca.trim())));
 
   return (
     <main className="dark min-h-screen bg-[#070F20] text-zinc-100 [color-scheme:dark]">
@@ -78,7 +81,6 @@ export function AdesaoGestor({ token }: { token: string }) {
         ) : (
           <>
             <h1 className="font-display text-2xl font-extrabold">Adesão das ofertas</h1>
-            <p className="mt-1 text-zinc-300">{mesLongo(dados.mes)}</p>
             <ul className="mt-4 space-y-1">
               {dados.promos.map((p) => <li key={p.id}><b>{p.nome}</b>{p.detalhe ? <span className="text-zinc-300">: {p.detalhe}</span> : null}</li>)}
             </ul>
@@ -91,7 +93,7 @@ export function AdesaoGestor({ token }: { token: string }) {
                     return (
                       <button key={n} type="button" onClick={() => escolher(n)} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-white/15 px-4 text-left hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-blue-400">
                         <span className="font-semibold">{n || "Ver todas as contas"}</span>
-                        <span className="text-sm text-zinc-300 tabular-nums">{dele.filter((c) => c.situacao === "respondeu").length} de {dele.length} marcadas</span>
+                        <span className="text-sm text-zinc-300 tabular-nums">{dele.filter(pronta).length} de {dele.length} prontas</span>
                       </button>
                     );
                   })}
@@ -103,11 +105,12 @@ export function AdesaoGestor({ token }: { token: string }) {
               <h2 className="font-display text-lg font-bold">{atual || "Todas as contas"}</h2>
               <button type="button" onClick={() => escolher(null)} className="min-h-9 text-sm font-medium text-blue-300 hover:underline">Trocar nome</button>
             </div>
-            <p className="mt-1 text-sm text-zinc-300">Marque a resposta de cada loja. Salva sozinho.</p>
+            <p className="mt-1 text-sm text-zinc-300">Marque a resposta e o exame de cada loja. Salva sozinho.</p>
+            <Mensagens grupos={(atual ? [atual] : nomes).map((n) => ({ nome: n, contas: todas.filter((c) => (c.responsavel || SEM) === n) }))} promos={dados.promos} />
 
             <div className="sticky top-0 z-10 -mx-4 mt-4 border-b border-white/10 bg-[#070F20] px-4 py-3">
               <div className="flex items-center justify-between gap-3">
-                <span role="status" className="font-semibold tabular-nums">{feitas} de {contas.length} {feitas === contas.length ? "marcadas, tudo pronto" : "marcadas"}</span>
+                <span role="status" className="font-semibold tabular-nums">{feitas} de {contas.length} {feitas === contas.length ? "prontas, tudo certo" : "prontas"}</span>
                 <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={soFaltam} onChange={(e) => setSoFaltam(e.target.checked)} className="h-4 w-4" />Só as que faltam</label>
               </div>
               {contas.length > 8 ? <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar loja" aria-label="Pesquisar loja" className={campo} /> : null}
@@ -121,6 +124,35 @@ export function AdesaoGestor({ token }: { token: string }) {
         )}
       </div>
     </main>
+  );
+}
+
+// Mensagem pronta (aderiram, aguardando, não vão aderir) pra colar no WhatsApp. Em "todas as contas", uma por gestor.
+function Mensagens({ grupos, promos }: { grupos: Array<{ nome: string; contas: ContaLink[] }>; promos: Promo[] }) {
+  const [aberto, setAberto] = useState(false);
+  const [comExame, setComExame] = useState(false);
+  const [copiada, setCopiada] = useState<string | null>(null);
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="mt-3 min-h-11 w-full rounded-lg border border-white/15 text-sm font-semibold hover:bg-white/5">Gerar mensagem {grupos.length > 1 ? "de cada gestor" : "das minhas lojas"}</button>;
+  return (
+    <section className="mt-3 rounded-xl border border-white/15 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={comExame} onChange={(e) => { setComExame(e.target.checked); setCopiada(null); }} className="h-4 w-4" />Incluir o exame</label>
+        <button type="button" onClick={() => setAberto(false)} className="min-h-9 text-sm font-medium text-blue-300 hover:underline">Fechar</button>
+      </div>
+      {grupos.map((g) => {
+        const texto = mensagemResumo(g.contas, promos, comExame);
+        return (
+          <div key={g.nome} className="mt-3">
+            {grupos.length > 1 ? <h3 className="mb-1 font-semibold">{g.nome}</h3> : null}
+            <pre className="max-h-80 overflow-y-auto rounded-lg bg-[#14223F] p-3 font-sans text-sm whitespace-pre-wrap select-all">{texto}</pre>
+            <button type="button" onClick={() => void navigator.clipboard.writeText(texto).then(() => setCopiada(`${g.nome}|${texto}`), () => setCopiada("erro"))} className="mt-2 min-h-11 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white">
+              {copiada === `${g.nome}|${texto}` ? "Copiada ✓" : "Copiar mensagem"}
+            </button>
+          </div>
+        );
+      })}
+      {copiada === "erro" ? <p role="alert" className="mt-2 text-sm text-red-300">Não deu pra copiar. Toque no texto e copie na mão.</p> : null}
+    </section>
   );
 }
 
@@ -165,7 +197,7 @@ function Conta({ c, dono, promos, onSalvar }: { c: ContaLink; dono: string | nul
       {erro ? <p role="alert" className="mt-1 text-sm text-red-300">{erro}</p> : null}
       {promos.map((p) => (
         <div key={p.id} className="mt-2">
-          {promos.length > 1 ? <div className="mb-1 text-sm text-zinc-300">{p.nome}</div> : null}
+          <div className="mb-1 text-sm text-zinc-300">{p.nome}</div>
           <div role="group" aria-label={`${p.nome}, ${c.nome}`} className="grid grid-cols-3 gap-2">
             {OPCOES.map((o) => (
               <button key={o.id} type="button" aria-pressed={esc[p.id] === o.id} disabled={estado === "salvando"} onClick={() => marcar({ ...esc, [p.id]: o.id })}
@@ -176,6 +208,10 @@ function Conta({ c, dono, promos, onSalvar }: { c: ContaLink; dono: string | nul
           </div>
         </div>
       ))}
+      <div className="mt-3">
+        <div className="mb-1 text-sm text-zinc-300">Exame de vista</div>
+        <CampoExame grande exame={c.exame} rotulo={c.nome} disabled={estado === "salvando"} onChange={(exame) => void mandar({ exame })} />
+      </div>
       <details className="mt-2" open={c.situacao === "conferir" || undefined}>
         <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm text-blue-300">{c.outras || c.prazos || c.observacao ? "Ver detalhes" : "Adicionar detalhe"}</summary>
         <div className="space-y-3 pt-1 pb-2">

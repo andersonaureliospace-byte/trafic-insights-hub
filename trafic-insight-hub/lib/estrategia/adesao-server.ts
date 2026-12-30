@@ -9,8 +9,8 @@ import { loadConfig } from "@/lib/estrategia/auditorias/run";
 import { loadGestorNumbers, toWhats } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
-import { LOJAS_PROPRIAS_KEY, adesaoAutomatica, lojaPropria, mesAtualSP, mesLongo, nomeDePropria, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type Situacao } from "./adesao";
-import { SISTEMA, falaDePromo, interpretar, montarPergunta, temConteudo, type MsgGrupo } from "./adesao-leitura";
+import { LOJAS_PROPRIAS_KEY, adesaoAutomatica, lojaPropria, nomeDePropria, proximoCodigo, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type Promo, type Situacao } from "./adesao";
+import { SISTEMA, falaDePromo, interpretar, montarPergunta, pareceSim, temConteudo, type MsgGrupo } from "./adesao-leitura";
 
 const normId = (id: string) => String(id ?? "").replace(/^act_/, "");
 const HORA = 3600_000;
@@ -38,18 +38,28 @@ interface Row {
   lembrete_em: string | null;
   avisado_em: string | null;
   avisos: number;
+  exame_tem?: boolean | null; // colunas do SQL 0071
+  exame_valor?: number | string | null;
 }
 
 function erroSql(e: { message: string }): Error {
+  if (/exame_(tem|valor)/.test(e.message)) return new Error("Falta rodar o SQL 0071_adesao_exame.sql no Supabase.");
   return /ofertas_(campanhas|adesao)/.test(e.message) && /(does not exist|schema cache|find the table)/i.test(e.message)
     ? new Error("Falta rodar o SQL 0068_adesao_ofertas.sql no Supabase.")
     : new Error(e.message);
 }
 
 export async function lerCampanha(db: SupabaseClient, userId: string, mes: string): Promise<Campanha | null> {
-  const { data, error } = await db.from("ofertas_campanhas").select("mes, promos, mensagem, anexos, avisar_horas").eq("user_id", userId).eq("mes", mes).maybeSingle();
+  const { data, error } = await db.from("ofertas_campanhas").select("mes, promos, mensagem, anexos, avisar_horas, created_at").eq("user_id", userId).eq("mes", mes).maybeSingle();
   if (error) throw erroSql(error);
   return (data as Campanha | null) ?? null;
+}
+
+// A campanha que está no quadro: a mais nova.
+async function codigoAtual(db: SupabaseClient, userId: string): Promise<string | null> {
+  const { data, error } = await db.from("ofertas_campanhas").select("mes").eq("user_id", userId).order("mes", { ascending: false }).limit(1);
+  if (error) throw erroSql(error);
+  return (data?.[0]?.mes as string | undefined) ?? null;
 }
 
 async function lerLinhas(db: SupabaseClient, userId: string, mes: string): Promise<Row[]> {
@@ -133,14 +143,14 @@ async function sincronizarEnvios(db: SupabaseClient, userId: string, mes: string
   return naFila;
 }
 
-export async function dadosAdesao(db: SupabaseClient, userId: string, mesPedido: string | null, allowed: Set<string> | null): Promise<DadosAdesao> {
-  const mesAtual = mesAtualSP();
-  const { data: camps, error } = await db.from("ofertas_campanhas").select("mes").eq("user_id", userId).order("mes", { ascending: false }).limit(24);
-  if (error) throw erroSql(error);
-  const meses = (camps ?? []).map((c) => c.mes as string);
-  // Sem mês pedido: a campanha mais nova, se for deste mês ou do próximo; senão, o mês atual (vazio = zerou).
-  const mes = mesPedido ?? (meses[0] && meses[0] >= mesAtual ? meses[0] : mesAtual);
-  const [campanha, linhas, contas, marcadas] = await Promise.all([lerCampanha(db, userId, mes), lerLinhas(db, userId, mes), lerContas(db, userId), lerMarcadas(db, userId)]);
+export async function dadosAdesao(db: SupabaseClient, userId: string, allowed: Set<string> | null): Promise<DadosAdesao> {
+  const mes = (await codigoAtual(db, userId)) ?? "";
+  const [campanha, linhas, contas, marcadas] = await Promise.all([
+    mes ? lerCampanha(db, userId, mes) : null,
+    mes ? lerLinhas(db, userId, mes) : [],
+    lerContas(db, userId),
+    lerMarcadas(db, userId),
+  ]);
   const naFila = await sincronizarEnvios(db, userId, mes, linhas);
   const porId = new Map(linhas.map((r) => [r.ad_account_id, r]));
   const out: ContaAdesao[] = contas
@@ -162,17 +172,18 @@ export async function dadosAdesao(db: SupabaseClient, userId: string, mesPedido:
             manual: r.manual,
             marcado_por: r.marcado_por,
             lembrete_em: r.lembrete_em,
+            exame: r.exame_tem == null ? null : { tem: r.exame_tem, valor: r.exame_valor == null ? null : Number(r.exame_valor) },
           }
         : null;
       const propria = lojaPropria(c.nome, c.id, marcadas);
       return { id: c.id, nome: c.nome, responsavel: c.responsavel, grupo: c.grupo, propria, adesao: propria ? adesaoAutomatica(adesao, campanha?.promos ?? []) : adesao };
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  return { mes, mesAtual, meses, campanha, contas: out, podeEnviar: !allowed };
+  return { mes, campanha, contas: out, podeEnviar: !allowed };
 }
 
 export interface NovoEnvio {
-  mes: string;
+  mes: string | null; // null = campanha nova: zera o quadro
   promos: Promo[];
   mensagem: string;
   anexos: Anexo[];
@@ -205,8 +216,21 @@ async function soltarDisparo(db: SupabaseClient, userId: string, id: string, age
   if (error) throw new Error(error.message);
 }
 
-export async function enviarCampanha(db: SupabaseClient, userId: string, n: NovoEnvio): Promise<{ grupos: number }> {
-  const existente = await lerCampanha(db, userId, n.mes);
+// Campanha nova: o que a anterior ainda tinha pra mandar é cancelado, senão sairia pergunta velha com o quadro já zerado.
+async function pararEnviosDe(db: SupabaseClient, userId: string, mes: string): Promise<void> {
+  const ids = [...new Set((await lerLinhas(db, userId, mes)).map((r) => r.disparo_id).filter((v): v is string => !!v))];
+  if (!ids.length) return;
+  const { error } = await db.from("estr_disparos").update({ status: "parado", updated_at: new Date().toISOString() }).eq("user_id", userId).in("id", ids).in("status", ["rodando", "pausado"]);
+  if (error) throw new Error(error.message);
+  const agendados = await lerDisparosAgendados(db, userId);
+  if (agendados.some((a) => ids.includes(a.id))) await gravarDisparosAgendados(db, userId, agendados.filter((a) => !ids.includes(a.id)));
+}
+
+export async function enviarCampanha(db: SupabaseClient, userId: string, pedido: NovoEnvio): Promise<{ grupos: number }> {
+  const atual = await codigoAtual(db, userId);
+  if (pedido.mes && pedido.mes !== atual) throw new Error("O quadro já foi zerado por outra campanha. Atualize a tela.");
+  const n = { ...pedido, mes: pedido.mes ?? proximoCodigo(atual) };
+  const existente = pedido.mes ? await lerCampanha(db, userId, n.mes) : null;
   const promos = existente ? existente.promos : n.promos;
   if (!promos.length) throw new Error("Coloque ao menos uma promoção.");
   const parts = partesDe(n.mensagem, n.anexos);
@@ -222,10 +246,11 @@ export async function enviarCampanha(db: SupabaseClient, userId: string, n: Novo
   if (!alvo.length) throw new Error("Nenhuma dessas contas está esperando envio.");
 
   if (!existente) {
+    if (atual) await pararEnviosDe(db, userId, atual);
     const { error } = await db
       .from("ofertas_campanhas")
       .insert({ user_id: userId, mes: n.mes, promos, mensagem: n.mensagem, anexos: n.anexos, avisar_horas: n.avisarHoras });
-    if (error) throw /duplicate/i.test(error.message) ? new Error("Esse mês já tem campanha. Atualize a tela.") : erroSql(error);
+    if (error) throw /duplicate/i.test(error.message) ? new Error("Essa campanha já foi criada. Atualize a tela.") : erroSql(error);
   }
   const disparoId = await createDisparo(db, userId, { parts, alvos: alvosDe(alvo), intervalMin: 10, intervalMax: 20, agendado: true });
   const { error: e2 } = await db.from("ofertas_adesao").upsert(
@@ -264,13 +289,14 @@ export interface Edicao {
   outras?: string;
   prazos?: string;
   observacao?: string;
+  exame?: Exame | null; // null = volta pra "não informado"
   soltar?: boolean; // apaga a marcação e devolve pra IA acompanhar
 }
 
 export async function salvarConta(db: SupabaseClient, userId: string, mes: string, contaId: string, e: Edicao, quem: string): Promise<void> {
   const id = normId(contaId);
   const camp = await lerCampanha(db, userId, mes);
-  if (!camp) throw new Error("Esse mês ainda não tem campanha.");
+  if (!camp) throw new Error("Essa campanha não existe mais. Atualize a tela.");
   const conta = (await lerContas(db, userId)).find((c) => c.id === id);
   if (!conta) throw new Error("Conta não encontrada.");
   const now = new Date().toISOString();
@@ -282,6 +308,11 @@ export async function salvarConta(db: SupabaseClient, userId: string, mes: strin
     if (e.outras !== undefined) patch.outras = txt(e.outras);
     if (e.prazos !== undefined) patch.prazos = txt(e.prazos);
     if (e.observacao !== undefined) patch.observacao = txt(e.observacao);
+    if (e.exame !== undefined) {
+      const v = e.exame?.tem && typeof e.exame.valor === "number" && e.exame.valor >= 0 && e.exame.valor < 10_000 ? Math.round(e.exame.valor * 100) / 100 : null;
+      patch.exame_tem = e.exame ? e.exame.tem === true : null;
+      patch.exame_valor = v;
+    }
     if (e.situacao || e.escolhas) {
       const ok = new Set(camp.promos.map((p) => p.id));
       const { data: atual } = await db.from("ofertas_adesao").select("escolhas, respondeu_em, situacao").eq("user_id", userId).eq("mes", mes).eq("ad_account_id", id).maybeSingle();
@@ -310,7 +341,7 @@ export interface RelatorioAdesao {
   erros: string[];
 }
 
-// A batida: lê os grupos que receberam a campanha (deste mês em diante), marca o que o cliente respondeu e avisa o
+// A batida: lê os grupos que receberam a campanha do quadro, marca o que o cliente respondeu e avisa o
 // estrategista de quem passou do prazo sem responder. Roda com a chave do servidor.
 export async function conferirAdesao(db: SupabaseClient, userId: string, opts: { avisar: boolean; budgetMs?: number }): Promise<RelatorioAdesao> {
   const fim = Date.now() + (opts.budgetMs ?? 45_000);
@@ -319,8 +350,8 @@ export async function conferirAdesao(db: SupabaseClient, userId: string, opts: {
     .from("ofertas_campanhas")
     .select("mes, promos, mensagem, anexos, avisar_horas")
     .eq("user_id", userId)
-    .gte("mes", mesAtualSP())
-    .order("mes", { ascending: false });
+    .order("mes", { ascending: false })
+    .limit(1);
   if (error) throw erroSql(error);
 
   for (const camp of (camps ?? []) as Campanha[]) {
@@ -373,14 +404,33 @@ async function lerRespostas(db: SupabaseClient, userId: string, camp: Campanha, 
         .order("ts", { ascending: false })
         .limit(60);
       if (e2) throw new Error(e2.message);
-      const msgs: MsgGrupo[] = (conversa ?? [])
+      // A pergunta vai junto: sem ela um "Aprovado!!!" sozinho não quer dizer nada pra IA.
+      const msgs: MsgGrupo[] = [{ cliente: false, nome: null, texto: camp.mensagem, ts: enviado }, ...(conversa ?? [])
         .filter((m) => temConteudo(String(m.body ?? "")))
         .reverse()
-        .map((m) => ({ cliente: !m.da_equipe && !m.from_me, nome: String(m.sender_name ?? "").trim() || null, texto: String(m.body), ts: m.ts as string }));
-      const bruto = await llmJson<unknown>(SISTEMA, montarPergunta(mesLongo(camp.mes), camp.promos, rows.map((r) => r.cliente), msgs), { temperature: 0, maxTokens: 1500 });
+        .map((m) => ({ cliente: !m.da_equipe && !m.from_me, nome: String(m.sender_name ?? "").trim() || null, texto: String(m.body), ts: m.ts as string }))].filter((m) => m.texto.trim());
+      const bruto = await llmJson<unknown>(SISTEMA, montarPergunta(camp.promos, rows.map((r) => r.cliente), msgs), { temperature: 0, maxTokens: 1500 });
       rel.lidos++;
-      for (const l of interpretar(bruto, camp.promos, rows.length, msgs)) {
+      const lidas = interpretar(bruto, camp.promos, rows.length, msgs);
+      const onde1 = (r: Row, patch: Record<string, unknown>) =>
+        db.from("ofertas_adesao").update({ ...patch, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("mes", camp.mes).eq("ad_account_id", r.ad_account_id);
+      // Resposta curta e clara ("Aprovado!!!") que a IA não marcou: vai pra "Conferir", pra não passar batida.
+      const sim = msgs.find((m) => m.cliente && pareceSim(m.texto));
+      for (const [i, r] of rows.entries()) {
+        if (!sim || r.situacao !== "aguardando" || lidas.some((l) => l.conta === i && l.situacao)) continue;
+        const { error: e4 } = await onde1(r, { situacao: "conferir", observacao: `"${sim.texto.trim().slice(0, 300)}"`, respondeu_em: sim.ts, respondeu_por: sim.nome, avisado_em: null, avisos: 0 }).eq("manual", false);
+        if (e4) throw new Error(e4.message);
+        rel.marcados++;
+      }
+      for (const l of lidas) {
         const r = rows[l.conta];
+        // O exame que alguém já preencheu não é trocado pela IA.
+        if (l.exame && (r.exame_tem == null || (r.exame_tem && r.exame_valor == null && l.exame.valor != null))) {
+          const { error: e5 } = await onde1(r, { exame_tem: l.exame.tem, exame_valor: l.exame.valor });
+          if (e5) rel.erros.push(`${r.cliente}: ${erroSql(e5).message}`);
+          else rel.marcados++;
+        }
+        if (!l.situacao) continue;
         if (r.situacao === "respondeu" && l.situacao === "conferir") continue; // comentário depois de aderir não desfaz a adesão
         const { data: ok, error: e3 } = await db
           .from("ofertas_adesao")
@@ -478,7 +528,7 @@ async function avisarSemResposta(db: SupabaseClient, userId: string, camp: Campa
   const resp = new Map((await lerContas(db, userId)).map((c) => [c.id, c.responsavel ?? "Sem responsável"]));
   const mudos = alvo.filter((r) => r.situacao === "aguardando");
   const conferir = alvo.filter((r) => r.situacao === "conferir");
-  const txt = [`📣 *Adesão das ofertas: ${mesLongo(camp.mes)}*`];
+  const txt = [`📣 *Adesão das ofertas*`];
   if (mudos.length) {
     txt.push("", `⏳ *Sem resposta (${mudos.length})*`);
     const g = new Map<string, string[]>();

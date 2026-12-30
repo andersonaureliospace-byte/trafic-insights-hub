@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dadosAdesao, salvarConta } from "./adesao-server";
-import type { Escolha, Promo } from "./adesao";
+import type { Escolha, Exame, Promo } from "./adesao";
 
 const PREFIX = "adesao_link:";
 const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
@@ -20,6 +20,7 @@ export interface ContaLink {
   outras: string;
   prazos: string;
   observacao: string;
+  exame: Exame | null;
 }
 export interface DadosLink {
   mes: string;
@@ -56,14 +57,14 @@ async function donoDoLink(db: SupabaseClient, token: string): Promise<string | n
 export async function dadosDoLink(db: SupabaseClient, token: string): Promise<DadosLink | null> {
   const ownerId = await donoDoLink(db, token);
   if (!ownerId) return null;
-  const d = await dadosAdesao(db, ownerId, null, null);
+  const d = await dadosAdesao(db, ownerId, null);
   // Só o que a página precisa: nada de grupo de WhatsApp, mensagem ou quem respondeu.
   return {
     mes: d.mes,
     promos: d.campanha?.promos ?? [],
     contas: d.contas.map(({ id, nome, responsavel, propria, adesao: a }) => ({
       id, nome, responsavel: responsavel ?? "", propria, automatica: !!a?.automatica, situacao: a?.situacao ?? "aguardando", escolhas: a?.escolhas ?? {},
-      outras: a?.outras ?? "", prazos: a?.prazos ?? "", observacao: a?.observacao ?? "",
+      outras: a?.outras ?? "", prazos: a?.prazos ?? "", observacao: a?.observacao ?? "", exame: a?.exame ?? null,
     })),
   };
 }
@@ -71,7 +72,7 @@ export async function dadosDoLink(db: SupabaseClient, token: string): Promise<Da
 export async function salvarPeloLink(db: SupabaseClient, token: string, b: Record<string, unknown>): Promise<boolean> {
   const ownerId = await donoDoLink(db, token);
   if (!ownerId) return false;
-  const d = await dadosAdesao(db, ownerId, null, null);
+  const d = await dadosAdesao(db, ownerId, null);
   if (!d.campanha) throw new Error("Ainda não tem campanha aberta.");
   if (b.mes !== d.mes) throw new Error("A campanha mudou. Atualize a página.");
   const conta = d.contas.find((c) => c.id === String(b.conta ?? ""));
@@ -80,8 +81,10 @@ export async function salvarPeloLink(db: SupabaseClient, token: string, b: Recor
   const pedidas = b.escolhas && typeof b.escolhas === "object" ? (b.escolhas as Record<string, Escolha>) : null;
   const escolhas = pedidas ? Object.fromEntries(d.campanha.promos.map((p) => [p.id, pedidas[p.id]])) : undefined;
   if (escolhas && !Object.values(escolhas).every((v) => ["sim", "adaptada", "nao"].includes(v))) throw new Error("Marque todas as promoções.");
+  const ex = b.exame as Partial<Exame> | null | undefined;
+  const exame = ex && typeof ex === "object" ? { tem: ex.tem === true, valor: typeof ex.valor === "number" ? ex.valor : null } : undefined;
   // O nome é o que a pessoa escolheu na página; só vale se for um dos responsáveis.
   const quem = d.contas.find((c) => c.responsavel && c.responsavel === b.quem)?.responsavel;
-  await salvarConta(db, ownerId, d.mes, conta.id, { escolhas, outras: txt(b.outras), prazos: txt(b.prazos), observacao: txt(b.observacao) }, quem ? `${quem}, pelo link` : "alguém pelo link");
+  await salvarConta(db, ownerId, d.mes, conta.id, { escolhas, outras: txt(b.outras), prazos: txt(b.prazos), observacao: txt(b.observacao), exame }, quem ? `${quem}, pelo link` : "alguém pelo link");
   return true;
 }

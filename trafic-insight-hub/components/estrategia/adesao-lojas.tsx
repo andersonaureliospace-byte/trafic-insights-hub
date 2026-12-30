@@ -42,7 +42,7 @@ export function LojasProprias({ contas, onClose, onSalvar }: { contas: ContaAdes
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-white/10">
           <div>
             <h2 className="font-display text-lg font-bold">Lojas próprias <span className="font-sans text-sm font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{total}</span></h2>
-            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Entram como aderidas a todas as promoções, em todo mês, sem receber a pergunta. Nome terminado em &quot;- P&quot; já vem marcado.</p>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Entram como aderidas a todas as promoções, em toda campanha, sem receber a pergunta. Nome terminado em &quot;- P&quot; já vem marcado.</p>
           </div>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Fechar" className="h-9 w-9 shrink-0 rounded-lg text-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5">✕</button>
         </div>

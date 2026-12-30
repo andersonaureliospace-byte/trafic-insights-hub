@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LEMBRETE_PADRAO, mensagemPadrao, mesLongo, type Anexo, type Campanha, type ContaAdesao, type Promo } from "@/lib/estrategia/adesao";
+import { LEMBRETE_PADRAO, mensagemPadrao, type Anexo, type Campanha, type ContaAdesao, type Promo } from "@/lib/estrategia/adesao";
 import { Btn } from "./ui";
 
 // Dez/2026: Adesão → janela de envio. Três usos: campanha nova do mês, enviar pra quem ficou de fora e cobrar quem não
@@ -57,24 +57,19 @@ async function subirArquivo(file: File, onPct: (n: number) => void): Promise<Ane
 
 export function JanelaCampanha({
   modo,
-  mesInicial,
-  mesesLivres,
   campanha,
   contas,
   onClose,
   onEnviado,
 }: {
   modo: ModoEnvio;
-  mesInicial: string;
-  mesesLivres: string[];
   campanha: Campanha | null;
   contas: ContaAdesao[]; // só as que podem receber nesse modo
   onClose: () => void;
-  onEnviado: (mes: string, aviso: string) => void;
+  onEnviado: (aviso: string) => void;
 }) {
-  const [mes, setMes] = useState(mesInicial);
   const [promos, setPromos] = useState<Promo[]>(() => (modo === "nova" ? [1, 2, 3].map((n) => ({ id: `n${n}`, nome: "", detalhe: "" })) : (campanha?.promos ?? [])));
-  const [texto, setTexto] = useState<string | null>(modo === "nova" ? null : modo === "lembrete" ? LEMBRETE_PADRAO(mesInicial) : (campanha?.mensagem || null));
+  const [texto, setTexto] = useState<string | null>(modo === "nova" ? null : modo === "lembrete" ? LEMBRETE_PADRAO : (campanha?.mensagem || null));
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
   const [sel, setSel] = useState(() => new Set(contas.filter((c) => c.grupo && !c.propria).map((c) => c.id))); // loja própria já entra aderida: não precisa da pergunta
   const [busca, setBusca] = useState("");
@@ -94,7 +89,7 @@ export function JanelaCampanha({
   }, [onClose, enviando]);
 
   const validas = promos.filter((p) => p.nome.trim());
-  const mensagem = texto ?? mensagemPadrao(mes, promos);
+  const mensagem = texto ?? mensagemPadrao(promos);
   const semGrupo = contas.filter((c) => !c.grupo);
   const lista = useMemo(() => {
     const t = flat(busca).split(/\s+/).filter(Boolean);
@@ -149,10 +144,10 @@ export function JanelaCampanha({
       const contasSel = [...sel];
       const r = await postAdesao<{ grupos: number }>(
         modo === "lembrete"
-          ? { acao: "lembrar", mes, contas: contasSel, mensagem }
+          ? { acao: "lembrar", mes: campanha?.mes, contas: contasSel, mensagem }
           : {
               acao: "enviar",
-              mes,
+              ...(modo === "nova" ? { nova: true } : { mes: campanha?.mes }),
               promos: validas,
               mensagem,
               anexos: arquivos.map((a) => a.anexo),
@@ -162,7 +157,7 @@ export function JanelaCampanha({
             },
       );
       const g = `${r.grupos} ${r.grupos === 1 ? "grupo" : "grupos"}`;
-      onEnviado(mes, agendar ? `Agendado pra ${g}.` : `Enviando pra ${g}, um a cada 10 a 20 segundos.`);
+      onEnviado(agendar ? `Agendado pra ${g}.` : `Enviando pra ${g}, um a cada 10 a 20 segundos.`);
     } catch (e) {
       setErro((e as Error).message);
       setConfirmar(false);
@@ -170,7 +165,7 @@ export function JanelaCampanha({
     }
   }
 
-  const titulo = modo === "nova" ? "Nova campanha" : modo === "falta" ? `Enviar pra quem falta: ${mesLongo(mes)}` : `Cobrar resposta: ${mesLongo(mes)}`;
+  const titulo = modo === "nova" ? "Nova campanha" : modo === "falta" ? "Enviar pra quem falta" : "Cobrar resposta";
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" role="dialog" aria-modal="true" aria-label={titulo}>
       <div className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0D1830]">
@@ -183,12 +178,11 @@ export function JanelaCampanha({
           <div className="flex min-w-0 flex-col gap-5">
             {modo === "nova" ? (
               <>
-                <label className="block">
-                  <span className={rotulo}>Mês</span>
-                  <select value={mes} onChange={(e) => mudar(setMes)(e.target.value)} className={`${campo} h-10`}>
-                    {mesesLivres.map((m) => <option key={m} value={m}>{mesLongo(m)}</option>)}
-                  </select>
-                </label>
+                {campanha ? (
+                  <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+                    Uma campanha nova zera o quadro: as respostas e os exames de agora saem da tela, e o que ainda estiver na fila de envio é cancelado. Pra continuar a campanha atual, use &quot;Enviar pra quem falta&quot;.
+                  </p>
+                ) : null}
                 <div>
                   <span className={rotulo}>Promoções</span>
                   <div className="flex flex-col gap-2">
@@ -289,7 +283,7 @@ export function JanelaCampanha({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200 px-5 py-3 dark:border-white/10">
-          <Aviso>{erro ? <span className="text-red-600 dark:text-red-400">{erro}</span> : confirmar ? <b>A mensagem vai pra {nGrupos} {nGrupos === 1 ? "grupo de cliente" : "grupos de clientes"}. Confirma?</b> : null}</Aviso>
+          <Aviso>{erro ? <span className="text-red-600 dark:text-red-400">{erro}</span> : confirmar ? <b>A mensagem vai pra {nGrupos} {nGrupos === 1 ? "grupo de cliente" : "grupos de clientes"}. {modo === "nova" && campanha ? "O quadro atual vai zerar. " : ""}Confirma?</b> : null}</Aviso>
           {confirmar ? <Btn onClick={() => setConfirmar(false)} disabled={enviando}>Voltar</Btn> : null}
           <Btn primary onClick={() => void enviar()} disabled={enviando}>
             {enviando ? "Enviando…" : confirmar ? (agendar ? "Confirmar agendamento" : "Confirmar envio") : `${agendar ? "Agendar" : "Enviar"} pra ${nGrupos} ${nGrupos === 1 ? "grupo" : "grupos"}`}

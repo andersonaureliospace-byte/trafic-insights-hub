@@ -6,7 +6,7 @@ import { Btn } from "./ui";
 // Dez/2026: link externo pros gestores preencherem a adesão, sem login. Um link só, com todas as contas.
 type G = { nome: string; final: string | null };
 const ROTA = "/api/estrategia/adesao/link";
-const PADRAO = "Preciso que você marque quais das suas contas vão aderir à promoção do mês. É só abrir o link, escolher o seu nome e tocar na resposta de cada loja, salva sozinho.";
+const PADRAO = "Preciso que você marque quais das suas contas vão aderir à promoção e se têm exame, com o valor. É só abrir o link, escolher o seu nome e tocar na resposta de cada loja, salva sozinho.";
 const pedir = async (corpo?: Record<string, unknown>) => {
   const d = await fetch(ROTA, corpo ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) } : { cache: "no-store" }).then((r) => r.json());
   if (d.error) throw new Error(d.error);
@@ -73,7 +73,7 @@ export function LinkExterno({ onClose }: { onClose: () => void }) {
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-white/10">
           <div>
             <h2 className="font-display text-lg font-bold">Link pros gestores preencherem</h2>
-            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Abre sem login com todas as contas; cada um escolhe o nome e marca as suas. Serve pros próximos meses. Quem tiver o link consegue ver e marcar.</p>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Abre sem login com todas as contas; cada um escolhe o nome e marca as suas. Serve pras próximas campanhas. Quem tiver o link consegue ver e marcar.</p>
           </div>
           <button type="button" onClick={() => ref.current?.close()} aria-label="Fechar" className="h-9 w-9 shrink-0 rounded-lg text-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5">✕</button>
         </div>

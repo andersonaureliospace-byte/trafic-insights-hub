@@ -22,6 +22,7 @@ export interface Adesao {
   manual: boolean;
   marcado_por: string | null;
   lembrete_em: string | null;
+  exame: Exame | null;
   automatica?: boolean; // loja própria: aderida sem perguntar (não está gravado no banco, sai da marcação de loja própria)
 }
 export interface ContaAdesao {
@@ -39,7 +40,8 @@ export interface Anexo {
   bytes: number;
 }
 export interface Campanha {
-  mes: string; // AAAA-MM-01
+  mes: string; // código da campanha
+  created_at?: string;
   promos: Promo[];
   mensagem: string;
   anexos: Anexo[];
@@ -47,8 +49,6 @@ export interface Campanha {
 }
 export interface DadosAdesao {
   mes: string;
-  mesAtual: string;
-  meses: string[]; // meses com campanha
   campanha: Campanha | null;
   contas: ContaAdesao[];
   podeEnviar: boolean;
@@ -65,7 +65,7 @@ export function adesaoAutomatica(a: Adesao | null, promos: Promo[]): Adesao | nu
   if (!promos.length || a?.situacao === "respondeu") return a;
   const base: Adesao = a ?? {
     enviado_em: null, envio_erro: null, na_fila: false, situacao: "aguardando", escolhas: {}, outras: null, prazos: null, observacao: null,
-    respondeu_em: null, respondeu_por: null, manual: false, marcado_por: null, lembrete_em: null,
+    respondeu_em: null, respondeu_por: null, manual: false, marcado_por: null, lembrete_em: null, exame: null,
   };
   return { ...base, situacao: "respondeu", escolhas: Object.fromEntries(promos.map((p) => [p.id, "sim" as const])), automatica: true };
 }
@@ -105,20 +105,39 @@ export function statusDe(a: Adesao | null, promos: Promo[]): StatusId {
   return a.na_fila ? "na_fila" : "nao_enviado";
 }
 
-const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-export const nomeMes = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1] ?? mes;
-export const mesLongo = (mes: string) => `${nomeMes(mes).replace(/^./, (c) => c.toUpperCase())} de ${mes.slice(0, 4)}`;
-export const mesValido = (m: unknown): m is string => typeof m === "string" && /^20\d\d-(0[1-9]|1[0-2])-01$/.test(m);
-export function somaMes(mes: string, n: number): string {
-  const [y, m] = mes.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
-}
-export function mesAtualSP(now = new Date()): string {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  return `${p.slice(0, 7)}-01`;
+// 30/12/2026: a Adesão é UM quadro só. Cada campanha nova zera o quadro (não tem mais seletor de mês). As anteriores ficam
+// guardadas no banco, sem aparecer. A coluna `mes` virou só o código da campanha: uma data, sempre maior que a anterior.
+export const codigoValido = (m: unknown): m is string => typeof m === "string" && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(m);
+export function proximoCodigo(ultimo: string | null, now = new Date()): string {
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  if (!ultimo || hoje > ultimo) return hoje;
+  return new Date(Date.parse(`${ultimo}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
-export function mensagemPadrao(mes: string, promos: Promo[]): string {
+// Exame de vista da loja. valor null = tem, mas falta dizer quanto; 0 = grátis.
+export interface Exame {
+  tem: boolean;
+  valor: number | null;
+}
+export type ExameId = "valor" | "falta" | "nao" | "vazio";
+export const EXAMES: Array<{ id: ExameId; label: string }> = [
+  { id: "valor", label: "Tem, com valor" },
+  { id: "falta", label: "Tem, falta o valor" },
+  { id: "nao", label: "Não tem" },
+  { id: "vazio", label: "Não informado" },
+];
+export const exameDe = (e: Exame | null | undefined): ExameId => (!e ? "vazio" : !e.tem ? "nao" : e.valor == null ? "falta" : "valor");
+// "R$ 1.049,90", "49,9", "49.90" e "50" viram número. Fora de 0 a 9999 ou ilegível = null.
+export function lerValor(t: string): number | null {
+  let x = t.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(x)) return null;
+  x = x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x.replace(/\.(?=\d{3}(\D|$))/g, "");
+  const n = Number(x);
+  return Number.isFinite(n) && n >= 0 && n < 10_000 ? Math.round(n * 100) / 100 : null;
+}
+export const valorTexto = (v: number | null | undefined) => (v == null ? "" : v.toFixed(2).replace(".", ","));
+
+export function mensagemPadrao(promos: Promo[]): string {
   const lista = promos.filter((p) => p.nome.trim());
   const linhas = lista.map((p, i) => `*${i + 1}.* ${p.nome.trim()}${p.detalhe.trim() ? `: ${p.detalhe.trim()}` : ""}`);
   const pergunta =
@@ -128,14 +147,70 @@ export function mensagemPadrao(mes: string, promos: Promo[]): string {
   return [
     "Oi, pessoal. Tudo bem?",
     "",
-    `Estamos organizando as campanhas de *${nomeMes(mes)}* e já queremos deixar tudo pronto pra vocês.`,
+    "Estamos organizando as próximas campanhas e já queremos deixar tudo pronto pra vocês.",
     "",
     ...linhas,
     "",
     pergunta,
+    "E o exame de vista: a loja vai ter? Se sim, qual o valor?",
     "Se quiserem manter alguma campanha própria da loja, é só falar também.",
   ].join("\n");
 }
 
-export const LEMBRETE_PADRAO = (mes: string) =>
-  `Oi, pessoal. Passando pra confirmar as campanhas de *${nomeMes(mes)}*: a loja vai aderir?\n\nCom a resposta de vocês a gente já deixa tudo programado pra começar no prazo.`;
+export const LEMBRETE_PADRAO =
+  "Oi, pessoal. Passando pra confirmar as próximas campanhas: a loja vai aderir? E o exame de vista, vai ter? Qual o valor?\n\nCom a resposta de vocês a gente já deixa tudo programado pra começar no prazo.";
+
+// "IVS CAMPO GRANDE 03 - P" → "Campo Grande 03"; "IVS  LAPA - PR" → "Lapa PR"; "CA 02 - INSTITUTO VISÃO SOLIDÁRIA - ARAUCÁRIA" → "Araucária".
+export function nomeCurto(nome: string): string {
+  const base = nome
+    .replace(/^\s*CA\s*\d+\s*[-–—]\s*/i, "")
+    .replace(/^\s*(IVS|INSTITUTO VIS[ÃA]O SOLID[ÁA]RIA)\b\s*[-–—]?\s*/i, "")
+    .replace(/\s[-–—]\s*P\.?\s*$/i, "");
+  return base
+    .split(/\s+[-–—]\s+|\s+/)
+    .filter(Boolean)
+    .map((p, i, l) => {
+      if (/^(CPA|II|III|IV)$/i.test(p) || (i === l.length - 1 && i > 0 && /^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/i.test(p))) return p.toUpperCase();
+      const m = p.toLocaleLowerCase("pt-BR");
+      return i > 0 && /^(de|do|da|dos|das|e)$/.test(m) ? m : m.replace(/^\P{L}*\p{L}/u, (c) => c.toLocaleUpperCase("pt-BR"));
+    })
+    .join(" ") || nome;
+}
+
+export interface ContaResumo {
+  nome: string;
+  situacao: Situacao;
+  escolhas: Record<string, Escolha>;
+  exame: Exame | null;
+}
+// Mensagem pronta com a situação das lojas de um gestor (aderiram, aguardando, não vão aderir).
+export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame: boolean): string {
+  const exame = (c: ContaResumo) => {
+    const e = exameDe(c.exame);
+    if (!comExame || e === "vazio") return "";
+    return e === "nao" ? ", sem exame" : e === "falta" ? ", exame sem valor informado" : c.exame?.valor === 0 ? ", exame grátis" : `, exame R$ ${valorTexto(c.exame?.valor)}`;
+  };
+  const quais = (c: ContaResumo) => {
+    const dela = promos.filter((p) => aderiu(c.escolhas[p.id]));
+    return dela.length < promos.length ? ` (${dela.map((p) => p.nome).join(", ")})` : "";
+  };
+  const respondeu = contas.filter((c) => c.situacao === "respondeu");
+  const sim = respondeu.filter((c) => promos.some((p) => aderiu(c.escolhas[p.id])));
+  const lista = (l: ContaResumo[], f: (c: ContaResumo) => string) =>
+    l.length ? l.map((c) => `• ${nomeCurto(c.nome)}${f(c)}${exame(c)}`).sort((a, b) => a.localeCompare(b, "pt-BR")) : ["(nenhuma)"];
+  return [
+    `*PROMO ${promos.map((p) => p.nome.toUpperCase()).join(" / ")}*`,
+    "",
+    "✅ *Lojas que aderiram:*",
+    "",
+    ...lista(sim, quais),
+    "",
+    "⏳ *Aguardando retorno:*",
+    "",
+    ...lista(contas.filter((c) => c.situacao !== "respondeu"), () => ""),
+    "",
+    "❌ *Não irão aderir:*",
+    "",
+    ...lista(respondeu.filter((c) => !sim.includes(c)), () => ""),
+  ].join("\n");
+}

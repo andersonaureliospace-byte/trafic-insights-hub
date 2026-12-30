@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ORDEM_STATUS, aderiu, mesLongo, somaMes, statusDe, statusLabel,
-  type ContaAdesao, type DadosAdesao, type Escolha, type Promo, type StatusId,
+  EXAMES, ORDEM_STATUS, aderiu, exameDe, statusDe, statusLabel,
+  type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type ExameId, type Promo, type StatusId,
 } from "@/lib/estrategia/adesao";
+import { CampoExame } from "./adesao-exame";
 import { LinkExterno } from "./adesao-link";
 import { LojasProprias } from "./adesao-lojas";
 import { JanelaCampanha, postAdesao, type ModoEnvio } from "./adesao-campanha";
@@ -13,7 +14,7 @@ import { matchesResp } from "./use-carteira";
 import { Btn, Pill } from "./ui";
 
 // Dez/2026: Adesão das ofertas do mês. Quantas contas aderiram a cada promoção, quem não respondeu e a frase do cliente.
-// A IA marca sozinha; aqui dá pra corrigir. Cada mês é uma campanha: mês novo começa vazio, os antigos ficam no seletor.
+// A IA marca sozinha; aqui dá pra corrigir. É um quadro só: cada campanha nova zera tudo.
 
 const SEM_RESP = "Sem responsável";
 const TOM: Record<StatusId, "ok" | "warn" | "bad" | "info" | "off"> = {
@@ -31,6 +32,7 @@ const ESCOLHA: Record<Escolha, { label: string; cor: string }> = {
   adaptada: { label: "Adaptada", cor: "bg-blue-500/12 text-blue-700 dark:text-blue-300" },
   nao: { label: "Não", cor: "bg-red-500/12 text-red-700 dark:text-red-300" },
 };
+const COR_EXAME: Record<ExameId, string> = { valor: COR.ok, falta: COR.warn, nao: COR.bad, vazio: COR.off };
 const flat = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const pct = (n: number, t: number) => (t ? `${Math.round((n / t) * 100)}%` : "0%");
 const diaMes = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }) : "");
@@ -48,7 +50,6 @@ interface Filtro {
 
 export function AdesaoPage() {
   const { ui, role } = useEstr();
-  const [mes, setMes] = useState<string | null>(null); // null = o Hub escolhe
   const [dados, setDados] = useState<DadosAdesao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -62,16 +63,16 @@ export function AdesaoPage() {
 
   const carregar = useCallback(async () => {
     try {
-      const d = (await fetch(`/api/estrategia/adesao${mes ? `?mes=${mes}` : ""}`, { cache: "no-store" }).then((r) => r.json())) as DadosAdesao & { error?: string };
+      const d = (await fetch("/api/estrategia/adesao", { cache: "no-store" }).then((r) => r.json())) as DadosAdesao & { error?: string };
       if (d.error) throw new Error(d.error);
       setDados(d);
       setErro(null);
     } catch (e) {
       setErro((e as Error).message);
     }
-  }, [mes]);
+  }, []);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir e ao trocar o mês
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir
     void carregar();
   }, [carregar]);
 
@@ -85,7 +86,7 @@ export function AdesaoPage() {
   // 30/12/2026: com a tela aberta, lê os grupos a cada 1 minuto (o cliente responde e aparece aqui sem esperar a batida de
   // 15 min). A IA só é chamada quando tem mensagem nova. O gestor não lê: só recarrega.
   const mesAberto = dados?.mes;
-  const leSozinha = !!dados?.podeEnviar && !!mesAberto && mesAberto >= (dados?.mesAtual ?? "") && itens.some((i) => i.st === "sem_resposta" || (i.st === "conferir" && !!i.c.adesao?.enviado_em));
+  const leSozinha = !!dados?.podeEnviar && !!mesAberto && itens.some((i) => i.st === "sem_resposta" || (i.st === "conferir" && !!i.c.adesao?.enviado_em));
   const lendoRef = useRef(false);
   useEffect(() => {
     if (!esperando) return;
@@ -148,11 +149,8 @@ export function AdesaoPage() {
 
   const camp = dados?.campanha ?? null;
   const envia = !!dados?.podeEnviar;
-  const mesesLivres = dados ? [0, 1, 2].map((n) => somaMes(dados.mesAtual, n)).filter((m) => !dados.meses.includes(m)) : [];
-  const opcoes = dados ? [...new Set([dados.mes, dados.mesAtual, ...dados.meses])].sort().reverse() : [];
   const faltam = itens.filter((i) => i.st === "nao_enviado" && i.c.adesao?.situacao !== "respondeu");
   const mudos = itens.filter((i) => i.st === "sem_resposta" || (i.st === "conferir" && i.c.adesao?.enviado_em));
-  const emDia = !!dados && dados.mes >= dados.mesAtual;
   const contaAberta = itens.find((i) => i.c.id === aberta) ?? null;
   const receberam = itens.filter((i) => i.st !== "nao_enviado" && i.st !== "na_fila").length;
   const responderam = itens.filter((i) => i.c.adesao?.situacao === "respondeu" && !i.c.adesao.automatica).length;
@@ -160,15 +158,10 @@ export function AdesaoPage() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Adesão das ofertas" sub={camp ? [receberam - autos ? `${responderam} de ${receberam - autos} contas responderam` : "", autos ? `${autos} ${autos === 1 ? "loja própria aderida" : "lojas próprias aderidas"} no automático` : ""].filter(Boolean).join(", ") || undefined : undefined}>
-        {dados ? (
-          <select value={dados.mes} onChange={(e) => { setFiltro(null); setAberta(null); setMes(e.target.value); }} aria-label="Mês" className="h-10 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]">
-            {opcoes.map((m) => <option key={m} value={m}>{mesLongo(m)}</option>)}
-          </select>
-        ) : null}
+      <PageHeader title="Adesão das ofertas" sub={camp ? [camp.created_at ? `Campanha de ${diaMes(camp.created_at)}` : "", receberam - autos ? `${responderam} de ${receberam - autos} contas responderam` : "", autos ? `${autos} ${autos === 1 ? "loja própria aderida" : "lojas próprias aderidas"} no automático` : ""].filter(Boolean).join(", ") || undefined : undefined}>
         {envia ? <Btn onClick={() => setLink(true)}>Link externo</Btn> : null}
         {envia ? <Btn onClick={() => setLojas(true)}>Lojas próprias</Btn> : null}
-        {envia && mesesLivres.length ? <Btn primary onClick={() => setJanela("nova")}>Nova campanha</Btn> : null}
+        {envia ? <Btn primary onClick={() => setJanela("nova")}>Nova campanha</Btn> : null}
       </PageHeader>
 
       <div className="flex flex-col gap-4 px-4 pb-10 lg:px-6">
@@ -179,8 +172,8 @@ export function AdesaoPage() {
           erro ? null : <Vazio>Carregando…</Vazio>
         ) : !camp ? (
           <Vazio>
-            <p>{mesLongo(dados.mes)} ainda não tem campanha.</p>
-            {envia && mesesLivres.includes(dados.mes) ? <div className="mt-3"><Btn primary onClick={() => setJanela("nova")}>Criar campanha e enviar</Btn></div> : null}
+            <p>Ainda não tem campanha.</p>
+            {envia ? <div className="mt-3"><Btn primary onClick={() => setJanela("nova")}>Criar campanha e enviar</Btn></div> : null}
           </Vazio>
         ) : (
           <>
@@ -196,6 +189,11 @@ export function AdesaoPage() {
                   <Linha key={p.id} label={p.nome} n={itens.filter((i) => tem(i, p)).length} total={itens.length} cor={COR.ok} on={filtro?.key === `p:${p.id}`}
                     onClick={() => alternar({ key: `p:${p.id}`, label: p.nome, ok: (i) => tem(i, p) })} />
                 ))}
+                <h3 className="mt-3 mb-1 border-t border-zinc-200 pt-3 text-sm font-semibold dark:border-white/10">Exame de vista</h3>
+                {EXAMES.map((x) => (
+                  <Linha key={x.id} label={x.label} n={itens.filter((i) => exameDe(i.c.adesao?.exame) === x.id).length} total={itens.length} cor={COR_EXAME[x.id]} on={filtro?.key === `e:${x.id}`}
+                    onClick={() => alternar({ key: `e:${x.id}`, label: `Exame: ${x.label.toLowerCase()}`, ok: (i) => exameDe(i.c.adesao?.exame) === x.id })} />
+                ))}
               </Bloco>
               {role === "gestor" ? null : <Gestores itens={itens} filtro={filtro} onPick={alternar} />}
             </div>
@@ -205,7 +203,7 @@ export function AdesaoPage() {
                 <h2 className="mr-2 font-display text-lg font-bold">{filtro ? filtro.label : "Contas"} <span className="font-sans text-sm font-normal text-zinc-500 tabular-nums">{vis.length}</span></h2>
                 {filtro ? <Btn small onClick={() => setFiltro(null)}>Ver todas</Btn> : null}
                 <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar conta" aria-label="Pesquisar conta" className="h-9 w-44 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-white/10 dark:bg-[#14223F]" />
-                {envia && emDia ? (
+                {envia ? (
                   <div className="flex flex-wrap gap-2 md:ml-auto">
                     {mudos.length ? <Btn onClick={() => void lerAgora()} disabled={lendo}>{lendo ? "Lendo os grupos…" : "Ler respostas agora"}</Btn> : null}
                     {mudos.length ? <Btn onClick={() => setJanela("lembrete")}>Cobrar resposta ({mudos.length})</Btn> : null}
@@ -214,12 +212,13 @@ export function AdesaoPage() {
                 ) : null}
               </div>
               <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[1120px] text-left text-sm">
+                <table className="w-full min-w-[1220px] text-left text-sm">
                   <thead className="border-y border-zinc-200 text-xs text-zinc-500 dark:border-white/10 dark:text-zinc-400">
                     <tr>
                       <th className="px-5 py-2 font-medium">Conta</th>
                       <th className="px-3 py-2 font-medium">Status</th>
                       {promos.map((p) => <th key={p.id} className="max-w-36 px-3 py-2 font-medium">{p.nome}</th>)}
+                      <th className="px-3 py-2 font-medium">Exame</th>
                       <th className="px-3 py-2 font-medium">Outras campanhas</th>
                       <th className="px-3 py-2 font-medium">Prazos</th>
                       <th className="px-3 py-2 font-medium">Observação</th>
@@ -243,6 +242,7 @@ export function AdesaoPage() {
                             <CelulaPromo valor={c.adesao?.escolhas[p.id]} rotulo={`${p.nome}, ${c.nome}`} onChange={(v) => void salvar(c, { escolhas: { [p.id]: v } }).catch(() => {})} />
                           </td>
                         ))}
+                        <td className="px-3 py-2.5"><CampoExame exame={c.adesao?.exame ?? null} rotulo={c.nome} onChange={(exame) => void salvar(c, { exame }).catch(() => {})} /></td>
                         <td className="max-w-52 px-3 py-3 text-zinc-700 dark:text-zinc-300">{c.adesao?.outras}</td>
                         <td className="max-w-44 px-3 py-3 text-zinc-700 dark:text-zinc-300">{c.adesao?.prazos}</td>
                         <td className="max-w-72 px-3 py-3 text-zinc-700 dark:text-zinc-300"><span className="line-clamp-2" title={c.adesao?.observacao ?? undefined}>{c.adesao?.observacao}</span></td>
@@ -275,17 +275,15 @@ export function AdesaoPage() {
       {janela && dados ? (
         <JanelaCampanha
           modo={janela}
-          mesInicial={janela === "nova" ? (mesesLivres.includes(dados.mes) ? dados.mes : mesesLivres[0]) : dados.mes}
-          mesesLivres={mesesLivres}
           campanha={camp}
           contas={janela === "nova" ? dados.contas /* todas, mesmo com o filtro de responsável ligado */ : (janela === "falta" ? faltam : mudos).map((i) => i.c)}
           onClose={() => setJanela(null)}
-          onEnviado={(m, txt) => {
+          onEnviado={(txt) => {
             setJanela(null);
             setAviso(txt);
             setFiltro(null);
-            if (m === mes) void carregar();
-            else setMes(m);
+            setAberta(null);
+            void carregar();
           }}
         />
       ) : null}
@@ -384,6 +382,7 @@ function Painel({ item, promos, onClose, onSalvar }: { item: Item; promos: Promo
   const [outras, setOutras] = useState(a?.outras ?? "");
   const [prazos, setPrazos] = useState(a?.prazos ?? "");
   const [obs, setObs] = useState(a?.observacao ?? "");
+  const [exame, setExame] = useState<Exame | null>(a?.exame ?? null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -443,6 +442,10 @@ function Painel({ item, promos, onClose, onSalvar }: { item: Item; promos: Promo
               </div>
             ))}
           </div>
+          <div>
+            <div className="mb-2 text-sm font-medium">Exame de vista</div>
+            <CampoExame grande exame={exame} rotulo={c.nome} onChange={setExame} disabled={ocupado} />
+          </div>
           <label className="block text-sm font-medium">Outras campanhas<textarea rows={2} value={outras} onChange={(e) => setOutras(e.target.value)} className={`${campo} mt-1.5 font-normal`} /></label>
           <label className="block text-sm font-medium">Prazos e datas<input value={prazos} onChange={(e) => setPrazos(e.target.value)} className={`${campo} mt-1.5 font-normal`} /></label>
           <label className="block text-sm font-medium">O que o cliente respondeu<textarea rows={4} value={obs} onChange={(e) => setObs(e.target.value)} className={`${campo} mt-1.5 font-normal`} /></label>
@@ -450,7 +453,7 @@ function Painel({ item, promos, onClose, onSalvar }: { item: Item; promos: Promo
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 px-5 py-3 dark:border-white/10">
           {a?.manual && a.enviado_em ? <span className="mr-auto"><Btn onClick={() => void mandar({ soltar: true })} disabled={ocupado} title="Apaga a marcação e a IA volta a ler a resposta desse grupo">Devolver pra IA</Btn></span> : null}
           {confirmar && !completo ? <span className="text-xs text-zinc-500">Marque todas as promoções</span> : null}
-          <Btn primary disabled={ocupado || (confirmar && !completo)} onClick={() => void mandar({ outras, prazos, observacao: obs, ...(confirmar ? { escolhas: esc, situacao: "respondeu" } : {}) })}>
+          <Btn primary disabled={ocupado || (confirmar && !completo)} onClick={() => void mandar({ outras, prazos, observacao: obs, ...(exame?.tem !== a?.exame?.tem || exame?.valor !== a?.exame?.valor ? { exame } : {}), ...(confirmar ? { escolhas: esc, situacao: "respondeu" } : {}) })}>
             {ocupado ? "Salvando…" : "Salvar"}
           </Btn>
         </div>

@@ -3,21 +3,19 @@ import { canSee, getHubCtx } from "@/lib/hub-context";
 import { createServiceClient } from "@/lib/supabase/server";
 import { chainDisparos, runDisparos } from "@/lib/estrategia/disparos";
 import { conferirAdesao, dadosAdesao, enviarCampanha, enviarLembrete, salvarConta, salvarLojasProprias, type Edicao } from "@/lib/estrategia/adesao-server";
-import { mesAtualSP, mesValido, somaMes, type Anexo, type Promo } from "@/lib/estrategia/adesao";
+import { codigoValido, type Anexo, type Promo } from "@/lib/estrategia/adesao";
 
-// Dez/2026: Adesão das ofertas do mês.
-//   GET  ?mes=AAAA-MM-01              → campanha + contas (gestor: só as contas dele)
+// Dez/2026: Adesão das ofertas. Um quadro só: a campanha mais nova. `mes` é o código dela (ver lib/estrategia/adesao.ts).
+//   GET                               → campanha + contas (gestor: só as contas dele)
 //   POST { acao: "salvar", ... }      → marca/edita uma conta (gestor: só as dele)
 //   POST { acao: "lojas", mudancas }  → quais contas são lojas próprias (só o estrategista)
 //   POST { acao: "enviar" | "lembrar" | "conferir" } → só o estrategista
 export const maxDuration = 60;
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const ctx = await getHubCtx();
-    const mes = new URL(request.url).searchParams.get("mes");
-    if (mes && !mesValido(mes)) throw new Error("Mês inválido.");
-    return NextResponse.json(await dadosAdesao(ctx.db, ctx.ownerId, mes, ctx.allowed));
+    return NextResponse.json(await dadosAdesao(ctx.db, ctx.ownerId, ctx.allowed));
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }
@@ -29,8 +27,10 @@ export async function POST(request: Request) {
   try {
     const ctx = await getHubCtx();
     const b = (await request.json()) as Record<string, unknown>;
-    if (!mesValido(b.mes)) throw new Error("Mês inválido.");
-    const mes = b.mes;
+    // Só "campanha nova" e "lojas próprias" funcionam sem uma campanha no quadro.
+    const nova = b.acao === "enviar" && b.nova === true;
+    if (!nova && b.acao !== "lojas" && !codigoValido(b.mes)) throw new Error("Atualize a tela: a campanha mudou.");
+    const mes = String(b.mes ?? "");
 
     if (b.acao === "salvar") {
       const conta = String(b.conta ?? "");
@@ -69,8 +69,6 @@ export async function POST(request: Request) {
     }
 
     if (b.acao === "enviar") {
-      const atual = mesAtualSP();
-      if (mes < atual || mes > somaMes(atual, 2)) throw new Error("Escolha o mês atual ou um dos próximos dois.");
       const promos: Promo[] = (Array.isArray(b.promos) ? (b.promos as Array<Partial<Promo>>) : [])
         .map((p) => ({ nome: texto(p.nome, 80), detalhe: texto(p.detalhe, 300) }))
         .filter((p) => p.nome)
@@ -83,7 +81,7 @@ export async function POST(request: Request) {
       if (quando && !(quando.getTime() > Date.now() + 60_000)) throw new Error("Escolha um horário pelo menos 1 minuto pra frente.");
       const horas = Number(b.avisarHoras ?? 24);
       const r = await enviarCampanha(ctx.db, ctx.ownerId, {
-        mes,
+        mes: nova ? null : mes,
         promos,
         mensagem: texto(b.mensagem, 4000),
         anexos,
