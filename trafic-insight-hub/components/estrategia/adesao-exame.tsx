@@ -1,28 +1,28 @@
 "use client";
 
-import { lerValor, valorTexto, type Exame } from "@/lib/estrategia/adesao";
+import { exameDe, exameEscrito, lerExameEscrito, mesmoExame, type Exame } from "@/lib/estrategia/adesao";
 
 // Exame de vista da loja: tem (com o valor) ou não tem. `grande` = botões pra dedo (link externo e painel da conta).
-// O valor salva ao sair do campo ou no Enter; texto que não é número volta pro que estava.
+// Aceita um valor ou um texto livre. Salva ao sair do campo ou no Enter.
 export function CampoExame({ exame, rotulo, onChange, disabled, grande }: { exame: Exame | null; rotulo: string; onChange: (e: Exame | null) => void; disabled?: boolean; grande?: boolean }) {
-  const campo = exame?.tem ? (
+  const escrito = exameEscrito(exame);
+  const campo = exame?.tem || exame?.texto ? (
     <label className={`flex items-center gap-1.5 ${grande ? "mt-2 text-sm" : "mt-1 text-xs"}`}>
-      R$
+      {exame.texto ? null : "R$"}
       <input
-        key={`${exame.valor}`}
-        defaultValue={valorTexto(exame.valor)}
+        key={escrito}
+        defaultValue={escrito}
+        title={exame.texto ?? undefined}
         disabled={disabled}
-        inputMode="decimal"
-        placeholder={grande ? "valor do exame (0 = grátis)" : "valor"}
+        maxLength={300}
+        placeholder={grande ? "valor ou texto do exame (0 = grátis)" : "valor ou texto"}
         aria-label={`Valor do exame, ${rotulo}`}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         onBlur={(e) => {
-          const txt = e.currentTarget.value.trim();
-          const v = lerValor(txt);
-          if (txt && v == null) e.currentTarget.value = valorTexto(exame.valor);
-          else if (v !== exame.valor) onChange({ tem: true, valor: v });
+          const novo = lerExameEscrito(e.currentTarget.value) ?? { tem: true, valor: null };
+          if (!mesmoExame(novo, exame)) onChange(novo);
         }}
-        className={`rounded-lg border bg-white px-2 tabular-nums dark:bg-[#14223F] ${exame.valor == null ? "border-amber-500" : "border-zinc-300 dark:border-white/15"} ${grande ? "h-11 min-w-0 flex-1 text-base" : "h-7 w-20"}`}
+        className={`rounded-lg border bg-white px-2 dark:bg-[#14223F] ${exameDe(exame) === "falta" ? "border-amber-500" : "border-zinc-300 dark:border-white/15"} ${grande ? "h-11 min-w-0 flex-1 text-base" : exame.texto ? "h-7 w-40" : "h-7 w-24"}`}
       />
       {exame.valor === 0 ? "grátis" : null}
     </label>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  EXAMES, ORDEM_STATUS, aderiu, exameDe, statusDe, statusLabel,
+  EXAMES, NENHUMA, ORDEM_STATUS, aderiu, disseNao, exameDe, mesmoExame, statusDe, statusLabel, temOutra,
   type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type ExameId, type Promo, type StatusId,
 } from "@/lib/estrategia/adesao";
 import { CampoExame } from "./adesao-exame";
@@ -59,6 +59,7 @@ export function AdesaoPage() {
   const [janela, setJanela] = useState<ModoEnvio | null>(null);
   const [lendo, setLendo] = useState(false);
   const [lojas, setLojas] = useState(false);
+  const [perguntar, setPerguntar] = useState<string | null>(null); // conta que acabou de virar "Não": foca o campo da promoção
   const [link, setLink] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -129,6 +130,13 @@ export function AdesaoPage() {
     } finally {
       await carregar();
     }
+  }
+
+  function marcar(c: ContaAdesao, p: Promo, v: Escolha) {
+    const nao = disseNao({ ...Object.fromEntries(promos.map((x) => [x.id, c.adesao?.escolhas[x.id] ?? "sim"])), [p.id]: v } as Record<string, Escolha>);
+    setPerguntar(nao ? c.id : null);
+    // Voltou atrás no "Não": a promoção informada no lugar deixa de valer.
+    void salvar(c, { escolhas: { [p.id]: v }, ...(!nao && naoAderiu(c) && c.adesao?.outras ? { outras: "" } : {}) }).catch(() => {});
   }
 
   async function lerAgora() {
@@ -212,7 +220,7 @@ export function AdesaoPage() {
                 ) : null}
               </div>
               <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[1220px] text-left text-sm">
+                <table className="w-full min-w-[1300px] text-left text-sm">
                   <thead className="border-y border-zinc-200 text-xs text-zinc-500 dark:border-white/10 dark:text-zinc-400">
                     <tr>
                       <th className="px-5 py-2 font-medium">Conta</th>
@@ -239,11 +247,15 @@ export function AdesaoPage() {
                         </td>
                         {promos.map((p) => (
                           <td key={p.id} className="px-3 py-2.5">
-                            <CelulaPromo valor={c.adesao?.escolhas[p.id]} rotulo={`${p.nome}, ${c.nome}`} onChange={(v) => void salvar(c, { escolhas: { [p.id]: v } }).catch(() => {})} />
+                            <CelulaPromo valor={c.adesao?.escolhas[p.id]} rotulo={`${p.nome}, ${c.nome}`} onChange={(v) => marcar(c, p, v)} />
                           </td>
                         ))}
                         <td className="px-3 py-2.5"><CampoExame exame={c.adesao?.exame ?? null} rotulo={c.nome} onChange={(exame) => void salvar(c, { exame }).catch(() => {})} /></td>
-                        <td className="max-w-52 px-3 py-3 text-zinc-700 dark:text-zinc-300">{c.adesao?.outras}</td>
+                        <td className="min-w-56 max-w-72 px-3 py-2.5 text-zinc-700 dark:text-zinc-300">
+                          {naoAderiu(c) ? (
+                            <QualPromocao key={c.adesao?.outras ?? ""} valor={c.adesao?.outras ?? ""} conta={c.nome} foco={perguntar === c.id} onSalvar={(outras) => { setPerguntar(null); void salvar(c, { outras }).catch(() => {}); }} />
+                          ) : <span className="block pt-0.5">{c.adesao?.outras}</span>}
+                        </td>
                         <td className="max-w-44 px-3 py-3 text-zinc-700 dark:text-zinc-300">{c.adesao?.prazos}</td>
                         <td className="max-w-72 px-3 py-3 text-zinc-700 dark:text-zinc-300"><span className="line-clamp-2" title={c.adesao?.observacao ?? undefined}>{c.adesao?.observacao}</span></td>
                         <td className="px-5 py-3 whitespace-nowrap tabular-nums">{diaMes(c.adesao?.respondeu_em ?? null)}</td>
@@ -295,6 +307,31 @@ export function AdesaoPage() {
 const PESO: StatusId[] = ["conferir", "sem_resposta", "nao", "algumas", "outras", "todas_outras", "todas", "na_fila", "nao_enviado"];
 const peso = (s: StatusId) => PESO.indexOf(s);
 const tem = (i: Item, p: Promo) => i.c.adesao?.situacao === "respondeu" && aderiu(i.c.adesao.escolhas[p.id]);
+
+const naoAderiu = (c: ContaAdesao) => c.adesao?.situacao === "respondeu" && disseNao(c.adesao.escolhas);
+
+// Loja que disse "Não": qual promoção vai fazer no lugar, ou nenhuma. Salva ao sair do campo ou no Enter.
+function QualPromocao({ valor, conta, foco, onSalvar }: { valor: string; conta: string; foco: boolean; onSalvar: (t: string) => void }) {
+  const nenhuma = !!valor && !temOutra(valor);
+  return (
+    <div className="flex gap-1.5">
+      <input
+        autoFocus={foco}
+        defaultValue={nenhuma ? "" : valor}
+        placeholder={nenhuma ? "Nenhuma promoção" : "Qual promoção vai fazer?"}
+        aria-label={`Qual promoção vai fazer, ${conta}`}
+        maxLength={1000}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        onBlur={(e) => {
+          const t = e.currentTarget.value.trim();
+          if (t !== (nenhuma ? "" : valor)) onSalvar(t);
+        }}
+        className={`h-8 w-48 min-w-0 rounded-lg border bg-white px-2 text-sm dark:bg-[#14223F] ${valor ? "border-zinc-300 dark:border-white/15" : "border-amber-500"}`}
+      />
+      {valor ? null : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onSalvar(NENHUMA)} className="h-8 shrink-0 rounded-lg px-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5">Nenhuma</button>}
+    </div>
+  );
+}
 
 const Vazio = ({ children }: { children: ReactNode }) => (
   <div className="rounded-xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-white/10 dark:text-zinc-400">{children}</div>
@@ -453,7 +490,7 @@ function Painel({ item, promos, onClose, onSalvar }: { item: Item; promos: Promo
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 px-5 py-3 dark:border-white/10">
           {a?.manual && a.enviado_em ? <span className="mr-auto"><Btn onClick={() => void mandar({ soltar: true })} disabled={ocupado} title="Apaga a marcação e a IA volta a ler a resposta desse grupo">Devolver pra IA</Btn></span> : null}
           {confirmar && !completo ? <span className="text-xs text-zinc-500">Marque todas as promoções</span> : null}
-          <Btn primary disabled={ocupado || (confirmar && !completo)} onClick={() => void mandar({ outras, prazos, observacao: obs, ...(exame?.tem !== a?.exame?.tem || exame?.valor !== a?.exame?.valor ? { exame } : {}), ...(confirmar ? { escolhas: esc, situacao: "respondeu" } : {}) })}>
+          <Btn primary disabled={ocupado || (confirmar && !completo)} onClick={() => void mandar({ outras, prazos, observacao: obs, ...(mesmoExame(exame, a?.exame) ? {} : { exame }), ...(confirmar ? { escolhas: esc, situacao: "respondeu" } : {}) })}>
             {ocupado ? "Salvando…" : "Salvar"}
           </Btn>
         </div>

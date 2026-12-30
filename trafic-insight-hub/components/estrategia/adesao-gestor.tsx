@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { NENHUMA, aderiu, exameDe, lerValor, mensagemResumo, nomeCurto, temOutra, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
+import { NENHUMA, aderiu, disseNao, exameDe, exameEscrito, lerExameEscrito, mensagemResumo, mesmoExame, nomeCurto, temOutra, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
 import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 
 // Dez/2026: página do link externo da Adesão. Uma linha por loja: nome, Sim/Não e o exame. Salva a cada toque.
@@ -9,8 +9,6 @@ import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
 const dono = (c: ContaLink) => c.responsavel || SEM;
-// Marcou "Não" em tudo: precisa dizer qual promoção a loja vai fazer (ou "Nenhuma").
-const disseNao = (esc: Record<string, Escolha>) => Object.keys(esc).length > 0 && Object.values(esc).every((v) => v === "nao");
 // Loja pronta = promoção respondida (com qual, se foi "Não") e exame informado (com valor, ou "não tem").
 const pronta = (c: ContaLink) => c.situacao === "respondeu" && (!disseNao(c.escolhas) || !!c.outras.trim()) && ["valor", "nao"].includes(exameDe(c.exame));
 const botao = "h-10 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-400";
@@ -159,7 +157,7 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
           onClick={() => setAbre(abre === "exame" ? null : "exame")}
           className={`${botao} w-[5.75rem] shrink-0 tabular-nums ${ex === "falta" ? "bg-amber-500/20 text-amber-200" : ex === "vazio" ? apagado : "bg-blue-500/20 text-blue-100"}`}
         >
-          {ex === "vazio" ? "Exame" : ex === "nao" ? "Sem exame" : ex === "falta" ? "Valor?" : c.exame?.valor === 0 ? "Grátis" : `R$ ${valorTexto(c.exame?.valor)}`}
+          {ex === "vazio" ? "Exame" : ex === "nao" ? "Sem exame" : ex === "falta" ? "Valor?" : c.exame?.texto ? "Tem ✓" : c.exame?.valor === 0 ? "Grátis" : `R$ ${valorTexto(c.exame?.valor)}`}
         </button>
       </div>
       {uma ? null : promos.map((p) => (
@@ -168,6 +166,9 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
           <SimNao valor={esc[p.id]} rotulo={`${p.nome}, ${nome}`} onChange={(v) => marcar(p.id, v)} />
         </div>
       ))}
+      {c.exame?.texto && abre !== "exame" ? (
+        <button type="button" onClick={() => setAbre("exame")} className="min-h-8 w-full text-left text-sm break-words text-zinc-300">Exame: {c.exame.texto}</button>
+      ) : null}
       {nao && abre !== "qual" ? (
         <button type="button" onClick={() => setAbre("qual")} className={`min-h-8 text-left text-sm ${c.outras ? "text-zinc-300" : "text-amber-200"}`}>
           {!c.outras ? "Falta dizer qual promoção" : temOutra(c.outras) ? `Vai fazer: ${c.outras}` : "Não vai fazer promoção"}
@@ -217,24 +218,24 @@ function EditarQual({ outras, nome, onPronto }: { outras: string; nome: string; 
   );
 }
 
-// Valor, ou "Não tem". Digitar 0 vale como grátis. Sair do campo com um valor já salva.
+// Valor ou um texto ("grátis na compra dos óculos"), ou "Não tem". Sair do campo já salva.
 function EditarExame({ exame, nome, onPronto }: { exame: Exame | null; nome: string; onPronto: (e?: Exame) => void }) {
   return (
     <div className="flex gap-2 pt-1 pb-2">
       <input
         autoFocus
-        defaultValue={valorTexto(exame?.valor)}
-        inputMode="decimal"
-        placeholder="Valor (0 = grátis)"
-        aria-label={`Valor do exame, ${nome}`}
+        defaultValue={exameEscrito(exame)}
+        maxLength={300}
+        placeholder="Valor ou texto"
+        aria-label={`Exame, valor ou texto, ${nome}`}
         className={campo}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
           if (e.key === "Escape") onPronto();
         }}
         onBlur={(e) => {
-          const v = lerValor(e.currentTarget.value);
-          onPronto(v == null || (exame?.tem && exame.valor === v) ? undefined : { tem: true, valor: v });
+          const novo = lerExameEscrito(e.currentTarget.value);
+          onPronto(!novo || mesmoExame(novo, exame) ? undefined : novo);
         }}
       />
       <button type="button" onPointerDown={(e) => e.preventDefault() /* não tira o foco do campo antes do toque valer */} onMouseDown={(e) => e.preventDefault()} onClick={() => onPronto({ tem: false, valor: null })} className={`${botao} shrink-0 px-4 ${exame && !exame.tem ? "bg-blue-500/20 text-blue-100" : apagado}`}>Não tem</button>

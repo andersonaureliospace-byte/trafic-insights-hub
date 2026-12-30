@@ -82,7 +82,7 @@ export async function salvarPeloLink(db: SupabaseClient, token: string, b: Recor
   const escolhas = pedidas ? Object.fromEntries(d.campanha.promos.map((p) => [p.id, pedidas[p.id]])) : undefined;
   if (escolhas && !Object.values(escolhas).every((v) => ["sim", "adaptada", "nao"].includes(v))) throw new Error("Marque todas as promoções.");
   const ex = b.exame as Partial<Exame> | null | undefined;
-  const exame = ex && typeof ex === "object" ? { tem: ex.tem === true, valor: typeof ex.valor === "number" ? ex.valor : null } : undefined;
+  const exame = ex && typeof ex === "object" ? { tem: ex.tem === true, valor: typeof ex.valor === "number" ? ex.valor : null, texto: typeof ex.texto === "string" ? ex.texto : null } : undefined;
   // O nome é o que a pessoa escolheu na página; só vale se for um dos responsáveis.
   const quem = d.contas.find((c) => c.responsavel && c.responsavel === b.quem)?.responsavel;
   await salvarConta(db, ownerId, d.mes, conta.id, { escolhas, outras: txt(b.outras), prazos: txt(b.prazos), observacao: txt(b.observacao), exame }, quem ? `${quem}, pelo link` : "alguém pelo link");

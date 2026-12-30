@@ -40,9 +40,11 @@ interface Row {
   avisos: number;
   exame_tem?: boolean | null; // colunas do SQL 0071
   exame_valor?: number | string | null;
+  exame_texto?: string | null; // coluna do SQL 0072
 }
 
 function erroSql(e: { message: string }): Error {
+  if (/exame_texto/.test(e.message)) return new Error("Falta rodar o SQL 0072_adesao_exame_texto.sql no Supabase.");
   if (/exame_(tem|valor)/.test(e.message)) return new Error("Falta rodar o SQL 0071_adesao_exame.sql no Supabase.");
   return /ofertas_(campanhas|adesao)/.test(e.message) && /(does not exist|schema cache|find the table)/i.test(e.message)
     ? new Error("Falta rodar o SQL 0068_adesao_ofertas.sql no Supabase.")
@@ -172,7 +174,7 @@ export async function dadosAdesao(db: SupabaseClient, userId: string, allowed: S
             manual: r.manual,
             marcado_por: r.marcado_por,
             lembrete_em: r.lembrete_em,
-            exame: r.exame_tem == null ? null : { tem: r.exame_tem, valor: r.exame_valor == null ? null : Number(r.exame_valor) },
+            exame: r.exame_tem == null ? null : { tem: r.exame_tem, valor: r.exame_valor == null ? null : Number(r.exame_valor), texto: r.exame_texto ?? null },
           }
         : null;
       const propria = lojaPropria(c.nome, c.id, marcadas);
@@ -311,7 +313,10 @@ export async function salvarConta(db: SupabaseClient, userId: string, mes: strin
     if (e.exame !== undefined) {
       const v = e.exame?.tem && typeof e.exame.valor === "number" && e.exame.valor >= 0 && e.exame.valor < 10_000 ? Math.round(e.exame.valor * 100) / 100 : null;
       patch.exame_tem = e.exame ? e.exame.tem === true : null;
-      patch.exame_valor = v;
+      const texto = typeof e.exame?.texto === "string" ? e.exame.texto.trim().slice(0, 300) || null : null;
+      patch.exame_valor = texto ? null : v;
+      const antes = texto ? null : (await lerLinhas(db, userId, mes)).find((r) => r.ad_account_id === id)?.exame_texto;
+      if (texto || antes) patch.exame_texto = texto;
     }
     if (e.situacao || e.escolhas) {
       const ok = new Set(camp.promos.map((p) => p.id));
@@ -425,7 +430,7 @@ async function lerRespostas(db: SupabaseClient, userId: string, camp: Campanha, 
       for (const l of lidas) {
         const r = rows[l.conta];
         // O exame que alguém já preencheu não é trocado pela IA.
-        if (l.exame && (r.exame_tem == null || (r.exame_tem && r.exame_valor == null && l.exame.valor != null))) {
+        if (l.exame && (r.exame_tem == null || (r.exame_tem && r.exame_valor == null && !r.exame_texto && l.exame.valor != null))) {
           const { error: e5 } = await onde1(r, { exame_tem: l.exame.tem, exame_valor: l.exame.valor });
           if (e5) rel.erros.push(`${r.cliente}: ${erroSql(e5).message}`);
           else rel.marcados++;

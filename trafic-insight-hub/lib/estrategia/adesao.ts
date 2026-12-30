@@ -95,6 +95,9 @@ export const aderiu = (e: Escolha | undefined) => e === "sim" || e === "adaptada
 export const NENHUMA = "Nenhuma";
 export const temOutra = (t: string | null | undefined) => !!t?.trim() && !/^nenhuma\.?$/i.test(t.trim());
 
+// Marcou "Não" em tudo: precisa dizer qual promoção a loja vai fazer (ou "Nenhuma").
+export const disseNao = (esc: Record<string, Escolha>) => Object.keys(esc).length > 0 && Object.values(esc).every((v) => v === "nao");
+
 export function statusDe(a: Adesao | null, promos: Promo[]): StatusId {
   if (!a) return "nao_enviado";
   if (a.situacao === "conferir") return "conferir";
@@ -122,15 +125,17 @@ export function proximoCodigo(ultimo: string | null, now = new Date()): string {
 export interface Exame {
   tem: boolean;
   valor: number | null;
+  texto?: string | null; // o que foi escrito, quando não é só um valor ("grátis na compra dos óculos")
 }
 export type ExameId = "valor" | "falta" | "nao" | "vazio";
 export const EXAMES: Array<{ id: ExameId; label: string }> = [
-  { id: "valor", label: "Tem, com valor" },
+  { id: "valor", label: "Tem, informado" },
   { id: "falta", label: "Tem, falta o valor" },
   { id: "nao", label: "Não tem" },
   { id: "vazio", label: "Não informado" },
 ];
-export const exameDe = (e: Exame | null | undefined): ExameId => (!e ? "vazio" : !e.tem ? "nao" : e.valor == null ? "falta" : "valor");
+export const exameDe = (e: Exame | null | undefined): ExameId => (!e ? "vazio" : !e.tem ? "nao" : e.valor == null && !e.texto ? "falta" : "valor");
+export const mesmoExame = (a: Exame | null | undefined, b: Exame | null | undefined) => a?.tem === b?.tem && (a?.valor ?? null) === (b?.valor ?? null) && (a?.texto ?? null) === (b?.texto ?? null);
 // "R$ 1.049,90", "49,9", "49.90" e "50" viram número. Fora de 0 a 9999 ou ilegível = null.
 export function lerValor(t: string): number | null {
   let x = t.replace(/[^\d.,]/g, "");
@@ -139,6 +144,20 @@ export function lerValor(t: string): number | null {
   const n = Number(x);
   return Number.isFinite(n) && n >= 0 && n < 10_000 ? Math.round(n * 100) / 100 : null;
 }
+// O que a pessoa escreveu no campo do exame: só um valor vira número; o resto fica como texto. Vazio = null.
+export function lerExameEscrito(t: string): Exame | null {
+  const x = t.replace(/\s+/g, " ").trim().slice(0, 300);
+  if (!x) return null;
+  if (/^(r\$)?\s*\d[\d.,]*(\s*reais)?$/i.test(x)) {
+    const v = lerValor(x);
+    if (v != null) return { tem: true, valor: v, texto: null };
+  }
+  const f = x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/^(gratis|gratuito|gratuita)$/.test(f)) return { tem: true, valor: 0, texto: null };
+  if (/^(nao|nao tem|sem|sem exame|nao tem exame)$/.test(f)) return { tem: false, valor: null, texto: null };
+  return { tem: !/^(nao (tem|vai|temos|fazemos|faz|tera)|sem exame)\b/.test(f), valor: null, texto: x };
+}
+export const exameEscrito = (e: Exame | null | undefined) => e?.texto ?? (e?.tem ? valorTexto(e.valor) : "");
 export const valorTexto = (v: number | null | undefined) => (v == null ? "" : v.toFixed(2).replace(".", ","));
 
 export function mensagemPadrao(promos: Promo[]): string {
@@ -193,6 +212,7 @@ export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame:
   const exame = (c: ContaResumo) => {
     const e = exameDe(c.exame);
     if (!comExame || e === "vazio") return "";
+    if (c.exame?.texto) return `, exame: ${c.exame.texto}`;
     return e === "nao" ? ", sem exame" : e === "falta" ? ", exame sem valor informado" : c.exame?.valor === 0 ? ", exame grátis" : `, exame R$ ${valorTexto(c.exame?.valor)}`;
   };
   const quais = (c: ContaResumo) => {
