@@ -91,12 +91,16 @@ export function statusLabel(s: StatusId, nPromos: number): string {
 
 export const aderiu = (e: Escolha | undefined) => e === "sim" || e === "adaptada";
 
+// "Outras" com a palavra "Nenhuma" = perguntaram e a loja não vai fazer promoção nenhuma.
+export const NENHUMA = "Nenhuma";
+export const temOutra = (t: string | null | undefined) => !!t?.trim() && !/^nenhuma\.?$/i.test(t.trim());
+
 export function statusDe(a: Adesao | null, promos: Promo[]): StatusId {
   if (!a) return "nao_enviado";
   if (a.situacao === "conferir") return "conferir";
   if (a.situacao === "respondeu") {
     const n = promos.filter((p) => aderiu(a.escolhas[p.id])).length;
-    const outras = !!a.outras?.trim();
+    const outras = temOutra(a.outras);
     if (n === 0) return outras ? "outras" : "nao";
     if (n === promos.length) return outras ? "todas_outras" : "todas";
     return "algumas";
@@ -182,6 +186,7 @@ export interface ContaResumo {
   situacao: Situacao;
   escolhas: Record<string, Escolha>;
   exame: Exame | null;
+  outras?: string | null;
 }
 // Mensagem pronta com a situação das lojas de um gestor (aderiram, aguardando, não vão aderir).
 export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame: boolean): string {
@@ -211,6 +216,6 @@ export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame:
     "",
     "❌ *Não irão aderir:*",
     "",
-    ...lista(respondeu.filter((c) => !sim.includes(c)), () => ""),
+    ...lista(respondeu.filter((c) => !sim.includes(c)), (c) => (temOutra(c.outras) ? `: vai fazer ${c.outras?.trim()}` : "")),
   ].join("\n");
 }

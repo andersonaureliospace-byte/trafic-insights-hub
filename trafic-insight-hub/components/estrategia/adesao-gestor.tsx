@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { aderiu, exameDe, lerValor, mensagemResumo, nomeCurto, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
+import { NENHUMA, aderiu, exameDe, lerValor, mensagemResumo, nomeCurto, temOutra, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
 import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 
 // Dez/2026: página do link externo da Adesão. Uma linha por loja: nome, Sim/Não e o exame. Salva a cada toque.
@@ -9,8 +9,10 @@ import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
 const dono = (c: ContaLink) => c.responsavel || SEM;
-// Loja pronta = promoção respondida e exame informado (com valor, ou "não tem").
-const pronta = (c: ContaLink) => c.situacao === "respondeu" && ["valor", "nao"].includes(exameDe(c.exame));
+// Marcou "Não" em tudo: precisa dizer qual promoção a loja vai fazer (ou "Nenhuma").
+const disseNao = (esc: Record<string, Escolha>) => Object.keys(esc).length > 0 && Object.values(esc).every((v) => v === "nao");
+// Loja pronta = promoção respondida (com qual, se foi "Não") e exame informado (com valor, ou "não tem").
+const pronta = (c: ContaLink) => c.situacao === "respondeu" && (!disseNao(c.escolhas) || !!c.outras.trim()) && ["valor", "nao"].includes(exameDe(c.exame));
 const botao = "h-10 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-400";
 const apagado = "bg-white/[0.06] text-zinc-300 hover:bg-white/10";
 const campo = "h-10 w-full min-w-0 rounded-lg bg-white/[0.06] px-3 text-base text-zinc-100 placeholder:text-zinc-400 focus:outline-2 focus:outline-blue-400";
@@ -122,23 +124,27 @@ function SimNao({ valor, rotulo, onChange }: { valor: Escolha | undefined; rotul
   return (
     <span role="group" aria-label={rotulo} className="flex shrink-0 gap-1">
       <button type="button" aria-pressed={aderiu(valor)} onClick={() => !aderiu(valor) && onChange("sim")} className={`${botao} w-12 ${aderiu(valor) ? "bg-emerald-600 text-white" : apagado}`}>Sim</button>
-      <button type="button" aria-pressed={valor === "nao"} onClick={() => valor !== "nao" && onChange("nao")} className={`${botao} w-12 ${valor === "nao" ? "bg-red-600 text-white" : apagado}`}>Não</button>
+      <button type="button" aria-pressed={valor === "nao"} onClick={() => onChange("nao")} className={`${botao} w-12 ${valor === "nao" ? "bg-red-600 text-white" : apagado}`}>Não</button>
     </span>
   );
 }
 
 function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; erro?: string; onSalvar: (p: Partial<ContaLink>) => void }) {
   const [parcial, setParcial] = useState<Record<string, Escolha> | null>(null); // mais de uma promoção: só salva com todas marcadas
-  const [abre, setAbre] = useState<"exame" | "mais" | null>(null);
+  const [abre, setAbre] = useState<"exame" | "mais" | "qual" | null>(null);
   const esc = parcial ?? c.escolhas;
   const nome = nomeCurto(c.nome);
   const uma = promos.length === 1;
+  const nao = c.situacao === "respondeu" && !parcial && disseNao(esc);
   function marcar(id: string, v: Escolha) {
     const novo = { ...esc, [id]: v };
-    if (promos.every((p) => novo[p.id])) {
-      setParcial(null);
-      onSalvar({ escolhas: novo });
-    } else setParcial(novo);
+    if (!promos.every((p) => novo[p.id])) return setParcial(novo);
+    setParcial(null);
+    if (disseNao(novo)) setAbre("qual"); // tocar no "Não" de novo reabre a pergunta
+    else if (abre === "qual") setAbre(null);
+    if (esc[id] === v && c.situacao === "respondeu") return;
+    // Voltou atrás no "Não": a promoção informada no lugar deixa de valer.
+    onSalvar({ escolhas: novo, ...(nao && !disseNao(novo) && c.outras ? { outras: "" } : {}) });
   }
   const ex = exameDe(c.exame);
   return (
@@ -162,6 +168,12 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
           <SimNao valor={esc[p.id]} rotulo={`${p.nome}, ${nome}`} onChange={(v) => marcar(p.id, v)} />
         </div>
       ))}
+      {nao && abre !== "qual" ? (
+        <button type="button" onClick={() => setAbre("qual")} className={`min-h-8 text-left text-sm ${c.outras ? "text-zinc-300" : "text-amber-200"}`}>
+          {!c.outras ? "Falta dizer qual promoção" : temOutra(c.outras) ? `Vai fazer: ${c.outras}` : "Não vai fazer promoção"}
+        </button>
+      ) : null}
+      {abre === "qual" ? <EditarQual outras={c.outras} nome={nome} onPronto={(t) => { setAbre(null); if (t !== undefined && t !== c.outras) onSalvar({ outras: t }); }} /> : null}
       {c.situacao === "conferir" && !parcial && c.observacao ? <p className="text-sm text-amber-200">Cliente disse: {c.observacao}</p> : null}
       {erro ? <p role="alert" className="text-sm text-red-300">{erro}</p> : null}
       {abre === "exame" ? <EditarExame exame={c.exame} nome={nome} onPronto={(e) => { setAbre(null); if (e !== undefined) onSalvar({ exame: e }); }} /> : null}
@@ -173,13 +185,35 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
               Quer com alguma mudança{uma ? "" : `: ${p.nome}`}
             </label>
           ) : null)}
-          {([["outras", "Outra campanha da loja"], ["prazos", "Prazo ou data"], ["observacao", "O que o cliente respondeu"]] as const).map(([k, t]) => (
+          {([...(nao ? [] : [["outras", "Outra campanha da loja"] as const]), ["prazos", "Prazo ou data"], ["observacao", "O que o cliente respondeu"]] as Array<readonly ["outras" | "prazos" | "observacao", string]>).map(([k, t]) => (
             <input key={k} defaultValue={c[k]} placeholder={t} aria-label={`${t}, ${nome}`} maxLength={1000} className={campo} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               onBlur={(e) => e.currentTarget.value.trim() !== c[k] && onSalvar({ [k]: e.currentTarget.value.trim() })} />
           ))}
         </div>
       ) : null}
     </li>
+  );
+}
+
+// Qual promoção a loja vai fazer no lugar da campanha, ou "Nenhuma". Sair do campo já salva.
+function EditarQual({ outras, nome, onPronto }: { outras: string; nome: string; onPronto: (t?: string) => void }) {
+  return (
+    <div className="flex gap-2 pt-1 pb-2">
+      <input
+        autoFocus
+        defaultValue={temOutra(outras) ? outras : ""}
+        placeholder="Qual promoção vai fazer?"
+        aria-label={`Qual promoção vai fazer, ${nome}`}
+        maxLength={1000}
+        className={campo}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") onPronto();
+        }}
+        onBlur={(e) => onPronto(e.currentTarget.value.trim() || undefined)}
+      />
+      <button type="button" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => onPronto(NENHUMA)} className={`${botao} shrink-0 px-4 ${outras && !temOutra(outras) ? "bg-blue-500/20 text-blue-100" : apagado}`}>Nenhuma</button>
+    </div>
   );
 }
 
