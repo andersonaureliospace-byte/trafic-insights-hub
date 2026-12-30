@@ -9,8 +9,12 @@ import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
 const dono = (c: ContaLink) => c.responsavel || SEM;
-// Loja pronta = promoção respondida (com qual, se foi "Não") e exame informado (com valor, ou "não tem").
-const pronta = (c: ContaLink) => c.situacao === "respondeu" && (!disseNao(c.escolhas) || !!c.outras.trim()) && ["valor", "nao"].includes(exameDe(c.exame));
+// O que falta na loja: a resposta (com qual, se foi "Não"; com o que muda, se foi "Parcial") e o exame (com valor, ou "não tem").
+const FALTA = {
+  resposta: (c: ContaLink) => c.situacao !== "respondeu" || (disseNao(c.escolhas) && !c.outras.trim()) || (Object.values(c.escolhas).includes("adaptada") && !c.observacao.trim()),
+  exame: (c: ContaLink) => !["valor", "nao"].includes(exameDe(c.exame)),
+};
+const pronta = (c: ContaLink) => !FALTA.resposta(c) && !FALTA.exame(c);
 const botao = "h-10 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-400";
 const apagado = "bg-white/[0.06] text-zinc-300 hover:bg-white/10";
 const campo = "h-10 w-full min-w-0 rounded-lg bg-white/[0.06] px-3 text-base text-zinc-100 placeholder:text-zinc-400 focus:outline-2 focus:outline-blue-400";
@@ -20,7 +24,7 @@ export function AdesaoGestor({ token }: { token: string }) {
   const [erro, setErro] = useState<string | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [quem, setQuem] = useState(""); // "" = todas
-  const [soFaltam, setSoFaltam] = useState(false);
+  const [falta, setFalta] = useState<keyof typeof FALTA | null>(null); // mostra só as lojas sem resposta ou sem exame
   const [msg, setMsg] = useState(false);
   const api = `/api/public/adesao/${encodeURIComponent(token)}`;
 
@@ -91,17 +95,19 @@ export function AdesaoGestor({ token }: { token: string }) {
           </div>
           <div className="flex items-center justify-between gap-3 text-sm whitespace-nowrap">
             <span role="status" className="tabular-nums">{feitas} de {contas.length} prontas</span>
-            <span className="flex gap-4">
-              <button type="button" aria-pressed={soFaltam} onClick={() => setSoFaltam(!soFaltam)} className="min-h-9 font-medium text-blue-300">{soFaltam ? "Ver todas" : "Só faltando"}</button>
-              <button type="button" aria-expanded={msg} onClick={() => setMsg(!msg)} className="min-h-9 font-medium text-blue-300">{msg ? "Fechar" : "Mensagem pronta"}</button>
-            </span>
+            <button type="button" aria-expanded={msg} onClick={() => setMsg(!msg)} className="min-h-9 font-medium text-blue-300">{msg ? "Fechar" : "Mensagem pronta"}</button>
+          </div>
+          <div role="group" aria-label="Mostrar só" className="flex gap-1.5">
+            {([["resposta", "Falta resposta"], ["exame", "Falta exame"]] as const).map(([k, t]) => (
+              <button key={k} type="button" aria-pressed={falta === k} onClick={() => setFalta(falta === k ? null : k)} className={`${botao} px-3 whitespace-nowrap tabular-nums ${falta === k ? "bg-blue-600 text-white" : apagado}`}>{t} ({contas.filter(FALTA[k]).length})</button>
+            ))}
           </div>
         </div>
 
         {msg ? <Mensagens grupos={grupos} promos={dados.promos} /> : null}
 
         {grupos.map((g) => {
-          const vis = g.contas.filter((c) => !soFaltam || !pronta(c));
+          const vis = g.contas.filter((c) => !falta || FALTA[falta](c));
           if (!vis.length) return null;
           return (
             <section key={g.nome}>
@@ -112,7 +118,7 @@ export function AdesaoGestor({ token }: { token: string }) {
             </section>
           );
         })}
-        {soFaltam && feitas === contas.length ? <p className="py-10 text-center">Tudo pronto.</p> : null}
+        {falta && !contas.some(FALTA[falta]) ? <p className="py-10 text-center">{falta === "resposta" ? "Todas responderam." : "Todas com exame informado."}</p> : null}
       </div>
     </main>
   );
