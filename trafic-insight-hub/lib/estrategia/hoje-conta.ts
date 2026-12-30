@@ -16,6 +16,25 @@ type Row = {
 const FIELDS = "campaign_name,objective,spend,results,actions";
 const gastoDe = (rows: Array<{ spend?: string }>) => rows.reduce((t, r) => t + (Number(r.spend) || 0), 0);
 
+// Mesma régua pro dia e pro mês: gasto sem as campanhas de emprego; conversas sem [VAGA] nem objetivos fora do CPA.
+function somar(rows: Row[]): { spend: number; results: number } {
+  let spend = 0;
+  let results = 0;
+  for (const r of rows) {
+    if (isJobCampaign(r.campaign_name)) continue;
+    spend += r.spend ? Number(r.spend) : 0;
+    if (isVaga(r.campaign_name)) continue;
+    const lr = leadResultOf(r.results, r.actions);
+    // Dez/2026 (16/12): tráfego pro WhatsApp (resultado = conversas) CONTA; tráfego pro perfil/site (visita, clique) não.
+    // Antes a campanha de Tráfego saía inteira e contas como Rio Branco e Fortaleza apareciam "sem conversa".
+    const conversa = isMessagingConversationType(lr.type);
+    if (!conversa && r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) continue;
+    if (!conversa && isNonLeadResultType(lr.type)) continue;
+    if (lr.value != null) results += lr.value;
+  }
+  return { spend, results };
+}
+
 // dia = undefined → hoje; "YYYY-MM-DD" → aquele dia (usado só quando o backup ainda não tem ontem)
 export async function hojeDaConta(token: string, id: string, dia?: string): Promise<{ spend: number; results: number }> {
   const conta = `/act_${normAccountId(id)}`;
@@ -55,20 +74,19 @@ export async function hojeDaConta(token: string, id: string, dia?: string): Prom
     }
     if (gastoDe(rows) > 0) console.warn("hoje: a Meta respondeu zero no resumo e o gasto veio por outro caminho", id);
   }
-  let spend = 0;
-  let results = 0;
-  for (const r of rows) {
-    if (isJobCampaign(r.campaign_name)) continue;
-    spend += r.spend ? Number(r.spend) : 0;
-    if (isVaga(r.campaign_name)) continue;
-    const lr = leadResultOf(r.results, r.actions);
-    // Dez/2026 (16/12): tráfego pro WhatsApp (resultado = conversas) CONTA; tráfego pro perfil/site (visita, clique) não.
-    // Antes a campanha de Tráfego saía inteira e contas como Rio Branco e Fortaleza apareciam "sem conversa".
-    const conversa = isMessagingConversationType(lr.type);
-    if (!conversa && r.objective && EXCLUDED_OBJECTIVES.has(r.objective)) continue;
-    if (!conversa && isNonLeadResultType(lr.type)) continue;
-    if (lr.value != null) results += lr.value;
-  }
-  return { spend, results };
+  return somar(rows);
 }
 
+// Dez/2026: um período fechado inteiro (mês da Análise de performance), direto da Meta. O backup diário só guarda 40 dias:
+// lido no fim do mês seguinte, ele devolvia só os últimos dias do mês. Normalmente é 1 pedido por conta.
+export async function periodoDaConta(token: string, id: string, since: string, until: string): Promise<{ spend: number; results: number }> {
+  const conta = `/act_${normAccountId(id)}`;
+  const time_range = JSON.stringify({ since, until });
+  const rows = await metaGetAll<Row>(token, `${conta}/insights`, { fields: FIELDS, time_range, level: "adset", limit: "500", use_unified_attribution_setting: "true" });
+  if (gastoDe(rows) <= 0) {
+    // zero só vale se a conta inteira também disser zero
+    const total = gastoDe(await metaGetAll<{ spend?: string }>(token, `${conta}/insights`, { fields: "spend", time_range, level: "account" }));
+    if (total > 0) throw new Error(`A Meta não devolveu os conjuntos (a conta gastou R$ ${total.toFixed(2)})`);
+  }
+  return somar(rows);
+}

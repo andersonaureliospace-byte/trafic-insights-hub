@@ -1,4 +1,4 @@
-import { addDaysYmd, resolveRange, todayBrt } from "@/lib/meta/daily-range";
+import { addDaysYmd, resolveRange, todayBrt, type YmdRange } from "@/lib/meta/daily-range";
 
 // Etapa 132: períodos do Painel que existem com o MESMO significado no Gerenciador (aparece o nome do período lá);
 // os outros (ex.: "Últimos 3 dias + hoje") vão só com as datas.
@@ -31,7 +31,8 @@ export function registerAccountBusinesses(
 // Etapa 132: já abre (1) no MESMO período que o Painel está mostrando (`preset`, os mesmos ids do filtro de período —
 // datas em fuso de Brasília) e (2) com o filtro "nome da campanha NÃO contém 'vaga'" aplicado. Sem `preset` (ou um
 // período que não dá pra converter) abre em "Ontem". Etapa 194: abre na aba Anúncios, só com anúncios ativos.
-export function adsManagerUrl(accountId: string, preset?: string): string {
+// Dez/2026: `preset` também pode ser um período por datas (a Análise de performance abre no mês da apuração).
+export function adsManagerUrl(accountId: string, preset?: string | YmdRange): string {
   const numericId = accountId.replace(/^act_/, "");
   // Etapa 132b: com o Business Manager da conta na URL (igual ao link que o próprio Gerenciador gera) ele não precisa
   // redirecionar pra descobrir o negócio — e é nesse redirecionamento que o filtro "vaga" podia se perder.
@@ -41,7 +42,7 @@ export function adsManagerUrl(accountId: string, preset?: string): string {
   // Etapa 323: sem período (o padrão do Hub estratégico) abre nos últimos 2 dias + hoje (antes: Ontem).
   const key = preset && resolveRange(preset, today) ? preset : null;
   const range = key ? resolveRange(key, today)! : { since: addDaysYmd(today, -2), until: today };
-  const name = key ? ADS_MANAGER_PRESET_NAMES[key] : undefined;
+  const name = typeof key === "string" ? ADS_MANAGER_PRESET_NAMES[key] : undefined;
   const label = name ? `,${name}` : "";
   // Etapa 132c: no `date=` do Gerenciador o dia final é EXCLUSIVO (Ontem = 16 → "16_17"; Ontem e hoje = "16_18"). Sem
   // somar 1 dia, os períodos que acabam hoje abriam sem o dia de hoje.

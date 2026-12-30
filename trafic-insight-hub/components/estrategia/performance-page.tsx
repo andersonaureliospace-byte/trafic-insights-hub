@@ -2,37 +2,56 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/estrategia/shell";
-import { useCarteira, type Linha } from "@/components/estrategia/use-carteira";
+import { normId, useCarteira, type Linha } from "@/components/estrategia/use-carteira";
 import { Btn, Card, fmtBRL, Pill } from "@/components/estrategia/ui";
 import { AjudaCriterio, ManualBonificacao, type TopicoManual } from "@/components/estrategia/manual-bonificacao";
 import { CRITERIA, type Criterion } from "@/lib/estrategia/bonificacao";
 import { calendarSP } from "@/lib/estrategia/calc";
+import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
 
 type Avaliacao = { scores: Partial<Record<Criterion, number>>; errors: { leve: number; medio: number; grave: number; gravissimo: number }; disqualified: boolean; accountResults: Record<string, boolean>; awards: string[] };
 type Store = Record<string, Record<string, Avaliacao>>;
 // Etapa 363: cada mês salvo guarda uma FOTO dos números das contas (store["snap:AAAA-MM"]). Mês com foto mostra a foto;
 // só muda quando você clica em "Gerar nova apuração". Mês sem foto mostra os números ao vivo (mês passado sai do backup diário).
-type Row = { id: string; name: string; responsible: string | null; priority: string | null; cpaTarget: number | null; monthly: number | null; spend: number | null; results: number | null; parcial?: boolean };
-type Snap = { at: string; rows: Row[] };
+type Row = { id: string; name: string; responsible: string | null; priority: string | null; cpaTarget: number | null; monthly: number | null; spend: number | null; results: number | null };
+// mesInteiro: mês fechado lido inteiro da Meta. Foto de mês fechado sem isso foi tirada do backup de 40 dias e pode ter só um pedaço do mês.
+type Snap = { at: string; rows: Row[]; mesInteiro?: boolean };
+type Total = { spend: number; results: number };
+type MesFechado = { mes: string; totais: Record<string, Total>; faltam: number; erro: string | null };
 const snapKey = (m: string) => `snap:${m}`;
 const getSnap = (s: Store, m: string) => (s as unknown as Record<string, Snap | undefined>)[snapKey(m)] ?? null;
 const prevMonthOf = (m: string) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
 const monthLabel = (m: string) => new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" }).format(new Date(`${m}-15T12:00:00`));
-function liveRow(l: Linha, m: string, current: string): Row {
-  let spend: number | null = null;
-  let results: number | null = null;
-  let parcial = false;
-  if (m === current) {
-    if (l.nums) { spend = l.nums.month.spend; results = l.nums.month.results; }
-  } else if (l.daily) {
-    const pts = l.daily.filter((p) => p.date.startsWith(m));
-    if (pts.length) { spend = pts.reduce((a, p) => a + p.spend, 0); results = pts.reduce((a, p) => a + p.results, 0); }
-    parcial = !pts.some((p) => p.date === `${m}-01`);
+function liveRow(l: Linha, m: string, current: string, fechado: Record<string, Total> | null): Row {
+  const t = m === current ? l.nums?.month : fechado?.[normId(l.id)];
+  return { id: l.id, name: l.name, responsible: l.responsible ?? null, priority: l.priority ?? null, cpaTarget: l.cpaTarget ?? null, monthly: l.monthly ?? null, spend: t?.spend ?? null, results: t?.results ?? null };
+}
+// Mês fechado: a Meta responde o mês inteiro de cada conta, em lotes (fica guardado no servidor por 6 horas).
+async function buscarMes(mes: string, ids: string[], force: boolean): Promise<MesFechado> {
+  const out: MesFechado = { mes, totais: {}, faltam: 0, erro: null };
+  for (let i = 0; i < ids.length; i += 12) {
+    const lote = ids.slice(i, i + 12);
+    try {
+      const d = await fetch("/api/estrategia/performance/mes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mes, accountIds: lote, force }) }).then((x) => x.json());
+      if (d.error) throw new Error(d.error);
+      Object.assign(out.totais, d.totais);
+      out.faltam += (d.failed ?? []).length;
+      if (d.erro) out.erro = d.erro;
+    } catch (e) {
+      out.faltam += lote.length;
+      out.erro = (e as Error).message;
+    }
   }
-  return { id: l.id, name: l.name, responsible: l.responsible ?? null, priority: l.priority ?? null, cpaTarget: l.cpaTarget ?? null, monthly: l.monthly ?? null, spend, results, parcial };
+  return out;
 }
 const emptyEval = (): Avaliacao => ({ scores: {}, errors: { leve: 0, medio: 0, grave: 0, gravissimo: 0 }, disqualified: false, accountResults: {}, awards: [] });
 const norm = (n: string | null) => n?.trim() || "Sem gestor";
+// Link do Gerenciador no mesmo mês da apuração (o mês atual vai até hoje).
+const periodoDoMes = (m: string, current: string) => {
+  if (m === current) return "this_month";
+  const [y, mo] = m.split("-").map(Number);
+  return { since: `${m}-01`, until: `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0")}` };
+};
 const percent = (n: number) => `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(n)}%`;
 function scoreCarteira(perf: number): number {
   if (perf > 80) return 40;
@@ -54,6 +73,7 @@ export function PerformancePage() {
   const [month, setMonth] = useState(current);
   const [store, setStore] = useState<Store>({});
   const [saved, setSaved] = useState(false);
+  const [prefsOk, setPrefsOk] = useState(false); // só decide ler a Meta depois de saber se o mês já tem foto
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedManager, setSelectedManager] = useState("Todos");
@@ -67,6 +87,7 @@ export function PerformancePage() {
       if (d.error) throw new Error(d.error);
       const v = d.value && typeof d.value === "object" ? d.value as Store : {};
       setStore(v);
+      setPrefsOk(true);
       // mês novo ainda sem avaliação → abre no mês anterior salvo
       const prev = prevMonthOf(current);
       if (!v[current] && !getSnap(v, current) && (v[prev] || getSnap(v, prev))) setMonth(prev);
@@ -74,14 +95,26 @@ export function PerformancePage() {
   }, []);
 
   const snap = getSnap(store, month);
-  const liveRows = useMemo(() => (linhas ?? []).map((l) => liveRow(l, month, current)), [linhas, month, current]);
+  const [fechado, setFechado] = useState<MesFechado | null>(null);
+  const [lendoMes, setLendoMes] = useState(false);
+  const doMes = fechado?.mes === month ? fechado : null;
+  const liveRows = useMemo(() => (linhas ?? []).map((l) => liveRow(l, month, current, doMes?.totais ?? null)), [linhas, month, current, doMes]);
+  const ids = useMemo(() => (linhas ?? []).map((l) => normId(l.id)).sort().join(","), [linhas]);
+  // Mês fechado sem foto: lê o mês inteiro na Meta assim que a lista de contas chega.
+  const precisaLer = prefsOk && month !== current && !snap && !!ids && !doMes;
+  useEffect(() => {
+    if (!precisaLer) return;
+    let vivo = true;
+    void buscarMes(month, ids.split(","), false).then((d) => vivo && setFechado(d));
+    return () => { vivo = false; };
+  }, [precisaLer, month, ids]);
   const rows = snap ? snap.rows : liveRows;
   const monthOptions = useMemo(() => {
     const set = new Set<string>([current, prevMonthOf(current)]);
     for (const k of Object.keys(store)) { const m = k.replace(/^snap:/, ""); if (/^\d{4}-\d{2}$/.test(m)) set.add(m); }
     return [...set].sort().reverse();
   }, [store, current]);
-  const parcial = !snap && month !== current && liveRows.some((r) => r.parcial);
+  const parcial = !!snap && month !== current && !snap.mesInteiro; // foto antiga, com só um pedaço do mês
 
   const managers = useMemo(() => {
     const grouped = new Map<string, Row[]>();
@@ -145,16 +178,28 @@ export function PerformancePage() {
     update(manager, { accountResults });
   }
   // tira uma foto nova dos números de agora (precisa salvar depois)
-  function novaApuracao() {
+  async function novaApuracao() {
+    setLoadError(null);
+    let rows = liveRows;
+    if (month !== current) {
+      setLendoMes(true);
+      const d = await buscarMes(month, ids.split(",").filter(Boolean), true);
+      setLendoMes(false);
+      setFechado(d);
+      if (d.faltam) { setLoadError(`A apuração não foi trocada: a Meta não respondeu ${d.faltam} conta(s). ${d.erro ?? ""}`); return; }
+      rows = (linhas ?? []).map((l) => liveRow(l, month, current, d.totais));
+    }
     setSaved(false);
-    setStore((s) => ({ ...s, [snapKey(month)]: { at: new Date().toISOString(), rows: liveRows } } as unknown as Store));
+    setStore((s) => ({ ...s, [snapKey(month)]: { at: new Date().toISOString(), rows, mesInteiro: month !== current } } as unknown as Store));
   }
   async function save() {
     setSaving(true); setLoadError(null);
+    // Mês fechado só congela com todas as contas lidas; até lá salva as notas, sem a foto.
+    const podeCongelar = month === current ? liveRows.length > 0 : !!doMes && !doMes.faltam;
     try {
       // primeira vez salvando o mês → congela os números junto
-      const value = snap ? store : ({ ...store, [snapKey(month)]: { at: new Date().toISOString(), rows: liveRows } } as unknown as Store);
-      if (!snap) setStore(value);
+      const value = snap || !podeCongelar ? store : ({ ...store, [snapKey(month)]: { at: new Date().toISOString(), rows: liveRows, mesInteiro: month !== current } } as unknown as Store);
+      if (!snap && podeCongelar) setStore(value);
       const response = await fetch("/api/estrategia/performance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
       const data = await response.json();
       if (!response.ok || data.error) throw new Error(data.error ?? "Não foi possível salvar.");
@@ -168,23 +213,26 @@ export function PerformancePage() {
       <select aria-label="Mês da apuração" value={month} onChange={(e) => { setMonth(e.target.value); setSaved(false); }} className="h-8 rounded-lg border border-zinc-300 bg-white px-2 text-sm capitalize dark:border-white/10 dark:bg-[#14223F]">
         {monthOptions.map((m) => <option key={m} value={m}>{monthLabel(m)}{getSnap(store, m) ? " · salva" : ""}</option>)}
       </select>
-      {snap ? <Btn onClick={novaApuracao} disabled={loading || !linhas}>Gerar nova apuração</Btn> : <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>}
+      {snap || month !== current ? <Btn onClick={() => void novaApuracao()} disabled={loading || !linhas || lendoMes || precisaLer}>{lendoMes || precisaLer ? "Lendo o mês na Meta…" : "Gerar nova apuração"}</Btn> : <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>}
       <Btn onClick={() => setManual({ topico: "carteira" })}>Manual de bonificação</Btn>
       <Btn onClick={buildSummary}>Gerar resumo</Btn>
       <Btn onClick={() => void save()} primary disabled={saving}>{saving ? "Salvando…" : saved ? "Salvo ✓" : "Salvar avaliação"}</Btn>
     </PageHeader>
     <div className="space-y-5 p-4 lg:p-6">
+      {loadError ? <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">{loadError}</p> : null}
       <Card className="p-4">
         <h2 className="font-semibold">Performance automática por conta</h2>
         <p className="mt-1 text-xs text-zinc-500">A conta só bate a meta quando cumpre as duas condições: CPA menos de R$ 1,50 acima do alvo e investimento a menos de R$ 100 da meta mensal. Deixe o resultado em Automático; ajuste manualmente somente se precisar corrigir a apuração.</p>
         <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Selecionar gestor">
           {["Todos", ...managers.map((m) => m.name)].map((name) => <button key={name} role="tab" aria-selected={selectedManager === name} onClick={() => setSelectedManager(name)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${selectedManager === name ? "bg-blue-600 text-white" : "border border-zinc-300 text-zinc-600 dark:border-white/10 dark:text-zinc-300"}`}>{name}{name !== "Todos" ? ` · ${managers.find((m) => m.name === name)?.eligible.length ?? 0}` : ""}</button>)}
         </div>
-        <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${snap ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200"}`}>
-          {snap
+        <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${snap && !parcial ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-200"}`}>
+          {parcial && snap
+            ? `Esta apuração, de ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(snap.at))}, pode ter só um pedaço do mês. Clique em "Gerar nova apuração" pra ler o mês inteiro na Meta e depois em "Salvar avaliação".`
+            : snap
             ? `Apuração salva em ${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(snap.at))} — os números ficam congelados. Clique em "Gerar nova apuração" só se quiser refazer com os dados de agora.`
-            : `Números ao vivo${month !== current ? " (mês fechado, do backup diário; CPA ideal e meta são os de hoje)" : ""}. Ao clicar em "Salvar avaliação", os números ficam congelados.`}
-          {parcial ? " Atenção: o backup não tem o mês inteiro pra algumas contas." : ""}
+            : precisaLer ? `Lendo ${monthLabel(month)} inteiro na Meta…` : `Números ${month !== current ? "do mês inteiro, direto da Meta (CPA ideal e meta são os de hoje)" : "ao vivo"}. Ao clicar em "Salvar avaliação", os números ficam congelados.`}
+          {!snap && doMes?.faltam ? ` Atenção: a Meta não respondeu ${doMes.faltam} conta(s), que ficaram fora do cálculo. Clique em "Gerar nova apuração" daqui a alguns minutos.` : ""}
         </p>
         {loading && !linhas && !snap ? <p className="mt-4 text-sm text-zinc-500">Carregando contas e resultados do mês…</p> : null}
         {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
@@ -202,7 +250,7 @@ export function PerformancePage() {
               const yellow = !hit && shortfall != null && shortfall >= 100 && shortfall <= 200;
               const rowClass = yellow ? "bg-amber-50/80 dark:bg-amber-950/25" : "";
               return <tr key={l.id} className={`border-b border-zinc-100 dark:border-white/5 ${rowClass}`}>
-                <td className="px-3 py-2">{norm(l.responsible)}</td><td className="px-3 py-2 font-medium">{l.name}</td>
+                <td className="px-3 py-2">{norm(l.responsible)}</td><td className="px-3 py-2 font-medium"><a href={adsManagerUrl(l.id, periodoDoMes(month, current))} target="_blank" rel="noopener noreferrer" title="Abrir no Gerenciador de Anúncios" aria-label={`Abrir ${l.name} no Gerenciador de Anúncios`} className="text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300">{l.name} <span aria-hidden="true">↗</span></a></td>
                 <td className="px-3 py-2">{cpa === Infinity ? "Sem conversões" : fmtBRL(cpa)} <span className="text-zinc-400">/ &lt; {fmtBRL(l.cpaTarget == null ? null : l.cpaTarget + 1.5)}</span></td>
                 <td className="px-3 py-2">{fmtBRL(spend)} <span className="text-zinc-400">/ {fmtBRL(l.monthly)}</span></td>
                 <td className="px-3 py-2">
@@ -239,7 +287,6 @@ export function PerformancePage() {
         <div className="border-b border-zinc-200 p-4 dark:border-white/10"><h2 className="font-semibold">Classificação do mês</h2><p className="mt-1 text-xs text-zinc-500">Pontuação final = soma dos cinco critérios menos os erros.</p></div>
         <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead className="text-xs text-zinc-500"><tr>{["Posição", "Gestor", "Pontuação"].map((x) => <th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr></thead><tbody>{managers.map((m) => { const i = ranked.indexOf(m); return <tr key={m.name} className="border-t border-zinc-100 dark:border-white/5"><td className="px-4 py-3">{m.value.disqualified ? "Desclassificado" : !m.complete ? "Incompleto" : i >= 0 && i < 3 ? `Top ${i + 1}` : "—"}</td><td className="px-4 py-3 font-medium">{m.name}</td><td className="px-4 py-3">{m.points} pts</td></tr>; })}</tbody></table></div>
       </Card>
-      {loadError ? <p className="text-sm text-red-600">{loadError}</p> : null}
       {saved ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">Avaliação de {month} salva.</p> : null}
       {manual ? (
         <ManualBonificacao
