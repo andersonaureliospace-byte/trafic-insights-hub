@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/estrategia/shell";
 import { normId, useCarteira, type Linha } from "@/components/estrategia/use-carteira";
 import { Btn, Card, fmtBRL, Pill } from "@/components/estrategia/ui";
 import { AjudaCriterio, ManualBonificacao, type TopicoManual } from "@/components/estrategia/manual-bonificacao";
+import { EnviarResultado } from "@/components/estrategia/enviar-resultado";
+import type { ResultadoGestor } from "@/lib/estrategia/resultado-gestor";
 import { CRITERIA, type Criterion } from "@/lib/estrategia/bonificacao";
 import { calendarSP } from "@/lib/estrategia/calc";
 import { adsManagerUrl } from "@/lib/meta/ads-manager-link";
@@ -80,6 +82,7 @@ export function PerformancePage() {
   const [summaryText, setSummaryText] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [envio, setEnvio] = useState<Array<{ r: ResultadoGestor; completo: boolean }> | null>(null);
   const [manual, setManual] = useState<{ topico: TopicoManual; gestor?: string } | null>(null);
 
   useEffect(() => {
@@ -192,7 +195,26 @@ export function PerformancePage() {
     setSaved(false);
     setStore((s) => ({ ...s, [snapKey(month)]: { at: new Date().toISOString(), rows, mesInteiro: month !== current } } as unknown as Store));
   }
-  async function save() {
+  // Resultado do mês no WhatsApp de cada gestor: salva a avaliação (congela os números) e abre a conferência.
+  async function abrirEnvio() {
+    if (parcial) { setLoadError('Esta apuração pode ter só um pedaço do mês. Clique em "Gerar nova apuração" antes de enviar pros gestores.'); return; }
+    if (!snap && month !== current && (!doMes || doMes.faltam)) { setLoadError("Ainda faltam contas pra ler na Meta. Gere a apuração de novo antes de enviar."); return; }
+    if (!(await save())) return;
+    const parcialAte = month === current ? calendarSP().today : null;
+    setEnvio(visibleManagers.filter((m) => m.name !== "Sem gestor" && m.eligible.length).map((m) => ({
+      completo: m.complete,
+      r: {
+        gestor: m.name, mes: month, parcialAte, bateram: m.achieved, total: m.eligible.length, percentual: m.perf, erros: m.value.errors, desclassificado: m.value.disqualified, pontos: m.points,
+        criterios: CRITERIA.map((c) => ({ titulo: c.title, max: c.weight, pontos: m.value.scores[c.id] ?? null, nivel: c.options.find((o) => o.points === m.value.scores[c.id])?.label ?? null })),
+        contas: m.eligible.map((l) => {
+          const cpa = actualCpa(l), gasto = l.spend ?? 0, cpaIdeal = l.cpaTarget ?? 0, verba = l.monthly ?? 0;
+          const manual = m.value.accountResults[l.id];
+          return { nome: l.name, cpa: cpa === Infinity ? null : cpa, cpaIdeal, gasto, verba, okCpa: cpa != null && cpa < cpaIdeal + 1.5, okInvest: Math.abs(gasto - verba) < 100, bateu: manual ?? accountOnTarget(l), manual: manual != null && manual !== accountOnTarget(l) };
+        }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+      },
+    })));
+  }
+  async function save(): Promise<boolean> {
     setSaving(true); setLoadError(null);
     // Mês fechado só congela com todas as contas lidas; até lá salva as notas, sem a foto.
     const podeCongelar = month === current ? liveRows.length > 0 : !!doMes && !doMes.faltam;
@@ -204,7 +226,8 @@ export function PerformancePage() {
       const data = await response.json();
       if (!response.ok || data.error) throw new Error(data.error ?? "Não foi possível salvar.");
       setSaved(true);
-    } catch (e) { setLoadError((e as Error).message); }
+      return true;
+    } catch (e) { setLoadError((e as Error).message); return false; }
     finally { setSaving(false); }
   }
 
@@ -216,6 +239,7 @@ export function PerformancePage() {
       {snap || month !== current ? <Btn onClick={() => void novaApuracao()} disabled={loading || !linhas || lendoMes || precisaLer}>{lendoMes || precisaLer ? "Lendo o mês na Meta…" : "Gerar nova apuração"}</Btn> : <Btn onClick={() => void reload(true)} disabled={loading}>↻ Atualizar carteira</Btn>}
       <Btn onClick={() => setManual({ topico: "carteira" })}>Manual de bonificação</Btn>
       <Btn onClick={buildSummary}>Gerar resumo</Btn>
+      <Btn onClick={() => void abrirEnvio()} disabled={saving || lendoMes || precisaLer || !managers.length}>Enviar pros gestores</Btn>
       <Btn onClick={() => void save()} primary disabled={saving}>{saving ? "Salvando…" : saved ? "Salvo ✓" : "Salvar avaliação"}</Btn>
     </PageHeader>
     <div className="space-y-5 p-4 lg:p-6">
@@ -288,6 +312,7 @@ export function PerformancePage() {
         <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-sm"><thead className="text-xs text-zinc-500"><tr>{["Posição", "Gestor", "Pontuação"].map((x) => <th key={x} className="px-4 py-3 font-medium">{x}</th>)}</tr></thead><tbody>{managers.map((m) => { const i = ranked.indexOf(m); return <tr key={m.name} className="border-t border-zinc-100 dark:border-white/5"><td className="px-4 py-3">{m.value.disqualified ? "Desclassificado" : !m.complete ? "Incompleto" : i >= 0 && i < 3 ? `Top ${i + 1}` : "—"}</td><td className="px-4 py-3 font-medium">{m.name}</td><td className="px-4 py-3">{m.points} pts</td></tr>; })}</tbody></table></div>
       </Card>
       {saved ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">Avaliação de {month} salva.</p> : null}
+      {envio ? <EnviarResultado itens={envio} titulo={monthLabel(month)} onClose={() => setEnvio(null)} /> : null}
       {manual ? (
         <ManualBonificacao
           topico={manual.topico}
