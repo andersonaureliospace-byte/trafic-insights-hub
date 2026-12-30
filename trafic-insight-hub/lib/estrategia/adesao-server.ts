@@ -9,7 +9,7 @@ import { loadConfig } from "@/lib/estrategia/auditorias/run";
 import { loadGestorNumbers, toWhats } from "@/lib/estrategia/auditorias/gestores";
 import { requireWhatsappInstance } from "@/lib/whatsapp/instance";
 import { sendText } from "@/lib/whatsapp/client";
-import { LOJAS_PROPRIAS_KEY, adesaoAutomatica, lojaPropria, nomeDePropria, proximoCodigo, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type Promo, type Situacao } from "./adesao";
+import { LOJAS_PROPRIAS_KEY, adesaoAutomatica, lojaPropria, nomeDePropria, obsDaEquipe, proximoCodigo, type Adesao, type Anexo, type Campanha, type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type Promo, type Situacao } from "./adesao";
 import { SISTEMA, falaDePromo, interpretar, montarPergunta, pareceSim, temConteudo, type MsgGrupo } from "./adesao-leitura";
 
 const normId = (id: string) => String(id ?? "").replace(/^act_/, "");
@@ -368,6 +368,9 @@ export async function conferirAdesao(db: SupabaseClient, userId: string, opts: {
   return rel;
 }
 
+// Observação que a equipe escreveu antes de o cliente responder não é apagada pela frase dele.
+const juntar = (r: Row, frase: string) => (r.situacao === "aguardando" && obsDaEquipe(r.observacao) ? `${obsDaEquipe(r.observacao)} / ${frase}` : frase);
+
 async function lerRespostas(db: SupabaseClient, userId: string, camp: Campanha, linhas: Row[], fim: number, rel: RelatorioAdesao): Promise<void> {
   const grupos = new Map<string, Row[]>();
   for (const r of linhas) {
@@ -423,7 +426,7 @@ async function lerRespostas(db: SupabaseClient, userId: string, camp: Campanha, 
       const sim = msgs.find((m) => m.cliente && pareceSim(m.texto));
       for (const [i, r] of rows.entries()) {
         if (!sim || r.situacao !== "aguardando" || lidas.some((l) => l.conta === i && l.situacao)) continue;
-        const { error: e4 } = await onde1(r, { situacao: "conferir", observacao: `"${sim.texto.trim().slice(0, 300)}"`, respondeu_em: sim.ts, respondeu_por: sim.nome, avisado_em: null, avisos: 0 }).eq("manual", false);
+        const { error: e4 } = await onde1(r, { situacao: "conferir", observacao: juntar(r, `"${sim.texto.trim().slice(0, 300)}"`), respondeu_em: sim.ts, respondeu_por: sim.nome, avisado_em: null, avisos: 0 }).eq("manual", false);
         if (e4) throw new Error(e4.message);
         rel.marcados++;
       }
@@ -444,7 +447,7 @@ async function lerRespostas(db: SupabaseClient, userId: string, camp: Campanha, 
             escolhas: l.escolhas,
             outras: l.outras,
             prazos: l.prazos ?? r.prazos,
-            observacao: l.observacao,
+            observacao: juntar(r, l.observacao),
             respondeu_em: l.respondeu_em,
             respondeu_por: l.respondeu_por,
             updated_at: new Date().toISOString(),

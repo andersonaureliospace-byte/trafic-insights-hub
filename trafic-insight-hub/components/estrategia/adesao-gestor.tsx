@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { NENHUMA, aderiu, disseNao, exameDe, exameEscrito, lerExameEscrito, mensagemResumo, mesmoExame, nomeCurto, temOutra, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
+import { NENHUMA, disseNao, exameDe, exameEscrito, lerExameEscrito, mensagemResumo, mesmoExame, nomeCurto, obsDaEquipe, temOutra, valorTexto, type Escolha, type Exame, type Promo } from "@/lib/estrategia/adesao";
 import type { ContaLink, DadosLink } from "@/lib/estrategia/adesao-link";
 
-// Dez/2026: página do link externo da Adesão. Uma linha por loja: nome, Sim/Não e o exame. Salva a cada toque.
-// O raro (adaptada, outras campanhas, prazos, frase do cliente) fica escondido no toque do nome.
+// Dez/2026: página do link externo da Adesão. Uma linha por loja: nome, Sim/Não/Parcial, exame e observação. Salva a cada toque.
+// O raro (outras campanhas, prazos) fica escondido no toque do nome.
 const GUARDA = "adesao_quem";
 const SEM = "Sem responsável";
 const dono = (c: ContaLink) => c.responsavel || SEM;
@@ -80,7 +80,7 @@ export function AdesaoGestor({ token }: { token: string }) {
   }
   return (
     <main className="dark min-h-screen bg-[#070F20] text-zinc-100 [color-scheme:dark]">
-      <div className="mx-auto max-w-xl px-4 pt-6 pb-16">
+      <div className="mx-auto max-w-2xl px-4 pt-6 pb-16">
         <h1 className="font-display text-xl font-extrabold">{dados.promos.map((p) => p.nome).join(" + ")}</h1>
 
         <div className="sticky top-0 z-10 -mx-4 bg-[#070F20] px-4 pt-3 pb-2">
@@ -121,15 +121,16 @@ export function AdesaoGestor({ token }: { token: string }) {
 function SimNao({ valor, rotulo, onChange }: { valor: Escolha | undefined; rotulo: string; onChange: (v: Escolha) => void }) {
   return (
     <span role="group" aria-label={rotulo} className="flex shrink-0 gap-1">
-      <button type="button" aria-pressed={aderiu(valor)} onClick={() => !aderiu(valor) && onChange("sim")} className={`${botao} w-12 ${aderiu(valor) ? "bg-emerald-600 text-white" : apagado}`}>Sim</button>
+      <button type="button" aria-pressed={valor === "sim"} onClick={() => valor !== "sim" && onChange("sim")} className={`${botao} w-12 ${valor === "sim" ? "bg-emerald-600 text-white" : apagado}`}>Sim</button>
       <button type="button" aria-pressed={valor === "nao"} onClick={() => onChange("nao")} className={`${botao} w-12 ${valor === "nao" ? "bg-red-600 text-white" : apagado}`}>Não</button>
+      <button type="button" aria-pressed={valor === "adaptada"} onClick={() => onChange("adaptada")} className={`${botao} w-[4.25rem] ${valor === "adaptada" ? "bg-amber-600 text-white" : apagado}`}>Parcial</button>
     </span>
   );
 }
 
 function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; erro?: string; onSalvar: (p: Partial<ContaLink>) => void }) {
   const [parcial, setParcial] = useState<Record<string, Escolha> | null>(null); // mais de uma promoção: só salva com todas marcadas
-  const [abre, setAbre] = useState<"exame" | "mais" | "qual" | null>(null);
+  const [abre, setAbre] = useState<"exame" | "mais" | "qual" | "obs" | null>(null);
   const esc = parcial ?? c.escolhas;
   const nome = nomeCurto(c.nome);
   const uma = promos.length === 1;
@@ -139,16 +140,19 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
     if (!promos.every((p) => novo[p.id])) return setParcial(novo);
     setParcial(null);
     if (disseNao(novo)) setAbre("qual"); // tocar no "Não" de novo reabre a pergunta
+    else if (v === "adaptada") setAbre("obs"); // o que muda
     else if (abre === "qual") setAbre(null);
     if (esc[id] === v && c.situacao === "respondeu") return;
     // Voltou atrás no "Não": a promoção informada no lugar deixa de valer.
     onSalvar({ escolhas: novo, ...(nao && !disseNao(novo) && c.outras ? { outras: "" } : {}) });
   }
   const ex = exameDe(c.exame);
+  const obs = obsDaEquipe(c.observacao);
+  const parcialSemObs = !c.observacao && Object.values(c.escolhas).includes("adaptada");
   return (
     <li className="py-1.5">
-      <div className="flex items-center gap-2">
-        <button type="button" aria-expanded={abre === "mais"} onClick={() => setAbre(abre === "mais" ? null : "mais")} className="min-h-10 min-w-0 flex-1 text-left leading-tight font-medium">{nome}</button>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+        <button type="button" aria-expanded={abre === "mais"} onClick={() => setAbre(abre === "mais" ? null : "mais")} className="min-w-0 basis-full pt-1 text-left leading-tight font-medium sm:min-h-10 sm:flex-1 sm:basis-0 sm:pt-0">{nome}</button>
         {uma ? <SimNao valor={esc[promos[0].id]} rotulo={`${promos[0].nome}, ${nome}`} onChange={(v) => marcar(promos[0].id, v)} /> : null}
         <button
           type="button"
@@ -159,6 +163,7 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
         >
           {ex === "vazio" ? "Exame" : ex === "nao" ? "Sem exame" : ex === "falta" ? "Valor?" : c.exame?.texto ? "Tem ✓" : c.exame?.valor === 0 ? "Grátis" : `R$ ${valorTexto(c.exame?.valor)}`}
         </button>
+        <button type="button" aria-expanded={abre === "obs"} aria-label={`Observação, ${nome}`} onClick={() => setAbre(abre === "obs" ? null : "obs")} className={`${botao} w-12 shrink-0 ${obs ? "bg-blue-500/20 text-blue-100" : apagado}`}>Obs</button>
       </div>
       {uma ? null : promos.map((p) => (
         <div key={p.id} className="mt-1 flex items-center gap-2">
@@ -175,18 +180,16 @@ function Loja({ c, promos, erro, onSalvar }: { c: ContaLink; promos: Promo[]; er
         </button>
       ) : null}
       {abre === "qual" ? <EditarQual outras={c.outras} nome={nome} onPronto={(t) => { setAbre(null); if (t !== undefined && t !== c.outras) onSalvar({ outras: t }); }} /> : null}
-      {c.situacao === "conferir" && !parcial && c.observacao ? <p className="text-sm text-amber-200">Cliente disse: {c.observacao}</p> : null}
+      {abre !== "obs" && (obs || parcialSemObs) ? (
+        <button type="button" onClick={() => setAbre("obs")} className={`min-h-8 w-full text-left text-sm break-words ${obs ? "text-zinc-300" : "text-amber-200"}`}>{obs ? `Obs: ${obs}` : "Falta dizer o que é parcial"}</button>
+      ) : null}
+      {abre === "obs" ? <EditarObs obs={obs} parcial={Object.values(esc).includes("adaptada")} nome={nome} onPronto={(t) => { setAbre(null); if (t !== obs) onSalvar({ observacao: t }); }} /> : null}
+      {c.situacao === "conferir" && !obs && !parcial && c.observacao ? <p className="text-sm text-amber-200">Cliente disse: {c.observacao}</p> : null}
       {erro ? <p role="alert" className="text-sm text-red-300">{erro}</p> : null}
       {abre === "exame" ? <EditarExame exame={c.exame} nome={nome} onPronto={(e) => { setAbre(null); if (e !== undefined) onSalvar({ exame: e }); }} /> : null}
       {abre === "mais" ? (
         <div className="space-y-2 pt-1 pb-3">
-          {promos.map((p) => aderiu(esc[p.id]) ? (
-            <label key={p.id} className="flex min-h-10 items-center gap-2 text-sm">
-              <input type="checkbox" checked={esc[p.id] === "adaptada"} onChange={(e) => marcar(p.id, e.target.checked ? "adaptada" : "sim")} className="h-4 w-4" />
-              Quer com alguma mudança{uma ? "" : `: ${p.nome}`}
-            </label>
-          ) : null)}
-          {([...(nao ? [] : [["outras", "Outra campanha da loja"] as const]), ["prazos", "Prazo ou data"], ["observacao", "O que o cliente respondeu"]] as Array<readonly ["outras" | "prazos" | "observacao", string]>).map(([k, t]) => (
+          {([...(nao ? [] : [["outras", "Outra campanha da loja"] as const]), ["prazos", "Prazo ou data"]] as Array<readonly ["outras" | "prazos", string]>).map(([k, t]) => (
             <input key={k} defaultValue={c[k]} placeholder={t} aria-label={`${t}, ${nome}`} maxLength={1000} className={campo} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               onBlur={(e) => e.currentTarget.value.trim() !== c[k] && onSalvar({ [k]: e.currentTarget.value.trim() })} />
           ))}
@@ -215,6 +218,28 @@ function EditarQual({ outras, nome, onPronto }: { outras: string; nome: string; 
       />
       <button type="button" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => onPronto(NENHUMA)} className={`${botao} shrink-0 px-4 ${outras && !temOutra(outras) ? "bg-blue-500/20 text-blue-100" : apagado}`}>Nenhuma</button>
     </div>
+  );
+}
+
+// Observação da loja (ou o que muda, se for parcial). Sair do campo já salva; apagar tudo limpa.
+function EditarObs({ obs, parcial, nome, onPronto }: { obs: string; parcial: boolean; nome: string; onPronto: (t: string) => void }) {
+  return (
+    <textarea
+      autoFocus
+      rows={2}
+      defaultValue={obs}
+      maxLength={1000}
+      placeholder={parcial ? "O que é parcial?" : "Observação"}
+      aria-label={`Observação, ${nome}`}
+      className={`${campo} mt-1 mb-2 h-auto py-2`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={(e) => onPronto(e.currentTarget.value.trim())}
+    />
   );
 }
 

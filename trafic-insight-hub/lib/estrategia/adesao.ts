@@ -5,7 +5,7 @@ export interface Promo {
   nome: string;
   detalhe: string;
 }
-export type Escolha = "sim" | "adaptada" | "nao";
+export type Escolha = "sim" | "adaptada" | "nao"; // "adaptada" aparece na tela como "Parcial"
 export type Situacao = "aguardando" | "conferir" | "respondeu";
 
 export interface Adesao {
@@ -93,6 +93,8 @@ export const aderiu = (e: Escolha | undefined) => e === "sim" || e === "adaptada
 
 // "Outras" com a palavra "Nenhuma" = perguntaram e a loja não vai fazer promoção nenhuma.
 export const NENHUMA = "Nenhuma";
+// A frase do cliente que a IA guarda vem entre aspas; o resto é observação escrita por alguém da equipe.
+export const obsDaEquipe = (t: string | null | undefined) => (t?.trim() && !t.trim().startsWith('"') ? t.trim() : "");
 export const temOutra = (t: string | null | undefined) => !!t?.trim() && !/^nenhuma\.?$/i.test(t.trim());
 
 // Marcou "Não" em tudo: precisa dizer qual promoção a loja vai fazer (ou "Nenhuma").
@@ -206,6 +208,7 @@ export interface ContaResumo {
   escolhas: Record<string, Escolha>;
   exame: Exame | null;
   outras?: string | null;
+  observacao?: string | null;
 }
 // Mensagem pronta com a situação das lojas de um gestor (aderiram, aguardando, não vão aderir).
 export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame: boolean): string {
@@ -217,7 +220,9 @@ export function mensagemResumo(contas: ContaResumo[], promos: Promo[], comExame:
   };
   const quais = (c: ContaResumo) => {
     const dela = promos.filter((p) => aderiu(c.escolhas[p.id]));
-    return dela.length < promos.length ? ` (${dela.map((p) => p.nome).join(", ")})` : "";
+    const parcial = dela.some((p) => c.escolhas[p.id] === "adaptada");
+    const partes = [dela.length < promos.length ? dela.map((p) => p.nome).join(", ") : "", parcial ? ["parcial", obsDaEquipe(c.observacao)].filter(Boolean).join(": ") : ""].filter(Boolean);
+    return partes.length ? ` (${partes.join("; ")})` : "";
   };
   const respondeu = contas.filter((c) => c.situacao === "respondeu");
   const sim = respondeu.filter((c) => promos.some((p) => aderiu(c.escolhas[p.id])));

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  EXAMES, NENHUMA, ORDEM_STATUS, aderiu, disseNao, exameDe, mesmoExame, statusDe, statusLabel, temOutra,
+  EXAMES, NENHUMA, ORDEM_STATUS, aderiu, disseNao, exameDe, mesmoExame, obsDaEquipe, statusDe, statusLabel, temOutra,
   type ContaAdesao, type DadosAdesao, type Escolha, type Exame, type ExameId, type Promo, type StatusId,
 } from "@/lib/estrategia/adesao";
 import { CampoExame } from "./adesao-exame";
@@ -29,7 +29,7 @@ const COR: Record<"ok" | "warn" | "bad" | "info" | "off", string> = {
 };
 const ESCOLHA: Record<Escolha, { label: string; cor: string }> = {
   sim: { label: "Sim", cor: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" },
-  adaptada: { label: "Adaptada", cor: "bg-blue-500/12 text-blue-700 dark:text-blue-300" },
+  adaptada: { label: "Parcial", cor: "bg-blue-500/12 text-blue-700 dark:text-blue-300" },
   nao: { label: "Não", cor: "bg-red-500/12 text-red-700 dark:text-red-300" },
 };
 const COR_EXAME: Record<ExameId, string> = { valor: COR.ok, falta: COR.warn, nao: COR.bad, vazio: COR.off };
@@ -134,7 +134,7 @@ export function AdesaoPage() {
 
   function marcar(c: ContaAdesao, p: Promo, v: Escolha) {
     const nao = disseNao({ ...Object.fromEntries(promos.map((x) => [x.id, c.adesao?.escolhas[x.id] ?? "sim"])), [p.id]: v } as Record<string, Escolha>);
-    setPerguntar(nao ? c.id : null);
+    setPerguntar(nao ? c.id : v === "adaptada" ? `obs:${c.id}` : null);
     // Voltou atrás no "Não": a promoção informada no lugar deixa de valer.
     void salvar(c, { escolhas: { [p.id]: v }, ...(!nao && naoAderiu(c) && c.adesao?.outras ? { outras: "" } : {}) }).catch(() => {});
   }
@@ -257,7 +257,10 @@ export function AdesaoPage() {
                           ) : <span className="block pt-0.5">{c.adesao?.outras}</span>}
                         </td>
                         <td className="max-w-44 px-3 py-3 text-zinc-700 dark:text-zinc-300">{c.adesao?.prazos}</td>
-                        <td className="max-w-72 px-3 py-3 text-zinc-700 dark:text-zinc-300"><span className="line-clamp-2" title={c.adesao?.observacao ?? undefined}>{c.adesao?.observacao}</span></td>
+                        <td className="min-w-52 max-w-72 px-3 py-2.5 text-zinc-700 dark:text-zinc-300">
+                          <Observacao key={`${c.adesao?.observacao ?? ""}|${perguntar === `obs:${c.id}`}`} valor={c.adesao?.observacao ?? ""} conta={c.nome} aberta={perguntar === `obs:${c.id}`}
+                            onSalvar={(observacao) => { setPerguntar(null); if (observacao !== undefined) void salvar(c, { observacao }).catch(() => {}); }} />
+                        </td>
                         <td className="px-5 py-3 whitespace-nowrap tabular-nums">{diaMes(c.adesao?.respondeu_em ?? null)}</td>
                       </tr>
                     ))}
@@ -330,6 +333,41 @@ function QualPromocao({ valor, conta, foco, onSalvar }: { valor: string; conta: 
       />
       {valor ? null : <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onSalvar(NENHUMA)} className="h-8 shrink-0 rounded-lg px-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5">Nenhuma</button>}
     </div>
+  );
+}
+
+// Observação da conta, editável na própria linha. Marcar "Parcial" já abre o campo.
+function Observacao({ valor, conta, aberta, onSalvar }: { valor: string; conta: string; aberta: boolean; onSalvar: (t?: string) => void }) {
+  const [editando, setEditando] = useState(aberta);
+  if (!editando) {
+    return (
+      <button type="button" onClick={() => setEditando(true)} title={valor || undefined} aria-label={`Observação, ${conta}`} className={`block w-full rounded text-left hover:underline ${valor ? "" : "text-xs text-zinc-500"}`}>
+        <span className="line-clamp-2">{valor || "Adicionar"}</span>
+      </button>
+    );
+  }
+  return (
+    <textarea
+      autoFocus
+      rows={2}
+      defaultValue={aberta ? obsDaEquipe(valor) : valor}
+      maxLength={1000}
+      placeholder={aberta ? "O que é parcial?" : "Observação"}
+      aria-label={`Observação, ${conta}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={(e) => {
+        const t = e.currentTarget.value.trim();
+        setEditando(false);
+        // vazio no campo que abriu sozinho não apaga a frase do cliente
+        onSalvar(t === valor.trim() || (aberta && !t) ? undefined : t);
+      }}
+      className="w-full rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-white/15 dark:bg-[#14223F]"
+    />
   );
 }
 
