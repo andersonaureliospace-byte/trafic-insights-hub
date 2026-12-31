@@ -19,7 +19,7 @@ export type ConjuntoRascunho = Omit<ConjuntoPlano, "anuncios"> & {
   original?: { nome: string; idade: [number, number]; genero: string; local: string; orcamento: number | null; orcamento_tipo: string | null };
   copias: Array<{ id: string; nome: string; capa: string | null; editavel: boolean }>;
 };
-export type Rascunho = Omit<Plano, "conjuntos"> & { conjuntos: ConjuntoRascunho[]; onde: string; sem_orcamento: boolean };
+export type Rascunho = Omit<Plano, "conjuntos"> & { conjuntos: ConjuntoRascunho[]; onde: string; sem_orcamento: boolean; botao_padrao?: string };
 
 export interface Contexto {
   conjuntos: ModeloConta[];
@@ -83,7 +83,9 @@ REGRAS
 - Ao duplicar com arquivos ou posts novos, não copie os anúncios antigos, a não ser que o pedido peça. Ao duplicar sem material novo, copie os anúncios ativos.
 - Legenda: se o pedido trouxer o texto, use exatamente como veio. Se não trouxer, escreva uma no estilo das legendas que já rodam nesse conjunto, com base só no que o pedido e elas dizem. Anúncio com post do Instagram não tem legenda (usa a do post).
 - Pra trocar a legenda de um anúncio copiado, use "legendas_copias": {"A1": "texto"}. Só funciona nos marcados como editáveis.
-- Nomes de conjunto seguem o padrão dos que já existem, com a data de hoje se o padrão tiver data. Deixe "nome" do anúncio null (o sistema gera pelo arquivo).
+- Nomes de arquivo: copie igualzinho está em ARQUIVOS DA PASTA, com pasta e extensão.
+- Nomes de conjunto seguem o padrão dos que já existem, com a data de hoje se o padrão tiver data. Se mudar cidade, raio ou idade e o nome citar isso, atualize o nome também.
+- Se o nome do arquivo ou a legenda citar uma cidade diferente da localização do conjunto e o pedido não falar disso, avise na "resposta". Deixe "nome" do anúncio null (o sistema gera pelo arquivo).
 - Localização: cidade em "cidades" (raio_km de 17 a 80, ou null). Rua, bairro ou raio menor que 17 km: use "endereco" (com a cidade) e "raio_km".
 - Datas AAAA-MM-DD. Valores em número.
 - Tudo é criado pausado; você não liga nada.
@@ -131,7 +133,29 @@ export function descreverConta(c: Contexto): string {
 const TIPOS: Tipo[] = ["formulario", "whatsapp", "visitas_perfil", "vendas_site", "trafego_site", "alcance"];
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const positivo = (v: unknown) => (Number(v) > 0 ? Number(v) : undefined);
-const chave = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const semPasta = (t: string) => t.split(/[\\/]/).pop() ?? t;
+const semExtensao = (t: string) => t.replace(/\.(jpe?g|png|webp|jfif|mp4|mov|m4v)$/i, "");
+const soLetras = (t: string) => semAcento(semExtensao(semPasta(t))).replace(/[^a-z0-9]/g, "");
+
+// O Windows esconde a extensão e a pasta, então o nome chega de vários jeitos. Vai do mais exato pro mais solto e só aceita
+// quando sobra UM arquivo (entre vários iguais, vale o marcado).
+export function acharArquivo(nome: string, arquivos: ArquivoPasta[]): ArquivoPasta | "duvida" | null {
+  const regras: Array<(a: string) => boolean> = [
+    (a) => semAcento(a) === semAcento(nome),
+    (a) => semAcento(semPasta(a)) === semAcento(semPasta(nome)),
+    (a) => soLetras(a) !== "" && soLetras(a) === soLetras(nome),
+  ];
+  for (const f of regras) {
+    const l = arquivos.filter((a) => f(a.nome));
+    if (l.length === 1) return l[0];
+    if (l.length > 1) {
+      const m = l.filter((a) => a.marcado);
+      return m.length === 1 ? m[0] : "duvida";
+    }
+  }
+  return null;
+}
 
 async function geocodificar(endereco: string): Promise<{ lat: number; lng: number } | null> {
   const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent(endereco)}`, { headers: { "User-Agent": "TraficInsightHub/1.0" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
@@ -154,13 +178,12 @@ export async function montarRascunho(saida: SaidaIA, c: Contexto, conta: string,
   // de onde saem Instagram, WhatsApp, pixel e formulário
   const ref = base0?.tipo === tipo ? base0 : (c.conjuntos.find((x) => x.tipo === tipo) ?? base0);
   const ig = c.perfis.find((p) => p.ig_id === ref?.ig_id) ?? c.ig;
-  const porNome = new Map(arquivos.map((a) => [chave(a.nome), a]));
   const achar = (n: string | null | undefined): ArquivoPasta | undefined => {
     if (!n) return undefined;
-    const k = chave(n);
-    const a = porNome.get(k) ?? arquivos.find((x) => chave(x.nome).endsWith(`/${k}`));
-    if (!a) avisos.push(`O arquivo "${n}" não está na pasta.`);
-    return a;
+    const a = acharArquivo(n, arquivos);
+    if (a === "duvida") avisos.push(`Tem mais de um arquivo chamado "${n}": marque o certo em Criativos.`);
+    else if (!a) avisos.push(arquivos.length ? `O arquivo "${n}" não está entre os ${arquivos.length} criativos abertos. Confira a pasta em Criativos.` : `Nenhum criativo aberto: conecte a pasta em Criativos pra usar "${n}".`);
+    return a && a !== "duvida" ? a : undefined;
   };
   const sai = <T,>(m: Map<string, T>, k: string | null | undefined): T | undefined => (k ? m.get(k) : undefined);
   const daCampanha = (acao === "campanha" && !!saida.orcamento_na_campanha) || (acao === "conjunto" && !!base0?.campanha.cbo);
@@ -262,6 +285,7 @@ export async function montarRascunho(saida: SaidaIA, c: Contexto, conta: string,
       : { campanha_id: base0!.campanha.id }),
     conjuntos: daCampanha ? conjuntos.map((x) => ({ ...x, orcamento_diario: undefined, orcamento_total: undefined })) : conjuntos,
     onde: acao === "campanha" ? "Campanha nova" : `Na campanha "${base0!.campanha.nome}"`,
+    botao_padrao: tipo !== "whatsapp" && tipo !== "visitas_perfil" ? botao : undefined,
     sem_orcamento: acao === "anuncio" || daCampanha || (acao === "duplicar" && !base0!.orcamento),
   };
   const precisa = acao === "campanha" || acao === "conjunto";

@@ -14,7 +14,7 @@ type Pasta = FileSystemDirectoryHandle & {
 };
 type Janela = Window & { showDirectoryPicker?: (o: { id?: string; mode: "read" }) => Promise<Pasta> };
 
-const IMG = /\.(jpe?g|png)$/i;
+const IMG = /\.(jpe?g|png|webp|jfif)$/i;
 const VID = /\.(mp4|mov|m4v)$/i;
 export const temPasta = () => typeof (window as Janela).showDirectoryPicker === "function";
 
@@ -83,10 +83,29 @@ function medir(tipo: Criativo["tipo"], url: string): Promise<string | undefined>
   });
 }
 
+// A Meta só aceita JPG e PNG: webp vira JPG aqui mesmo, e jfif já é JPG com outro nome.
+async function normalizar(nome: string, file: File): Promise<{ nome: string; file: File }> {
+  const novo = (n: string) => n.replace(/\.(webp|jfif)$/i, ".jpg");
+  if (/\.jfif$/i.test(nome)) return { nome: novo(nome), file: new File([file], novo(file.name), { type: "image/jpeg", lastModified: file.lastModified }) };
+  if (!/\.webp$/i.test(nome)) return { nome, file };
+  const img = await createImageBitmap(file);
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [img.width, img.height];
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#fff"; // transparência vira branco
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, 0, 0);
+  img.close();
+  const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.95));
+  if (!b) throw new Error("conversão falhou");
+  return { nome: novo(nome), file: new File([b], novo(file.name), { type: "image/jpeg", lastModified: file.lastModified }) };
+}
+
 export async function prepararCriativos(arqs: Array<{ nome: string; file: File }>): Promise<Criativo[]> {
   const recentes = arqs.filter((a) => IMG.test(a.nome) || VID.test(a.nome)).sort((a, b) => b.file.lastModified - a.file.lastModified).slice(0, 60);
+  const prontos = await Promise.all(recentes.map((a) => normalizar(a.nome, a.file).catch(() => null))); // arquivo corrompido fica de fora
   return Promise.all(
-    recentes.map(async ({ nome, file }) => {
+    prontos.filter((a) => a !== null).map(async ({ nome, file }) => {
       const tipo = VID.test(nome) ? ("video" as const) : ("imagem" as const);
       const url = URL.createObjectURL(file);
       return { nome, file, tipo, url, formato: await medir(tipo, url) };

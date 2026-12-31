@@ -134,7 +134,8 @@ export function CriarIA({ conta, pedidoInicial }: { conta: string; pedidoInicial
         enviados.current.set(k, m);
         return m;
       };
-      const { onde: _o, sem_orcamento: _s, conjuntos, ...resto } = r!;
+      const { onde: _o, sem_orcamento: _s, botao_padrao: _b, conjuntos, ...resto } = r!;
+      void _b;
       void _o;
       void _s;
       const plano: Plano = { ...resto, conjuntos: [] };
@@ -174,7 +175,7 @@ export function CriarIA({ conta, pedidoInicial }: { conta: string; pedidoInicial
           {typeof window !== "undefined" && temPasta() ? <Btn small primary={!pasta} onClick={() => void conectar()} disabled={lendo}>{pasta ? "Trocar pasta" : "Conectar pasta do computador"}</Btn> : null}
           <label className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-zinc-300 px-2 text-xs font-medium hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/5">
             Escolher arquivos
-            <input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/quicktime" className="sr-only" onChange={(e) => {
+            <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.jfif,.mp4,.mov,.m4v" className="sr-only" onChange={(e) => {
               const fs = [...(e.target.files ?? [])];
               e.target.value = "";
               void prepararCriativos(fs.map((file) => ({ nome: file.name, file }))).then((novos) => {
@@ -244,7 +245,7 @@ export function CriarIA({ conta, pedidoInicial }: { conta: string; pedidoInicial
                 {r.campanha.orcamento_diario || r.campanha.orcamento_total ? <p className="self-end pb-2 text-sm">R$ {(r.campanha.orcamento_diario ?? r.campanha.orcamento_total)!.toFixed(2).replace(".", ",")} {r.campanha.orcamento_diario ? "por dia" : "no total"}</p> : null}
               </div>
             ) : null}
-            {r.conjuntos.map((s, i) => <Conjunto key={i} s={s} semOrcamento={r.sem_orcamento} criativos={criativos} onMudar={(p) => mudar(i, p)} onAd={(j, p) => mudarAd(i, j, p)} />)}
+            {r.conjuntos.map((s, i) => <Conjunto key={i} s={s} semOrcamento={r.sem_orcamento} botao={r.botao_padrao} marcados={marcados} criativos={criativos} onMudar={(p) => mudar(i, p)} onAd={(j, p) => mudarAd(i, j, p)} />)}
             {!previa ? <div><Btn primary onClick={() => void conferir()} disabled={ocupado}>Enviar arquivos e conferir</Btn></div> : null}
           </Card>
           {previa ? <Previa linhas={previa.linhas} avisos={previa.avisos} onCriar={() => void criar()} /> : null}
@@ -266,7 +267,7 @@ function Capa({ src }: { src: string }) {
   return <img src={src} alt="" className="h-24 w-20 rounded-md object-cover" />;
 }
 
-function Conjunto({ s, semOrcamento, criativos, onMudar, onAd }: { s: ConjuntoRascunho; semOrcamento: boolean; criativos: Criativo[]; onMudar: (p: Partial<ConjuntoRascunho>) => void; onAd: (j: number, p: Partial<AnuncioRascunho>) => void }) {
+function Conjunto({ s, semOrcamento, botao, marcados, criativos, onMudar, onAd }: { s: ConjuntoRascunho; semOrcamento: boolean; botao?: string; marcados: string[]; criativos: Criativo[]; onMudar: (p: Partial<ConjuntoRascunho>) => void; onAd: (j: number, p: Partial<AnuncioRascunho>) => void }) {
   const o = s.original;
   const total = s.orcamento_total != null || (s.orcamento_diario == null && o?.orcamento_tipo === "total");
   const valor = s.orcamento_total ?? s.orcamento_diario ?? o?.orcamento ?? "";
@@ -281,6 +282,12 @@ function Conjunto({ s, semOrcamento, criativos, onMudar, onAd }: { s: ConjuntoRa
     else if (p || cidades.length) onMudar({ mudar_publico: { ...mp, local: { ...mp?.local, pontos } } });
     else onMudar({ mudar_publico: { ...mp, local: undefined } }); // sem ponto e sem cidade: volta pra localização do original
   };
+  // criativo marcado que ainda não virou anúncio: dá pra incluir sem passar pela IA
+  const usados = new Set(s.anuncios.flatMap((a) => [a.feed, a.story]));
+  const faltam = marcados.filter((m) => !usados.has(m) && criativos.some((c) => c.nome === m));
+  const modelo = s.anuncios.find((a) => a.feed);
+  const incluir = () =>
+    onMudar({ anuncios: [...s.anuncios, ...faltam.map((feed): AnuncioRascunho => ({ feed, botao: modelo?.botao ?? botao, texto: modelo?.texto ?? s.copiar_anuncios?.find((x) => x.texto)?.texto ?? "", titulo: modelo?.titulo ?? "", descricao: modelo?.descricao ?? "", mensagem_whatsapp: modelo?.mensagem_whatsapp }))] });
   const pontoMapa = ponto ? { lat: ponto.lat, lng: ponto.lng, raio: ponto.raio_km ?? 3 } : null;
   return (
     <div className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-white/10">
@@ -321,6 +328,7 @@ function Conjunto({ s, semOrcamento, criativos, onMudar, onAd }: { s: ConjuntoRa
           ) : <p className="text-sm whitespace-pre-wrap text-zinc-500">{a.post_legenda || "Usa a legenda do post."}</p>}
         </Linha>
       ))}
+      {faltam.length ? <div><Btn onClick={incluir}>+ Incluir {faltam.length === 1 ? "o criativo marcado" : `os ${faltam.length} criativos marcados`}</Btn></div> : null}
     </div>
   );
 }
